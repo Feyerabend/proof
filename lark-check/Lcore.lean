@@ -828,8 +828,8 @@ def prelude : List String := [
   ":let turn = (\\A x y p. J A x (\\w _. Id A w x : Π(w : A). Π(_ : Id A x w). Type) (refl x) y p : Π(A : Type). Π(x : A). Π(y : A). Π(_ : Id A x y). Id A y x)",
   ":let tr = (\\A P x y p u. J A x (\\w _. P w : Π(w : A). Π(_ : Id A x w). Type) u y p : Π(A : Type). Π(P : Π(_ : A). Type). Π(x : A). Π(y : A). Π(_ : Id A x y). Π(_ : P x). P y)"]
 
-/-- The file for lcore, one definition on each line. -/
-def file (E : Env) (ds : List Decl) (ts : List ThmD) : Except String (List String) := do
+/-- The file for lcore, one definition on each line, and what the names in it stand for. -/
+def write (E : Env) (ds : List Decl) (ts : List ThmD) : Except String (List String × St) := do
   let cs ← Prove.commandsFor "int"
   let names := cs.flatMap (·.introduces)
   let library := Thunk.mk fun _ => Prove.runAll cs
@@ -847,6 +847,9 @@ def file (E : Env) (ds : List Decl) (ts : List ThmD) : Except String (List Strin
       pure (["", "-- from the library of lcoreprove"] ++
         needed (defs.filter (·.1 != ["Int"])) (out.filter (!·.startsWith "--")))
     else pure []
-  return prelude ++ lines ++ out
+  return (prelude ++ lines ++ out, st)
+
+def file (E : Env) (ds : List Decl) (ts : List ThmD) : Except String (List String) :=
+  (write E ds ts).map (·.1)
 
 end LarkCheck.Lcore

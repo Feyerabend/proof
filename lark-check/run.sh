@@ -2,7 +2,7 @@
 # Builds larkcheck, checks right.lark, own.lark, literal.lark, measures.lark,
 # wrong.lark, outside.lark and minus.lark, and runs run.lark. All theorems in theorems.lark must
 # be proved, and none in false.lark. The theorems that can be written for lcore are also checked by
-# the kernel in lcore-hott.
+# the kernel in lcore-hott, and by the proved checker, which then shows that they are true.
 #
 #   ./run.sh           only the files here
 #   ./run.sh stack     also run.lark in Lark's interpreter, and all .lark files in stack
@@ -54,6 +54,15 @@ lcore() {
   fi
   echo "OK    lcore, $1: $yes accepted, $no turned down, $out left out"
 }
+# kernel FILE N: lcore must show that N of the theorems are true.
+kernel() {
+  "$check" --kernel "lark-check/$1" > "$tmp/out" || true
+  if [ "$(grep -c ': true, by lcore$' "$tmp/out")" != "$2" ]; then echo "FAIL: $1:"; cat "$tmp/out"; exit 1; fi
+  echo "OK    $1: $2 theorems are true, by lcore"
+}
+kernel theorems.lark 12
+kernel lcore.lark 11
+kernel false.lark 0
 lcore theorems.lark 12 0 0
 lcore lcore.lark 14 0 0
 lcore false.lark 0 3 15

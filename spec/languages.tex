@@ -656,6 +656,21 @@ place of $\square$ (\lean{Lark.State.unload}).
 \end{enumerate}
 \end{theorem}
 
+\subsection{Theorems about a program}
+
+A theorem about a program says that two expressions have the same value for all values of its variables. It is
+true of the functions the program defines when it runs (\lean{Lark.Checker.Runs}, \lean{Lark.Checker.Thm.True}).
+The command \texttt{larkcheck --kernel} asks lcore. For each function that has a counterpart in lcore there is a type
+that says that the counterpart gives the same answer as the body in the program, and for each theorem a type that
+says that the two sides are equal (\lean{Lark.Book.questions}).
+
+\begin{theorem} If the checker for lcore accepts a proof of each of these types, then the theorems are true when the
+program runs. \hfill(\lean{Lark.Book.theorems\_true})
+\end{theorem}
+
+Theorems with a function as a variable are not covered, nor are datatypes that contain functions, text, decimal
+numbers and division.
+
 \section{While}\label{sec:while}
 
 \emph{In Lean:} \texttt{Proof/While.lean} and \texttt{Proof/WhileChecker.lean}.

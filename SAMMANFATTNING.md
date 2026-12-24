@@ -32,6 +32,9 @@ eftersom identitetsbevis är unika där.
   insättningssorteringen ger en sorterad lista med samma element.
 - Satserna kan också skrivas ut som termer för lcore, som prövar dem på nytt. Det gäller alla i
   `theorems.lark`, även sorteringen. Division och decimaltal har ingen motsvarighet där.
+- Säger lcore ja till satsen, i den form som `larkcheck --kernel` räknar fram ur programmet, är den
+  sann när programmet körs. Det gäller alla 12 i `theorems.lark`, men inte satser som har en
+  funktion som parameter.
 
 **While**
 
@@ -67,7 +70,6 @@ eftersom identitetsbevis är unika där.
 - Att ett While-program som underkänns är fel. Kontrollen vet till exempel inte att en kvadrat aldrig
   är negativ. Sådant får bevisas för hand.
 - Att While-filer läses rätt.
-- Att Larks satser betyder samma sak när de har skrivits ut till lcore. För While är det bevisat.
 - Att koden för stackmaskinen skrivs ut rätt som text. Det är bara prövat.
 - Att koden i Larks kompilator och i lcores C-kärna gör som modellerna här.
 - Att hela översättningen från en Lark-fil till modellen bevarar betydelsen. Den är prövad, bland

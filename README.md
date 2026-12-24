@@ -78,9 +78,10 @@ These also need `stack`, at `../GitHub/stack` relative to this directory. They w
 | `Proof/LcoreChecker.lean` | A type checker for lcore. A yes carries a proof that the term has its type in the model |
 | `Proof/LcoreInt.lean` | The functions on integers in lcore's library compute what they should |
 | `Proof/WhileQuestion.lean` | A question about a While program as a type in lcore. If lcore accepts a proof of it, the question is true |
+| `Proof/LarkQuestion.lean` | What a theorem about a Lark program says, as types in lcore. If lcore accepts a proof of each, the theorem is true |
 | `Proof/Audit.lean` | The build fails if a listed theorem rests on `sorry` or an unexpected axiom |
 | `spec/` | The specification in LaTeX: what a language is, and the rules and theorems of Lark, While and the stack machine |
-| `lark-check/` | Reads Lark files, translates them into programs for the checker, checks them and the theorems in them, can run them, and can write the theorems for lcore |
+| `lark-check/` | Reads Lark files, translates them into programs for the checker, checks them and the theorems in them, can run them, and can write the theorems for lcore and let it judge them |
 | `while-check/` | Reads While files and checks them, with proofs in the proof language of what the arithmetic cannot show; its tests |
 | `lcore-check/` | Reads files in the language of lcore and checks them with the proved checker; its tests |
 | `lcore-prove/` | A language for definitions and proofs, which writes terms for the proved checker; its tests |
@@ -284,8 +285,9 @@ reading of the file and this translation are only tested.
 use, as definitions for lcore. There a theorem is a type and its proof is a term: induction becomes
 `indrec`, `rewrite` becomes transport along an equality, and `compute` becomes `refl`. Integers come
 from the library of `lcoreprove`, whose `arith` also proves the steps with `arith`. A condition in
-front of a theorem becomes an argument: a proof that it is `true`. lcore checks the terms from scratch, so a proof that is written wrongly is turned down. What must be read is that
-the types, the functions and the statements in the output say the same as the Lark file.
+front of a theorem becomes an argument: a proof that it is `true`. lcore checks the terms from scratch, so a proof that is written wrongly is turned down. Whether
+the types, the functions and the statements in the output say the same as the Lark file has to be read,
+or asked with `--kernel`.
 
 lcore accepts all 12 theorems in `lark-check/theorems.lark`, among them that
 `reverse(reverse(xs)) = xs` and that insertion sort gives a sorted list with the same elements, and all
@@ -298,6 +300,20 @@ part of its argument. To check a file by hand:
 cc -std=c11 -O2 -o /tmp/lcore lcore-hott/core/*.c
 .lake/build/bin/larkcheck --lcore lark-check/theorems.lark | grep '^:let\|^data' | /tmp/lcore
 ```
+
+`larkcheck --kernel FILE` settles that question. It takes the program in the model and works out
+types in lcore: for each function in the program that is written for lcore, that the function there gives the
+same answer as the body in the program, and for each theorem, that the two sides are equal. It builds
+the proofs from what `--lcore` writes, and the proved checker for lcore judges them.
+
+- `Book.theorems_true`: if lcore has accepted a proof of each of these types, the theorems are true
+  when the program runs.
+
+So `true, by lcore` means that Lean has a proof of `Runs`, the same promise as in `checkThms_ok`, and a
+mistake in what is written for lcore can only lead to `no answer`. All 12 theorems in `theorems.lark` get a yes and
+11 of the 14 in `lcore.lark`. The other three have a function as a parameter, which this way does not cover. Nor
+does it cover datatypes with functions in them, text, decimal numbers or division. None in `false.lark` gets a
+yes. The reading of the file and the translation to the model are only tested, here too.
 
 ## While
 
@@ -350,8 +366,7 @@ checked by the proved checker against the question, whatever the file says that 
 The question is written as text for lcore, but nothing depends on the text being right. `whilecheck`
 compares the type that lcore has read with `Question.term`, the type in the theorem above, and says no
 if they differ. So when it accepts a program it has a proof in Lean of the promise. That the file with
-the program is read correctly is not proved. For Lark's theorems it is not proved either that what is
-written for lcore means the same.
+the program is read correctly is not proved.
 
 ### On the stack machine
 

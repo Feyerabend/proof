@@ -10,6 +10,7 @@ import Proof.CheckerTests
 import Proof.LcoreChecker
 import Proof.WhileTests
 import Proof.WhileQuestion
+import Proof.LarkQuestion
 import Proof.CompileTests
 import Cubical.Interval
 
@@ -232,3 +233,6 @@ those stated here. The three that occur are Lean's usual ones.
 
 /-- info: 'Proof.While.compiled_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.While.compiled_total
+
+/-- info: 'Proof.Lark.Book.theorems_true' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Lark.Book.theorems_true

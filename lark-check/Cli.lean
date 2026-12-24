@@ -1,10 +1,12 @@
 import Run
 import Theorems
 import Lcore
+import Kernel
 
 /-! `larkcheck FILE..` checks Lark files and the theorems in them. `larkcheck --run FILE..` also runs them and prints
 the answers of the functions without parameters. `larkcheck --lcore FILE` writes the theorems as
-definitions for lcore, whether they are proved or not. -/
+definitions for lcore, whether they are proved or not. `larkcheck --kernel FILE` says which theorems
+are true because lcore accepts proofs of them. -/
 
 open LarkCheck
 
@@ -45,7 +47,21 @@ def lcore (f : String) : IO UInt32 := do
   | .ok ls => ls.forM IO.println; return 0
   | .error e => IO.eprintln s!"{f}: {e}"; return 1
 
+/-- Ask lcore whether the theorems are true. -/
+def kernel (f : String) : IO UInt32 := do
+  let src ← IO.FS.readFile f
+  let answers : Except String (List LarkKernel.Answer) := do
+    let (ds, ts) ← parseThms src
+    LarkKernel.answers ds ts (← judge ds)
+  match answers with
+  | .ok rs =>
+    IO.println f
+    for r in rs do IO.println s!"  theorem {r.name}: {r.why.elim "true, by lcore" ("no answer: " ++ ·)}"
+    return if rs.all (·.why.isNone) then 0 else 1
+  | .error e => IO.eprintln s!"{f}: {e}"; return 1
+
 def main : List String → IO UInt32
   | ["--lcore", f] => lcore f
+  | ["--kernel", f] => kernel f
   | "--run" :: fs => do fs.forM (one true); return 0
   | fs => do fs.forM (one false); return 0
