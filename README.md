@@ -76,6 +76,8 @@ These also need `stack`, at `../GitHub/stack` relative to this directory. They w
 | `Proof/Consistency.lean` | Every rule holds in the model, so `Empty` has no closed proof |
 | `Proof/Conversion.lean` | Comparison of types and terms. A yes carries a proof that the two are equal in the model |
 | `Proof/LcoreChecker.lean` | A type checker for lcore. A yes carries a proof that the term has its type in the model |
+| `Proof/LcoreInt.lean` | The functions on integers in lcore's library compute what they should |
+| `Proof/WhileQuestion.lean` | A question about a While program as a type in lcore. If lcore accepts a proof of it, the question is true |
 | `Proof/Audit.lean` | The build fails if a listed theorem rests on `sorry` or an unexpected axiom |
 | `spec/` | The specification in LaTeX: what a language is, and the rules and theorems of Lark, While and the stack machine |
 | `lark-check/` | Reads Lark files, translates them into programs for the checker, checks them and the theorems in them, can run them, and can write the theorems for lcore |
@@ -307,6 +309,8 @@ decreases in every round and never starts one below 0.
 - `check_total`: if every loop has a measure, it does halt.
 - `answered_sound`, `answered_total`: the same, if the questions that the checker leaves open have been
   answered with yes in some other way.
+- `Question.accepted`: a question is true if lcore accepts a proof of the type that is written for it.
+- `proved_sound`, `proved_total`: so if every question has such a proof, the program ends as promised.
 - `progress`: no program gets stuck.
 
 The checker computes what has to be true, going backwards through the program, and tries each
@@ -343,10 +347,11 @@ program is not accepted, and the theorem is printed so that it can be copied and
 checked by the proved checker against the question, whatever the file says that it proves. With
 `--lcore` the questions and proofs are written as terms, which the C kernel can check too.
 
-Two steps here are not proved: that the file is read correctly, and that the question in lcore means
-the same as the one in `Spec.questions`. The proved checker says that the proof is a proof of what was
-asked, not that the right thing was asked. The same is true of Lark's theorems when they are written
-for lcore.
+The question is written as text for lcore, but nothing depends on the text being right. `whilecheck`
+compares the type that lcore has read with `Question.term`, the type in the theorem above, and says no
+if they differ. So when it accepts a program it has a proof in Lean of the promise. That the file with
+the program is read correctly is not proved. For Lark's theorems it is not proved either that what is
+written for lcore means the same.
 
 ### On the stack machine
 

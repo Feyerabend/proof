@@ -26,4 +26,6 @@ import Proof.Model
 import Proof.Consistency
 import Proof.Conversion
 import Proof.LcoreChecker
+import Proof.LcoreInt
+import Proof.WhileQuestion
 import Proof.Audit

@@ -9,6 +9,7 @@ import Proof.Theorems
 import Proof.CheckerTests
 import Proof.LcoreChecker
 import Proof.WhileTests
+import Proof.WhileQuestion
 import Proof.CompileTests
 import Cubical.Interval
 
@@ -207,6 +208,12 @@ those stated here. The three that occur are Lean's usual ones.
 
 /-- info: 'Proof.While.answered_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.While.answered_total
+
+/-- info: 'Proof.While.proved_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.While.proved_total
+
+/-- info: 'Proof.While.Question.accepted' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.While.Question.accepted
 
 /-- info: 'Proof.While.Tests.divide_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.While.Tests.divide_ok

@@ -42,6 +42,7 @@ eftersom identitetsbevis är unika där.
   Felaktiga varianter underkänns.
 - Programmet `whilecheck` läser While-program från filer. Det som kontrollen inte klarar skrivs ut som
   satser om heltal i lcore. De kan bevisas för hand i en fil bredvid, och då godkänns programmet.
+  Det är bevisat att satserna i lcore betyder samma sak som det som fattas, så löftet gäller även då.
 - While-program kan översättas till kod för stackmaskinen. Koden ger samma svar som programmet, stannar
   precis när programmet gör det och fastnar aldrig. Det som är visat om programmet gäller alltså koden.
 
@@ -65,8 +66,8 @@ eftersom identitetsbevis är unika där.
 
 - Att ett While-program som underkänns är fel. Kontrollen vet till exempel inte att en kvadrat aldrig
   är negativ. Sådant får bevisas för hand.
-- Att While-filer läses rätt, och att frågan som skrivs ut till lcore är den rätta. Det som är bevisat
-  är att beviset svarar på den fråga som ställdes. Likadant är det med Larks satser.
+- Att While-filer läses rätt.
+- Att Larks satser betyder samma sak när de har skrivits ut till lcore. För While är det bevisat.
 - Att koden för stackmaskinen skrivs ut rätt som text. Det är bara prövat.
 - Att koden i Larks kompilator och i lcores C-kärna gör som modellerna här.
 - Att hela översättningen från en Lark-fil till modellen bevarar betydelsen. Den är prövad, bland

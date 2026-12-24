@@ -780,8 +780,22 @@ parts of Theorem~\ref{thm:while} hold without the assumption that $\fn{check}$ i
 
 The command \texttt{whilecheck} writes each question as a type in lcore, with one $\Pi$ for each variable and for
 each thing known, and accepts the program if there is a term of that type. The proved checker for lcore decides
-whether there is. That the type says the same as the question is not proved, nor that the file with the program is
-read correctly.
+whether there is.
+
+\begin{theorem} If the checker for lcore accepts a term of the type written for a question, then the question is
+true. \hfill(\lean{While.Question.accepted})
+\end{theorem}
+
+\begin{theorem} If that is so for every question of $\{p\}\ c\ \{q\}$, then both parts of
+Theorem~\ref{thm:while} hold without the assumption that $\fn{check}$ is yes.
+\hfill(\lean{While.proved\_sound}, \lean{While.proved\_total})
+\end{theorem}
+
+The proof shows that the library functions on integers and truth values compute what they should
+(\texttt{Proof/LcoreInt.lean}), and then gives the proof term the integers in a store and a proof of each thing
+known. The type in the theorem is a term in Lean (\lean{While.Question.term}). The command compares it with what
+lcore has read, so a mistake in the text for lcore can only lead to a no. That the file with the program is read
+correctly is not proved.
 
 A loop without a measure may run for ever, and then the first part promises nothing. A no means only that the
 checker did not find a proof. By itself it knows nothing about the sign of $x \cdot x$, and it misses what is true only

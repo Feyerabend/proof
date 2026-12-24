@@ -35,23 +35,41 @@ def library : IO (State × Lines) := do
       (s, lines) ← loaded (.library x) ((Prove.library.lookup x).getD "") s lines
   return (s, lines)
 
-/-- Whether `proof` in `defs` is a proof of `type`, and the two lines for lcore that say so. The type is
-read with `lib`, which only has the library, so nothing in a file can change what it means. -/
-def judge (lib defs : List (String × Proof.Lcore.Entry)) (proof says type : String) :
-    Except String Lines := do
-  let question := s!":let {says} = ({type} : Type)"
+/-- Whether `proof` in `defs` answers the question, and the two lines for lcore that say so. The type is
+read with `lib`, which only has the library, so nothing in a file can change what it means. It must
+be the term that is proved to say what the question says. -/
+def judge (lib defs : List (String × Proof.Lcore.Entry)) (taken : List String) (proof says : String)
+    (q : Question) : Except String {_ls : Lines // q.Holds} := do
+  let question := s!":let {says} = ({← q.type taken} : Type)"
   let answer := s!":let {proof}_shown = ({proof} : {says})"
-  let (_, .accepted _, (_, q) :: _) := Proof.Lcore.command lib question
+  let (_, .accepted _, (_, type) :: _) := Proof.Lcore.command lib question
     | throw "internal: the question is not a type"
   let some p := defs.lookup proof | throw "not proved"
-  let (_, .accepted _, _) := Proof.Lcore.command [(proof, p), (says, q)] answer
+  let (_, .accepted d, _) := Proof.Lcore.command [(proof, p), (says, type)] answer
     | throw s!"{proof} says something else"
-  return [([says], question), ([s!"{proof}_shown"], answer)]
+  let rs := (q.names taken).map (·.1)
+  if h : d.type = some (q.term rs) ∧ ∀ r ∈ q.refs, r ∈ rs then
+    have ok : Proof.Lcore.Valid [] d.term d.term (some (q.term rs)) := h.1 ▸ d.ok
+    return ⟨[([says], question), ([s!"{proof}_shown"], answer)], Question.sem h.2 ok⟩
+  throw "internal: the question has been written wrongly"
 
-/-- Check a program. The answer is whether it was accepted, and the lines for lcore. -/
-def check (say : String → IO Unit) (file : String) (p : Spec) : IO (Bool × Lines) := do
-  let qs := p.questions
-  if qs.isEmpty then return (true, [])
+/-- Take the questions in turn. If all of them are answered, there is a proof that they are true. -/
+def judgeAll (one : (q : Question) → Nat → IO (Option {_ls : Lines // q.Holds})) :
+    (qs : List Question) → Nat → IO (Option (PLift (∀ q ∈ qs, q.Holds)) × List Lines)
+  | [], _ => return (some ⟨by simp⟩, [])
+  | q :: qs, i => do
+    let first ← one q i
+    let (rest, lines) ← judgeAll one qs (i + 1)
+    match first, rest with
+    | some ⟨ls, h⟩, some ⟨hs⟩ => return (some ⟨by simpa using ⟨h, hs⟩⟩, ls :: lines)
+    | some ⟨ls, _⟩, none => return (none, ls :: lines)
+    | none, _ => return (none, lines)
+
+/-- Check a program. The answer is a proof that its questions are true, if they were all answered, and
+the lines for lcore. -/
+def check (say : String → IO Unit) (file : String) (p : Spec) :
+    IO (Option (PLift (∀ q ∈ p.questions, q.Holds)) × Lines) := do
+  if h : p.questions = [] then return (some ⟨by simp [h]⟩, [])
   let (lib, lines) ← library
   let taken := reserved ++ Prove.Parse.keywords ++ lines.flatMap (·.1)
   let path := System.FilePath.withExtension file "prove"
@@ -62,23 +80,34 @@ def check (say : String → IO Unit) (file : String) (p : Spec) : IO (Bool × Li
     try (s, all) ← loaded (.disk (← IO.FS.realPath path)) (← IO.FS.readFile path) lib lines
     catch e => note := toString e
   let names := all.flatMap (·.1)
-  let mut asked := []
-  let mut answered := []
-  let mut ok := true
-  for (q, i) in qs.zipIdx 1 do
+  let defs := s.defs
+  let one (q : Question) (i : Nat) : IO (Option {_ls : Lines // q.Holds}) := do
     let name := s!"need{i}"
-    let shown := do judge lib.defs s.defs name (fresh names s!"{name}_says") (← q.type taken)
-    match shown with
+    match judge lib.defs defs taken name (fresh names s!"{name}_says") q with
     | .ok ls =>
       say s!"  {name}, {q.why}: proved in {path}"
-      asked := asked ++ ls.take 1
-      answered := answered ++ ls.drop 1
+      return some ls
     | .error e =>
-      ok := false
       say s!"  {name}, {q.why}: {e}"
       if let .ok t := q.theorem' taken name then say s!"    {t.replace "\n" "\n    "}"
-  unless ok || note.isEmpty do say s!"  {note.replace "\n" "\n  "}"
-  return (ok, lines ++ asked ++ all.drop lines.length ++ answered)
+      return none
+  let (ok, shown) ← judgeAll one p.questions 1
+  unless ok.isSome || note.isEmpty do say s!"  {note.replace "\n" "\n  "}"
+  return (ok, lines ++ shown.flatMap (·.take 1) ++ all.drop lines.length ++ shown.flatMap (·.drop 1))
+
+/-- What `accepted` means: a program that halts keeps its promise, and with a measure for every loop
+it halts. -/
+def Promise (p : Spec) : Prop := ∀ σ, p.pre.eval σ = true →
+  (∀ c σ', Proof.Ev (p.body, σ) (c, σ') → p.post.eval σ' = true) ∧
+  (p.body.total = true → ∃ σ', Proof.Ev (p.body, σ) (Com.skip, σ') ∧ p.post.eval σ' = true)
+
+/-- What to say about a program with this proof. -/
+def accepted (p : Spec) (_ : Promise p) : String :=
+  if p.body.total then "accepted: it halts and keeps its promise"
+  else "accepted: if it halts, it keeps its promise"
+
+theorem promise {p : Spec} (h : ∀ q ∈ p.questions, q.Holds) : Promise p := fun _ hp =>
+  ⟨fun _ _ e => answered_sound h hp e, fun t => answered_total h t hp⟩
 
 def value (s : String) : Option (Name × Int) :=
   match s.splitOn "=" with
@@ -150,7 +179,7 @@ def main (args : List String) : IO UInt32 := do
       let (ok, lines) ← check IO.eprintln f (← read f)
       let shown := (lines.map (·.2)).filter fun l => (l.splitOn "_shown = ").length > 1
       (needed lines shown).forM IO.println
-      return if ok then 0 else 1
+      return if ok.isSome then 0 else 1
     | ["--code", f] =>
       for (x, i) in (← read f).body.compile.zipIdx do IO.println s!"{i} {instruction x}"
       return 0
@@ -161,11 +190,9 @@ def main (args : List String) : IO UInt32 := do
       let p ← read f
       IO.println f
       let (ok, _) ← check IO.println f p
-      IO.println <| "  = " ++
-        if !ok then "not accepted"
-        else if p.body.total then "accepted: it halts and keeps its promise"
-        else "accepted: if it halts, it keeps its promise"
-      return if ok then 0 else 1
+      match ok with
+      | some ⟨h⟩ => IO.println s!"  = {accepted p (promise h)}"; return 0
+      | none => IO.println "  = not accepted"; return 1
     | _ => IO.eprintln usage; return 64
   catch
     | .userError e => IO.eprintln e; return 1

@@ -1,4 +1,4 @@
-import Proof.WhileChecker
+import Proof.WhileQuestion
 import ProveWrite
 
 /-!
@@ -7,15 +7,9 @@ import ProveWrite
 What the arithmetic cannot show about a program is written as a type in lcore, with functions from
 `library/int.prove` and `library/logic.prove`. A proof is a term of that type.
 
-| While | lcore |
-|---|---|
-| a variable, at some point of the program | a parameter of type `Int` |
-| `+ - *` | `int_add`, `int_sub`, `int_mul` |
-| `<=`, `=` | `int_leq`, `int_same` |
-| `not`, `and`, `or` | the functions with the same names |
-| a condition that is known to be true or false | a parameter, which is a proof that it is `true` or `false` |
-
-It is not proved that the type says what `Question.Holds` says, so this file must be read.
+`Question.type` is the text of `Question.term` in `Proof/WhileQuestion.lean`, and the table there says
+what corresponds to what. A mistake here does no harm: `whilecheck` compares the type that lcore has
+read with `Question.term`, and it is that term which is proved to be right.
 -/
 
 namespace Proof.While
@@ -41,17 +35,6 @@ def Cond.write (lcore : Bool) (names : Names) : Cond Ref → Except String Strin
   | .and p q => return s!"(and {← p.write lcore names} {← q.write lcore names})"
   | .or p q => return s!"(or {← p.write lcore names} {← q.write lcore names})"
 
-def Exp.refs : Exp Ref → List Ref
-  | .lit _ => []
-  | .var r => [r]
-  | .add a b | .sub a b | .mul a b => a.refs ++ b.refs
-
-def Cond.refs : Cond Ref → List Ref
-  | .tt => []
-  | .le a b | .eq a b => a.refs ++ b.refs
-  | .not p => p.refs
-  | .and p q | .or p q => p.refs ++ q.refs
-
 /-- The values at the start go first, and then those from later in the program. -/
 def Ref.place : Ref → Nat
   | .now _ => 0
@@ -66,7 +49,7 @@ namespace Question
 /-- Names for the variables in the question, in the order that they get as parameters. A second value
 of `x` is called `x1`, and so on. No name is in `taken`. -/
 def names (taken : List String) (q : Question) : Names :=
-  let rs := (q.known.flatMap (·.1.refs) ++ q.goal.1.refs).eraseDups
+  let rs := q.refs.eraseDups
   let rs := rs.mergeSort fun r s => r.place ≤ s.place
   rs.foldl (fun names r => names ++ [(r, fresh (names.map (·.2) ++ taken) r.name)]) []
 
