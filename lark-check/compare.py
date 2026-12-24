@@ -1,4 +1,5 @@
-"""Compare larkcheck with Lark's own checker (comp/dev/08/src/refine.py) on all .lark files in stack.
+"""Compare larkcheck with Lark's own checker (comp/dev/08/src/refine.py) on all .lark files in stack,
+except those in its copy of this project.
 
     python3 compare.py [-v]      -v prints every file
 
@@ -11,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STACK = os.path.normpath(os.path.join(HERE, "../../GitHub/stack"))
+COPY = os.path.join(STACK, "comp/proof")
 REFINE = os.path.join(STACK, "comp/dev/08/src/refine.py")
 OURS = os.path.join(HERE, "../.lake/build/bin/larkcheck")
 
@@ -19,6 +21,11 @@ KNOWN = {
     "06_affine_control.lark": "affine values are not checked",
     "01_affine.lark": "affine values are not checked",
     "02_nocopy.lark": "affine values are not checked",
+    "16_affine_capture.lark": "affine values are not checked",
+    "86_held_unsafe.lark": "affine values are not checked",
+    "87_captured_unsafe.lark": "affine values are not checked",
+    "88_patuse_unsafe.lark": "affine values are not checked",
+    "89_copyimpl_unsafe.lark": "affine values are not checked",
     "03_missing_bound.lark": "Show requirements are not checked",
     "08_show_fn.lark": "Show requirements are not checked",
     "58_showvalue_unsafe.lark": "Show requirements are not checked",
@@ -31,6 +38,7 @@ KNOWN = {
     "79_compared_safe.lark": "a comparison that is saved in a let gives no knowledge when it is tested",
     "80_carried_safe.lark": "two equal calls count as different values, and a let in a condition gives no knowledge",
     "81_typed_safe.lark": "a function whose parameters have no type is outside, and its caller is rejected",
+    "85_dup_safe.lark": "a function whose parameters have no type is outside, and its caller is rejected",
     "84_twocalls_safe.lark": "what a local function computes on the way gives no knowledge about the answer",
     "04_nonexhaustive.lark": "Lark 08 does not require a match to be exhaustive",
     "06_matchfail.lark": "Lark 08 does not require a match to be exhaustive",
@@ -42,7 +50,7 @@ KNOWN = {
 def files():
     seen, out = set(), []
     for d, ds, fs in os.walk(STACK):
-        ds[:] = sorted(x for x in ds if not x.startswith("."))
+        ds[:] = sorted(x for x in ds if not x.startswith(".") and os.path.join(d, x) != COPY)
         for f in sorted(fs):
             if f.endswith(".lark"):
                 p = os.path.join(d, f)

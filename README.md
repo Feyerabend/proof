@@ -121,16 +121,16 @@ that fits, with the right value for each name.
 **What is tested but not proved.** The rest of the translation is tested against known verdicts
 for 130 functions, measures and global values, 7 uses of the minus sign, and 43 runs that give the same
 answers as Lark's interpreter. The verdicts are also compared with Lark's own checker
-(`comp/dev/08/src/refine.py` in `stack`) on 292 distinct files:
+(`comp/dev/08/src/refine.py` in `stack`) on 302 distinct files:
 
 | | Lark accepts | Lark cannot show everything | Lark refutes or gives a type error |
 |---|---|---|---|
-| accepted as a whole | 94 | 0 | 6 |
-| rejected | 15 | 58 | 33 |
-| partly outside | 39 | 14 | 29 |
+| accepted as a whole | 96 | 0 | 11 |
+| rejected | 16 | 58 | 34 |
+| partly outside | 40 | 14 | 29 |
 | cannot be read | 0 | 0 | 4 |
 
-The 6 and the 15 are listed with reasons in `lark-check/compare.py`. The 6 break rules that are
+The 11 and the 16 are listed with reasons in `lark-check/compare.py`. The 11 break rules that are
 not checked here: affine use, and the requirement of a `Show` instance.
 
 **Strings.** A string is its bytes. A refinement of a string is about its length, so

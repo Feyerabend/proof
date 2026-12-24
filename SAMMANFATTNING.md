@@ -36,7 +36,7 @@ eftersom identitetsbevis är unika där.
 
 - Att koden i Larks kompilator och i lcores C-kärna gör som modellerna här.
 - Att hela översättningen från en Lark-fil till modellen bevarar betydelsen. Den är prövad, bland
-  annat mot Larks egen kontroll på 292 filer.
+  annat mot Larks egen kontroll på 302 filer.
 - Att en sats läses rätt ur filen. Det är prövat, bland annat med 18 satser som ska underkännas och
   som alla gör det.
 - Att den kubiska kärnan bara godtar riktiga bevis. Den är prövad med 208 falska satser, som alla
