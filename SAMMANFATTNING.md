@@ -28,6 +28,8 @@ eftersom identitetsbevis är unika där.
 - Typteorin är konsistent: `Empty` har inget slutet bevis. Det gäller reglerna utan univalens
   och utan cirkeln.
 - Univalens följer inte av reglerna.
+- Det finns en typkontroll för lcore där varje ja har ett bevis: termen har sin typ i modellen. Ett
+  godkänt bevis kan alltså aldrig vara ett bevis för `Empty`. Programmet heter `lcorecheck`.
 - Slingorna på cirkeln är heltalen. Det är bevisat två gånger: med univalens som axiom i
   `lcore-hott`, och i den kubiska kärnan `lcore-cubical`, där univalensvägen `ua` är en definition
   som går att räkna med.
@@ -41,6 +43,9 @@ eftersom identitetsbevis är unika där.
   som alla gör det.
 - Att den kubiska kärnan bara godtar riktiga bevis. Den är prövad med 208 falska satser, som alla
   underkänns.
+- Att `lcorecheck` läser filen rätt, eller att den hittar alla riktiga bevis. Ett nej kan vara fel.
+  Den är jämförd med C-kärnan på 41 riktiga definitioner, 35 falska och omkring 1 700 ändrade. `ua`,
+  cirkeln och egna datatyper ligger utanför.
 - Hela univalensen, alltså att `ua` själv är en ekvivalens.
 
 ## Köra
@@ -48,6 +53,7 @@ eftersom identitetsbevis är unika där.
 ```
 lake build               # kontrollerar alla Lean-bevis
 ./lcore-hott/run.sh      # kärnan med univalens som axiom
+./lcore-check/run.sh     # den bevisade kontrollen, jämförd med C-kärnan
 ./lcore-cubical/run.sh   # den kubiska kärnan
 ./lark-check/run.sh      # prövar Lark-filer
 ```

@@ -26,6 +26,7 @@ You need Lean 4.37.1 (without Mathlib), a C compiler and Python 3.
 lake build                 # checks all the Lean proofs
 ./lcore-hott/run.sh        # the extended kernel, and the loops on the circle
 ./lcore-cubical/run.sh     # the cubical kernel, where funext and ua are definitions
+./lcore-check/run.sh       # the proved checker for lcore, compared with the C kernel
 ./lark-check/run.sh        # checks Lark files with the proved type checker
 ```
 
@@ -59,8 +60,11 @@ These also need `stack`, at `../GitHub/stack` relative to this directory. They w
 | `Proof/TypeTheory.lean` | The type theory of lcore as an object: terms, computation steps and rules |
 | `Proof/Model.lean` | A model in which types are relations between terms |
 | `Proof/Consistency.lean` | Every rule holds in the model, so `Empty` has no closed proof |
+| `Proof/Conversion.lean` | Comparison of types and terms. A yes carries a proof that the two are equal in the model |
+| `Proof/LcoreChecker.lean` | A type checker for lcore. A yes carries a proof that the term has its type in the model |
 | `Proof/Audit.lean` | The build fails if a listed theorem rests on `sorry` or an unexpected axiom |
 | `lark-check/` | Reads Lark files, translates them into programs for the checker, checks them and the theorems in them, can run them, and can write the theorems for lcore |
+| `lcore-check/` | Reads files in the language of lcore and checks them with the proved checker; its tests |
 | `lark-probes/` | A program where a parameter shadows its function, run in every copy of the CEK and TAC machines |
 | `lcore-probes/` | Three closed terms that would prove `Empty` if a rule were too generous |
 | `lcore-hott/` | A copy of lcore where `ua` and `S1` can be used, with a proof that the loops on the circle are the integers |
@@ -252,8 +256,45 @@ says that every rule holds there. It follows that:
   univalence does not follow from the rules.
 
 This is not a proof about the C code. The rules are written by hand after `check.c` and `eval.c`,
-and it is not proved that the code accepts only what they allow. `ua`, `S1`, user-defined `data`
+and it is not proved that the code accepts only what they allow. The next section describes a
+checker for which that is proved, in the sense given there. `ua`, `S1`, user-defined `data`
 families, level variables, holes and type annotations are not included.
+
+### The proved checker
+
+`lcorecheck FILE` reads the language of lcore, with the same commands, and says of each term that it
+is accepted, rejected or outside. After `lake build` the program is `.lake/build/bin/lcorecheck`.
+
+```
+$ .lake/build/bin/lcorecheck lcore-check/library.lcore
+accepted  trans : (Π(x0 : Type). (Π(x1 : x0). …
+```
+
+**What is proved.** `infer` in `Proof/LcoreChecker.lean` returns a type together with a proof that
+the term has it in the model. For an accepted term it follows that:
+
+- `Accepts.consistent`: its type is not `Empty`. `Accepts.consistent'` says the same of a type that
+  computes to `Empty`.
+- `Accepts.nat`: if its type is `Nat`, it computes to a number.
+- `Accepts.id`: if its type is `Id A a b`, then `a` and `b` are equal elements of `A` in the model.
+
+The statements are about the model, not about the rules in `Proof/TypeTheory.lean`: it is not proved
+that an accepted term has a derivation there. The model allows more than the rules, for instance
+that all proofs of the same equality are equal. The checker does not use that as a rule.
+
+**What is not proved.** That a true yes is always found: computation and comparison stop after a
+fixed number of steps, and a no may be wrong. That the file is read correctly: compare the type that is
+printed with the one you meant. And, as for every program written in Lean, that Lean's compiler is
+correct.
+
+**What is tested.** `library.lcore` has 41 definitions, among them that addition is commutative and
+that `true = false` is absurd, and `false.lcore` has 35 false claims. The checker and the C kernel
+agree on all of them. They also agree on all but 2 of the 1730 terms, made by changing one word at a time
+in the library, that lie within what the checker covers. Those 2 truncate a type above `Type_0`, which
+the checker allows and the C kernel does not.
+
+**Outside the checker:** `ua`, `S1`, `data`, `fix`, level variables and holes. Whatever uses them is
+reported as outside. Of the 63 definitions in `hott.lcore`, 24 are accepted and 39 are outside.
 
 ### Univalence and the circle as axioms
 

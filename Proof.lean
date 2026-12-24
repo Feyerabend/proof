@@ -16,4 +16,6 @@ import Proof.CheckerTests
 import Proof.TypeTheory
 import Proof.Model
 import Proof.Consistency
+import Proof.Conversion
+import Proof.LcoreChecker
 import Proof.Audit

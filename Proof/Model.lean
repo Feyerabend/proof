@@ -107,6 +107,12 @@ theorem Red.det (h : Red a v) (h' : Red a w) (hv : step v = none) (hw : step w =
     | refl => rw [hw] at s; cases s
     | head s' r => rw [s] at s'; cases s'; exact ih r hv
 
+/-- What a term evaluates to, its next step also evaluates to. -/
+theorem Red.after (h : Red a v) (hv : step v = none) (s : step a = some a') : Red a' v := by
+  cases h with
+  | refl => rw [hv] at s; cases s
+  | head s' r => rw [s] at s'; cases s'; exact r
+
 /-! ## The relations of each type -/
 
 abbrev Rel := Tm → Tm → Prop
@@ -250,12 +256,13 @@ theorem bindR_congr (e : ∀ a a', RA a a' → RB a a' = RB' a a') :
   | sig => exact propext ⟨fun h => ⟨h.1, e _ _ h.1 ▸ h.2⟩, fun h => ⟨h.1, (e _ _ h.1).symm ▸ h.2⟩⟩
   | w => exact propext ⟨.mono fun a a' h => (e a a' h).symm, .mono e⟩
 
-/-- What the model requires of a relation. `exp` says that a term is the same element as
-what it evaluates to. -/
+/-- What the model requires of a relation. `exp` and `con` say that a term is the same element
+as what it evaluates to. -/
 structure Per (R : Rel) : Prop where
   symm : R a b → R b a
   trans : R a b → R b c → R a c
   exp : step a' = some a → R a b → R a' b
+  con : step a = some a' → R a b → R a' b
 
 theorem Per.left (P : Per R) (h : R a b) : R a a := P.trans h (P.symm h)
 theorem Per.right (P : Per R) (h : R a b) : R b b := P.trans (P.symm h) h
@@ -264,6 +271,11 @@ theorem Per.red (P : Per R) (h : Red a' a) (r : R a b) : R a' b := by
   induction h with
   | refl => exact r
   | head s _ ih => exact P.exp s (ih r)
+
+theorem Per.unred (P : Per R) (h : Red a a') (r : R a b) : R a' b := by
+  induction h with
+  | refl => exact r
+  | head s _ ih => exact ih (P.con s r)
 
 structure Good (uni : Nat → Rel → Prop) : Prop where
   per : uni i r → Per r
@@ -344,7 +356,11 @@ theorem baseR_per : ∀ b, Per (baseR b)
       exp := fun s h => by
         cases h with
         | zero h h' => exact .zero (.head s h) h'
-        | succ h h' r => exact .succ (.head s h) h' r }
+        | succ h h' r => exact .succ (.head s h) h' r
+      con := fun s h => by
+        cases h with
+        | zero h h' => exact .zero (h.after rfl s) h'
+        | succ h h' r => exact .succ (h.after rfl s) h' r }
   | .bool => {
       symm := fun h => h.imp And.symm And.symm
       trans := fun h k => by
@@ -353,9 +369,11 @@ theorem baseR_per : ∀ b, Per (baseR b)
         · cases Red.det h.2 k.1 rfl rfl
         · cases Red.det h.2 k.1 rfl rfl
         · exact .inr ⟨h.1, k.2⟩
-      exp := fun s h => h.imp (fun h => ⟨.head s h.1, h.2⟩) (fun h => ⟨.head s h.1, h.2⟩) }
-  | .unit => ⟨And.symm, fun h k => ⟨h.1, k.2⟩, fun s h => ⟨.head s h.1, h.2⟩⟩
-  | .empty => ⟨False.elim, fun h _ => h, fun _ h => h⟩
+      exp := fun s h => h.imp (fun h => ⟨.head s h.1, h.2⟩) (fun h => ⟨.head s h.1, h.2⟩)
+      con := fun s h => h.imp (fun h => ⟨h.1.after rfl s, h.2⟩) (fun h => ⟨h.1.after rfl s, h.2⟩) }
+  | .unit => ⟨And.symm, fun h k => ⟨h.1, k.2⟩, fun s h => ⟨.head s h.1, h.2⟩,
+      fun s h => ⟨h.1.after rfl s, h.2⟩⟩
+  | .empty => ⟨False.elim, fun h _ => h, fun _ h => h, fun _ h => h⟩
 
 theorem sumR_per (PA : Per RA) (PB : Per RB) : Per (sumR RA RB) where
   symm := by
@@ -372,16 +390,22 @@ theorem sumR_per (PA : Per RA) (PB : Per RB) : Per (sumR RA RB) where
     rintro a' a b s (⟨a, a', h, h', r⟩ | ⟨a, a', h, h', r⟩)
     · exact .inl ⟨_, _, .head s h, h', r⟩
     · exact .inr ⟨_, _, .head s h, h', r⟩
+  con := by
+    rintro a' a b s (⟨a, a', h, h', r⟩ | ⟨a, a', h, h', r⟩)
+    · exact .inl ⟨_, _, h.after rfl s, h', r⟩
+    · exact .inr ⟨_, _, h.after rfl s, h', r⟩
 
 theorem idR_per : Per (idR e) where
   symm h := ⟨h.1, h.2.2, h.2.1⟩
   trans h k := ⟨h.1, h.2.1, k.2.2⟩
   exp s h := ⟨h.1, h.2.1.imp fun _ => .head s, h.2.2⟩
+  con s h := ⟨h.1, h.2.1.imp fun _ r => r.after rfl s, h.2.2⟩
 
 theorem truncR_per : Per (truncR RA) where
   symm := And.symm
   trans h k := ⟨h.1, k.2⟩
   exp := fun s ⟨⟨B, a, h, r⟩, k⟩ => ⟨⟨B, a, .head s h, r⟩, k⟩
+  con := fun s ⟨⟨B, a, h, r⟩, k⟩ => ⟨⟨B, a, h.after rfl s, r⟩, k⟩
 
 section
 variable {RA : Rel} {RB : Tm → Tm → Rel} (PA : Per RA)
@@ -406,7 +430,8 @@ theorem bindR_per : ∀ k, Per (bindR RA RB k)
         have h2 := k a' a' (PA.right ha)
         rw [← R a a' a' ha (PA.right ha)] at h2
         exact (PB _ _ ha).trans h1 h2
-      exp := fun s h a a' ha => (PB _ _ ha).exp (step_app s) (h a a' ha) }
+      exp := fun s h a a' ha => (PB _ _ ha).exp (step_app s) (h a a' ha)
+      con := fun s h a a' ha => (PB _ _ ha).con (step_app s) (h a a' ha) }
   | .sig => {
       symm := fun h => by
         have h1 := PA.symm h.1
@@ -419,6 +444,10 @@ theorem bindR_per : ∀ k, Per (bindR RA RB k)
       exp := fun s h => by
         have h1 := PA.exp (step_arg rfl s) h.1
         refine ⟨h1, (PB _ _ h1).exp (step_arg rfl s) ?_⟩
+        rw [R _ _ _ h1 h.1]; exact h.2
+      con := fun s h => by
+        have h1 := PA.con (step_arg rfl s) h.1
+        refine ⟨h1, (PB _ _ h1).con (step_arg rfl s) ?_⟩
         rw [R _ _ _ h1 h.1]; exact h.2 }
   | .w => {
       symm := fun h => by
@@ -440,7 +469,10 @@ theorem bindR_per : ∀ k, Per (bindR RA RB k)
             · rw [← R _ _ _ hc ka]; exact (PB _ _ hc).right hb
       exp := fun s h => by
         cases h with
-        | sup hp hq ha hr => exact .sup (.head s hp) hq ha hr }
+        | sup hp hq ha hr => exact .sup (.head s hp) hq ha hr
+      con := fun s h => by
+        cases h with
+        | sup hp hq ha hr => exact .sup (hp.after rfl s) hq ha hr }
 
 end
 
@@ -502,6 +534,15 @@ theorem TyEq.mono (m : ∀ i r, uni i r → uni' i r) (h : TyEq uni A B R) : TyE
   | id h h' _ a b e d => exact .id h h' d a b e
   | trunc h h' _ d => exact .trunc h h' d
 
+theorem TyEq.contract (s : step A = some A') (h : TyEq uni A B R) : TyEq uni A' B R := by
+  cases h with
+  | base h h' => exact .base (h.after rfl s) h'
+  | univ h h' u => exact .univ (h.after rfl s) h' u
+  | bind h h' d e => exact .bind (h.after rfl s) h' d e
+  | sum h h' d e => exact .sum (h.after rfl s) h' d e
+  | id h h' d a b e => exact .id (h.after rfl s) h' d a b e
+  | trunc h h' d => exact .trunc (h.after rfl s) h' d
+
 /-! ## The universes -/
 
 /-- The universes below level `n`. -/
@@ -539,6 +580,7 @@ theorem ur_per (G : Good (Lev n)) : Per (UR n) where
   symm := fun ⟨R, h⟩ => ⟨R, (h.per G).1⟩
   trans := fun ⟨R, h⟩ ⟨_, k⟩ => ⟨R, (h.per G).2.2 _ _ k⟩
   exp := fun s ⟨R, h⟩ => ⟨R, h.exp s⟩
+  con := fun s ⟨R, h⟩ => ⟨R, h.contract s⟩
 
 theorem lev_good : ∀ n, Good (Lev n)
   | 0 => ⟨fun h => h.elim, fun h => h.elim⟩
@@ -598,9 +640,55 @@ theorem El.right (h : El A B a b) : El A B b b := h.ty.per.right h
 theorem El.back (h : El A B a b) : El A B b a := h.ty.per.symm h
 
 theorem El.redl (h : El A B a b) (r : Red a' a) : El A B a' b := h.ty.per.red r h
+theorem El.unredl (h : El A B a b) (r : Red a a') : El A B a' b := h.ty.per.unred r h
 theorem El.redr (h : El A B a b) (r : Red b' b) : El A B a b' := (h.back.redl r).back
 theorem El.red (h : El A B a b) (r : Red a' a) (r' : Red b' b) : El A B a' b' :=
   (h.redl r).redr r'
+
+/-- A type that equals a type at level `n` is itself at level `n`. -/
+theorem TyEq.level (h : TyEq (Lev n) A B R) : ∀ C S, TyEq All A C S → TyEq (Lev n) A C S := by
+  induction h with
+  | base h h' =>
+    intro C S k
+    obtain ⟨_, k2, rfl⟩ := k.inv_base (.inl h)
+    exact .base h k2
+  | univ h h' u =>
+    intro C S k
+    obtain ⟨_, k2, e⟩ := k.inv_univ (.inl h)
+    exact .univ h k2 (lev_iff.mpr ⟨(lev_iff.mp u).1, e⟩)
+  | bind h h' d e ihd ihe =>
+    intro C S k
+    obtain ⟨_, _, _, _, _, _, k1, k2, kd, ke, rfl⟩ := k.inv_bind (.inl h)
+    cases Red.det h k1 rfl rfl
+    have e := ((d.mono lev_all).uniq all_good).1 _ _ kd
+    cases e
+    have P := (kd.per all_good).2.1
+    exact .bind h k2 (ihd _ _ kd) fun a a' ha => ihe a a (P.left ha) _ _ (ke a a' ha)
+  | sum h h' d e ihd ihe =>
+    intro C S k
+    obtain ⟨_, _, _, _, _, _, k1, k2, kd, ke, rfl⟩ := k.inv_sum (.inl h)
+    cases Red.det h k1 rfl rfl
+    exact .sum h k2 (ihd _ _ kd) (ihe _ _ ke)
+  | id h h' d a b e ihd =>
+    intro C S k
+    obtain ⟨_, _, _, _, _, _, _, k1, k2, kd, ka, kb, e', rfl⟩ := k.inv_id (.inl h)
+    cases Red.det h k1 rfl rfl
+    exact .id h k2 (ihd _ _ kd) ka kb e'
+  | trunc h h' d ihd =>
+    intro C S k
+    obtain ⟨_, _, _, k1, k2, kd, rfl⟩ := k.inv_trunc (.inl h)
+    cases Red.det h k1 rfl rfl
+    exact .trunc h k2 (ihd _ _ kd)
+
+theorem T.redl (h : T A B) (r : Red A' A) : T A' B := by
+  induction r with
+  | refl => exact h
+  | head s _ ih => exact (ih h).imp fun _ => .exp s
+
+theorem T.contractl (h : T A B) (r : Red A A') : T A' B := by
+  induction r with
+  | refl => exact h
+  | head s _ ih => exact ih (h.imp fun _ => .contract s)
 
 /-! ### Type formation, at each level -/
 
@@ -636,6 +724,7 @@ end
 
 theorem UR.mono (h : i ≤ j) : UR i A B → UR j A B := fun ⟨R, k⟩ => ⟨R, k.mono (lev_mono h)⟩
 theorem UR.ty : UR i A B → T A B := fun ⟨R, k⟩ => ⟨R, k.mono lev_all⟩
+theorem UR.of_ty : UR i A B → T A C → UR i A C := fun ⟨_, h⟩ ⟨S, k⟩ => ⟨S, h.level _ _ k⟩
 
 /-! ### What the elements of each type are -/
 

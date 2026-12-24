@@ -1,0 +1,68 @@
+-- True theorems. run.sh requires that each of them is accepted, by lcorecheck and by the C kernel.
+-- One command per line.
+
+-- ── Paths ────────────────────────────────────────────────────────────────────
+
+:let trans = (\A x y z p q. J A y (\w _. Id A x w : Π(w : A). Id A y w → Type) p z q : Π(A : Type). Π(x : A). Π(y : A). Π(z : A). Id A x y → Id A y z → Id A x z)
+:let sym = (\A x y p. J A x (\w _. Id A w x : Π(w : A). Id A x w → Type) (refl x) y p : Π(A : Type). Π(x : A). Π(y : A). Id A x y → Id A y x)
+:let ap = (\A B f x y p. J A x (\w _. Id B (f x) (f w) : Π(w : A). Id A x w → Type) (refl (f x)) y p : Π(A : Type). Π(B : Type). Π(f : A → B). Π(x : A). Π(y : A). Id A x y → Id B (f x) (f y))
+:let tr = (\A P x y p u. J A x (\w _. P w : Π(w : A). Id A x w → Type) u y p : Π(A : Type). Π(P : A → Type). Π(x : A). Π(y : A). Id A x y → P x → P y)
+:let coe = (\A B p u. J Type A (\X _. X : Π(X : Type). Id Type A X → Type) u B p : Π(A : Type). Π(B : Type). Id Type A B → A → B)
+
+-- ── The comparison follows the type ──────────────────────────────────────────
+
+:let etafun = (\A B f. refl f : Π(A : Type). Π(B : Type). Π(f : A → B). Id (A → B) f (\x. f x))
+:let etapair = (\A B p. refl p : Π(A : Type). Π(B : A → Type). Π(p : Σ(x : A). B x). Id (Σ(x : A). B x) p (fst p, snd p))
+:let beta = (refl (succ zero) : Id Nat ((\x. succ x : Nat → Nat) zero) (succ zero))
+:let curry = (\A B C f. (\a b. f (a, b), \p. refl (f p)) : Π(A : Type). Π(B : Type). Π(C : Type). Π(f : (Σ(_ : A). B) → C). Σ(g : A → B → C). Π(p : Σ(_ : A). B). Id C (g (fst p) (snd p)) (f p))
+
+-- ── Truth values ─────────────────────────────────────────────────────────────
+
+:let not = (\b. boolrec (\_. Bool : Bool → Type) false true b : Bool → Bool)
+:let notnot = (\b. boolrec (\c. Id Bool (not (not c)) c : Bool → Type) (refl true) (refl false) b : Π(b : Bool). Id Bool (not (not b)) b)
+:let truefalse = (\h. J Bool true (\b _. boolrec (\_. Type : Bool → Type_1) Unit Empty b : Π(b : Bool). Id Bool true b → Type) star false h : Id Bool true false → Empty)
+
+-- ── Numbers ──────────────────────────────────────────────────────────────────
+
+:let add = (\m n. natrec (\_. Nat : Nat → Type) n (\_ r. succ r : Nat → Nat → Nat) m : Nat → Nat → Nat)
+:let mul = (\m n. natrec (\_. Nat : Nat → Type) zero (\_ r. add n r : Nat → Nat → Nat) m : Nat → Nat → Nat)
+:let succeq = (\m n p. ap Nat Nat (\x. succ x) m n p : Π(m : Nat). Π(n : Nat). Id Nat m n → Id Nat (succ m) (succ n))
+:let addzero = (\m. natrec (\k. Id Nat (add k zero) k : Nat → Type) (refl zero) (\k h. succeq (add k zero) k h : Π(k : Nat). Id Nat (add k zero) k → Id Nat (add (succ k) zero) (succ k)) m : Π(m : Nat). Id Nat (add m zero) m)
+:let addsucc = (\m n. natrec (\k. Id Nat (add k (succ n)) (succ (add k n)) : Nat → Type) (refl (succ n)) (\k h. succeq (add k (succ n)) (succ (add k n)) h : Π(k : Nat). Id Nat (add k (succ n)) (succ (add k n)) → Id Nat (add (succ k) (succ n)) (succ (add (succ k) n))) m : Π(m : Nat). Π(n : Nat). Id Nat (add m (succ n)) (succ (add m n)))
+:let addcomm = (\m n. natrec (\k. Id Nat (add k n) (add n k) : Nat → Type) (sym Nat (add n zero) n (addzero n)) (\k h. trans Nat (succ (add k n)) (succ (add n k)) (add n (succ k)) (succeq (add k n) (add n k) h) (sym Nat (add n (succ k)) (succ (add n k)) (addsucc n k)) : Π(k : Nat). Id Nat (add k n) (add n k) → Id Nat (add (succ k) n) (add n (succ k))) m : Π(m : Nat). Π(n : Nat). Id Nat (add m n) (add n m))
+:let two = (succ (succ zero) : Nat)
+:let ten = (succ (mul (succ two) (succ two)) : Nat)
+:let hundred = (refl (mul ten ten) : Id Nat (mul ten ten) (mul (mul two two) (mul (succ (mul two two)) (succ (mul two two)))))
+:let zerosucc = (\n h. J Nat zero (\k _. natrec (\_. Type : Nat → Type_1) Unit (\_ _. Empty : Nat → Type → Type) k : Π(k : Nat). Id Nat zero k → Type) star (succ n) h : Π(n : Nat). Id Nat zero (succ n) → Empty)
+
+-- ── Sums, and the integers: pos n = n, neg n = -(n+1) ────────────────────────
+
+:let swap = (\A B s. case (\_. Sum B A : Sum A B → Type) (\a. inr a : A → Sum B A) (\b. inl b : B → Sum B A) s : Π(A : Type). Π(B : Type). Sum A B → Sum B A)
+:let Z = (Sum Nat Nat : Type)
+:let pos = (\n. inl n : Nat → Z)
+:let neg = (\n. inr n : Nat → Z)
+:let succZ = (\z. case (\_. Z : Z → Type) (\n. pos (succ n) : Nat → Z) (\n. natrec (\_. Z : Nat → Type) (pos zero) (\m _. neg m : Nat → Z → Z) n : Nat → Z) z : Z → Z)
+:let predZ = (\z. case (\_. Z : Z → Type) (\n. natrec (\_. Z : Nat → Type) (neg zero) (\m _. pos m : Nat → Z → Z) n : Nat → Z) (\n. neg (succ n) : Nat → Z) z : Z → Z)
+:let succpred = (\z. case (\w. Id Z (succZ (predZ w)) w : Z → Type) (\n. natrec (\k. Id Z (succZ (predZ (pos k))) (pos k) : Nat → Type) (refl (pos zero)) (\m _. refl (pos (succ m)) : Π(m : Nat). Id Z (succZ (predZ (pos m))) (pos m) → Id Z (succZ (predZ (pos (succ m)))) (pos (succ m))) n : Π(n : Nat). Id Z (succZ (predZ (pos n))) (pos n)) (\n. refl (neg n) : Π(n : Nat). Id Z (succZ (predZ (neg n))) (neg n)) z : Π(z : Z). Id Z (succZ (predZ z)) z)
+
+-- ── The empty type and the unit type ─────────────────────────────────────────
+
+:let absurd = (\A e. abort A e : Π(A : Type). Empty → A)
+:let unique = (\u. unitrec (\v. Id Unit v star : Unit → Type) (refl star) u : Π(u : Unit). Id Unit u star)
+:let noteq = (\A B f nb a. nb (f a) : Π(A : Type). Π(B : Type). (A → B) → (B → Empty) → A → Empty)
+
+-- ── Trees ────────────────────────────────────────────────────────────────────
+
+:let Tree = (W(b : Bool). boolrec (\_. Type : Bool → Type_1) Bool Empty b : Type)
+:let leaf = (sup false (\e. abort Tree e) : Tree)
+:let node = (\l r. sup true (\b. boolrec (\_. Tree : Bool → Type) l r b) : Tree → Tree → Tree)
+
+:let Branch = (\b. boolrec (\_. Type : Bool → Type_1) Bool Empty b : Bool → Type)
+:let leaves = (\t. wrec (\_. Nat : Tree → Type) (\b f. boolrec (\c. (Branch c → Nat) → Nat : Bool → Type) (\h. add (h true) (h false) : (Branch true → Nat) → Nat) (\h. succ zero : (Branch false → Nat) → Nat) b : Π(b : Bool). Π(f : Branch b → Tree). (Branch b → Nat) → Nat) t : Tree → Nat)
+:let threeleaves = (refl (succ two) : Id Nat (leaves (node leaf (node leaf leaf))) (succ two))
+
+-- ── Truncation and function extensionality ───────────────────────────────────
+
+:let allequal = (\A x y. squash A x y : Π(A : Type). Π(x : trunc A). Π(y : trunc A). Id (trunc A) x y)
+:let truncmap = (\A B f t. truncrec A (trunc B) (squash B) (\a. trint B (f a) : A → trunc B) t : Π(A : Type). Π(B : Type). (A → B) → trunc A → trunc B)
+:let notnotfun = (funext Bool (\_. Bool : Bool → Type) (\b. not (not b)) (\b. b) notnot : Id (Bool → Bool) (\b. not (not b)) (\b. b))

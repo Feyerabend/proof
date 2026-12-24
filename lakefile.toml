@@ -1,5 +1,5 @@
 name = "proof"
-defaultTargets = ["Proof", "Cubical", "cubical", "LarkCheck", "larkcheck"]
+defaultTargets = ["Proof", "Cubical", "cubical", "LarkCheck", "larkcheck", "LcoreCheck", "lcorecheck"]
 
 [[lean_lib]]
 name = "Proof"
@@ -22,3 +22,13 @@ roots = ["Reader", "Base", "Patterns", "Translate", "Program", "Run", "Theorems"
 name = "larkcheck"
 root = "Cli"
 srcDir = "lark-check"
+
+[[lean_lib]]
+name = "LcoreCheck"
+srcDir = "lcore-check"
+roots = ["LcoreReader"]
+
+[[lean_exe]]
+name = "lcorecheck"
+root = "LcoreCli"
+srcDir = "lcore-check"
