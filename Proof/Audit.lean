@@ -4,6 +4,7 @@ import Proof.Descend
 import Proof.CEK
 import Proof.Lists
 import Proof.Quicksort
+import Proof.Theorems
 import Proof.CheckerTests
 import Proof.Consistency
 import Cubical.Interval
@@ -155,3 +156,6 @@ those stated here. The three that occur are Lean's usual ones.
 
 /-- info: 'Cubical.Side.le_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Cubical.Side.le_iff
+
+/-- info: 'Proof.Lark.Checker.checkThms_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Lark.Checker.checkThms_ok

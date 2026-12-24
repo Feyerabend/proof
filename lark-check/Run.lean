@@ -140,7 +140,7 @@ def runWhole (fuel : Nat) (v : Verdicts) : List (String × String) :=
   | none => []
   | some ⟨D, t, e⟩ =>
     letI := declsOf D
-    match supply v.given t e with
+    match supply v.given t e.erase with
     | none => []
     | some ⟨_, e⟩ => match value fuel e with
       | none => []

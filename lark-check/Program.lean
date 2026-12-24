@@ -436,7 +436,7 @@ structure Verdicts where
   /-- The verdict on the whole program, if all parts are there. -/
   whole   : Option Bool
   /-- The accepted program, and the built-in functions it takes as arguments. -/
-  prog    : Option ((D : Dats) × (t : Ty) × @Expr (declsOf D) [] t) := none
+  prog    : Option ((D : Dats) × (t : Ty) × AOf D t) := none
   given   : List String := []
 
 def mono (E : Env) (tvs : List String) : Except Need (List Ty) :=
@@ -448,10 +448,10 @@ def mono (E : Env) (tvs : List String) : Except Need (List Ty) :=
 /-- Check everything with the datatypes `D`. The last verdict is the one that `program_safe`
 is about. -/
 def goAll (D : Dats) (E : Env) (items : List Item) :
-    Except Need (List Report × Option (Bool × (t : Ty) × @Expr (declsOf D) [] t)) :=
+    Except Need (List Report × Option (Bool × (t : Ty) × AOf D t)) :=
   letI := declsOf D; letI := rdeclsOf D; letI := sdeclsOf D
   (go E ([] : Scope []) SCtx.nil .tt [] items).map fun r =>
-    (r.reports, r.whole.map fun ⟨t, e, s⟩ => (checkOf D e s, ⟨t, e.erase⟩))
+    (r.reports, r.whole.map fun ⟨t, e, s⟩ => (checkOf D e s, ⟨t, e⟩))
 
 def round (E : Env) (fs : List Fn) (insts : List (String × List Ty)) : Except Need Verdicts := do
   let bs ← (List.range E.keys.size).mapM (bodyAt E)

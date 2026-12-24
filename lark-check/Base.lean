@@ -1,4 +1,5 @@
 import Proof.Measure
+import Proof.Equations
 import Reader
 
 /-!
@@ -11,7 +12,7 @@ expressions that carry their type.
 namespace LarkCheck
 open Proof.Lark Proof.Lark.Checker
 
-deriving instance DecidableEq, Repr for Ty
+deriving instance Repr for Ty
 
 /-! ## Errors -/
 

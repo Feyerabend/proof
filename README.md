@@ -51,12 +51,16 @@ These also need `stack`, at `../GitHub/stack` relative to this directory. They w
 | `Proof/Linear.lean` | A decision procedure for linear inequalities (Fourier–Motzkin), with a soundness proof |
 | `Proof/Checker.lean` | The type checker for the Lark model. Whatever it accepts has a derivation |
 | `Proof/Measure.lean` | Measures on datatypes, such as the length of a list, and proofs of what is promised about them |
+| `Proof/Total.lean` | Functions that recurse on a part of their argument always give an answer |
+| `Proof/Equations.lean` | Expressions whose value is certain to exist, and calculation with them |
+| `Proof/Simplify.lean` | Simplification by unfolding definitions, choosing cases and using known equations |
+| `Proof/Theorems.lean` | A small kernel for theorems about Lark programs. What it accepts is true when the program runs |
 | `Proof/CheckerTests.lean` | Programs that the checker accepts, and faulty ones that it rejects |
 | `Proof/TypeTheory.lean` | The type theory of lcore as an object: terms, computation steps and rules |
 | `Proof/Model.lean` | A model in which types are relations between terms |
 | `Proof/Consistency.lean` | Every rule holds in the model, so `Empty` has no closed proof |
 | `Proof/Audit.lean` | The build fails if a listed theorem rests on `sorry` or an unexpected axiom |
-| `lark-check/` | Reads Lark files, translates them into programs for the checker, checks them and can run them |
+| `lark-check/` | Reads Lark files, translates them into programs for the checker, checks them and the theorems in them, can run them, and can write the theorems for lcore |
 | `lark-probes/` | A program where a parameter shadows its function, run in every copy of the CEK and TAC machines |
 | `lcore-probes/` | Three closed terms that would prove `Empty` if a rule were too generous |
 | `lcore-hott/` | A copy of lcore where `ua` and `S1` can be used, with a proof that the loops on the circle are the integers |
@@ -155,8 +159,79 @@ proved by structural induction. A non-recursive function in a condition is repla
 - Division always has an answer in the model. The translation adds the requirement that the
   denominator is not 0.
 - `Int` is unbounded in the model, and floating-point numbers have no values there.
-- Whether a program halts is not checked, nor is affine use.
+- Whether a program halts is checked only for the functions that theorems use. Affine use is not
+  checked.
 - There is no proved connection between the model and the code of the Lark compiler.
+
+### Theorems in Lark files
+
+A Lark file can hold theorems about its functions, with proofs. They are written between `(*|`
+and `|*)`, which is a comment to Lark itself, and `larkcheck` checks them:
+
+```
+(*|
+theorem append_nil(xs : List(Int)) : append(xs, Nil) = xs
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) => compute, rewrite append_nil(t)
+  end
+|*)
+```
+
+A theorem holds for all values of its parameters. `=` means that both sides give the same value.
+A condition may stand in front: `if sorted(xs) then sorted(insert(x, xs)) = true`.
+
+| Step | Meaning |
+|---|---|
+| `compute` | Both sides become the same when they are computed as far as possible |
+| `arith` | The sides are equal by linear arithmetic and the known facts |
+| `rewrite t(a, b)` | Use the theorem `t`, from left to right. `rewrite <- t(a, b)` goes from right to left |
+| `cases e with … end` | One proof for each form that the value of `e` can have |
+| `induction x with … end` | As `cases x`, but the theorem may be used for the parts of `x`. Only as the first step |
+
+Steps are separated by commas. A proof that ends with `rewrite` ends with a silent `compute`. If a step
+fails, the answer gives its line, the reason, and what remains of the two sides.
+
+`lark-check/theorems.lark` has 12 theorems, among them that `append` is associative, that
+`reverse(reverse(xs)) = xs`, and that insertion sort gives a sorted list with the same elements.
+`lark-check/false.lark` has 18 theorems that must be turned down: false ones, circular proofs,
+and three that could be shown only if a function without an answer had one.
+
+**What is proved.** `checkThms_ok` says that when the program runs in the model, by the relation
+`Step`, its functions become values for which every accepted theorem is true. That includes that
+the functions the theorems use always give an answer.
+
+**What is not proved.** A theorem is turned into a function that gives the left side for
+`true` and the right side for `false`, and it is that function the kernel speaks about. The
+reading of the file and this translation are only tested.
+
+**Limits:**
+
+- Theorems are about functions at the top level, over `Int`, `Bool`, pairs and datatypes.
+  Recursion must be on a part of the argument.
+- A type variable cannot be a parameter type: `List(Int)`, but not `List(a)`.
+- The type checker must accept both sides, so a division needs a denominator that is known not to
+  be 0. The condition in front counts only for the left side.
+- A parameter that is a function stands for functions that always give an answer.
+- Global values that are not functions are not unfolded, and measures cannot be used.
+- There is no search for proofs.
+
+**A second kernel.** `larkcheck --lcore FILE` writes the theorems, with the types and functions they
+use, as definitions for lcore. There a theorem is a type and its proof is a term: induction becomes
+`indrec`, `rewrite` becomes transport along an equality, and `compute` becomes `refl`. lcore checks
+the terms from scratch, so a proof that is written wrongly is turned down. What must be read is that
+the types, the functions and the statements in the output say the same as the Lark file.
+
+lcore accepts 7 of the 12 theorems in `lark-check/theorems.lark`, among them that `append` is
+associative and that `reverse(reverse(xs)) = xs`, and all 14 in `lark-check/lcore.lark`. The other 5
+are left out, with a comment that says why, since `arith`, arithmetic, comparisons and conditions
+have no counterpart there. Of the theorems in `false.lark` two can be written, and lcore turns both
+down. To check a file by hand:
+
+```bash
+cc -std=c11 -O2 -o /tmp/lcore lcore-hott/core/*.c
+.lake/build/bin/larkcheck --lcore lark-check/theorems.lark | grep '^:let\|^data' | /tmp/lcore
+```
 
 ## lcore
 

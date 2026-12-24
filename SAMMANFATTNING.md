@@ -16,6 +16,12 @@ eftersom identitetsbevis är unika där.
 - CEK-maskinen räknar ut samma sak som språkets reduktionsregler.
 - Insättningssortering och quicksort ger alltid ett svar, och det är listan i stigande ordning.
 - Uppdelningen av mönster i `match` leder alltid till den första rad som passar.
+- En Lark-fil kan innehålla satser om sina funktioner, med bevis i små steg. En sats som kärnan
+  godkänner är sann när programmet körs i modellen, och funktionerna i den ger alltid ett svar.
+  I `lark-check/theorems.lark` står bland annat att `reverse(reverse(xs)) = xs` och att
+  insättningssorteringen ger en sorterad lista med samma element.
+- De satser som klarar sig utan aritmetik och villkor kan skrivas ut som termer för lcore, som
+  prövar dem på nytt. Det gäller bland annat `reverse(reverse(xs)) = xs`, men inte sorteringen.
 
 **lcore**
 
@@ -31,6 +37,8 @@ eftersom identitetsbevis är unika där.
 - Att koden i Larks kompilator och i lcores C-kärna gör som modellerna här.
 - Att hela översättningen från en Lark-fil till modellen bevarar betydelsen. Den är prövad, bland
   annat mot Larks egen kontroll på 292 filer.
+- Att en sats läses rätt ur filen. Det är prövat, bland annat med 18 satser som ska underkännas och
+  som alla gör det.
 - Att den kubiska kärnan bara godtar riktiga bevis. Den är prövad med 208 falska satser, som alla
   underkänns.
 - Hela univalensen, alltså att `ua` själv är en ekvivalens.

@@ -8,6 +8,10 @@ import Proof.Quicksort
 import Proof.Linear
 import Proof.Checker
 import Proof.Measure
+import Proof.Total
+import Proof.Equations
+import Proof.Simplify
+import Proof.Theorems
 import Proof.CheckerTests
 import Proof.TypeTheory
 import Proof.Model

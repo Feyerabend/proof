@@ -121,15 +121,19 @@ def string (l : Nat) : List Char → List Char → Err (String × Nat × List Ch
   | _, [] => .error s!"line {l}: the string is not closed"
   | acc, c :: cs => string (if c == '\n' then l + 1 else l) (c :: acc) cs
 
-partial def lex (l : Nat) (cs : List Char) (acc : Array (Tok × Nat)) : Err (Array (Tok × Nat)) := do
+/-- With `thms`, `(*|` and `|*)` are tokens. Otherwise they begin and end a comment. -/
+partial def lex (thms : Bool) (l : Nat) (cs : List Char) (acc : Array (Tok × Nat)) : Err (Array (Tok × Nat)) := do
   let two := ["==", "!=", "<=", ">=", "->", "=>"]
   match cs with
   | [] => return acc.push (.eof, l)
-  | '\n' :: cs => lex (l + 1) cs acc
-  | ' ' :: cs | '\t' :: cs | '\r' :: cs => lex l cs acc
-  | '(' :: '*' :: cs => let (l, cs) ← comment l 1 cs; lex l cs acc
-  | '(' :: ')' :: cs => lex l cs (acc.push (.sym "()", l))
-  | '"' :: cs => let (s, l, cs) ← string l [] cs; lex l cs (acc.push (.str s, l))
+  | '\n' :: cs => lex thms (l + 1) cs acc
+  | ' ' :: cs | '\t' :: cs | '\r' :: cs => lex thms l cs acc
+  | '(' :: '*' :: '|' :: cs =>
+    if thms then lex thms l cs (acc.push (.sym "(*|", l))
+    else let (l, cs) ← comment l 1 cs; lex thms l cs acc
+  | '(' :: '*' :: cs => let (l, cs) ← comment l 1 cs; lex thms l cs acc
+  | '(' :: ')' :: cs => lex thms l cs (acc.push (.sym "()", l))
+  | '"' :: cs => let (s, l, cs) ← string l [] cs; lex thms l cs (acc.push (.str s, l))
   | c :: rest =>
     if digit c then
       let (n, cs') := cs.span digit
@@ -138,24 +142,26 @@ partial def lex (l : Nat) (cs : List Char) (acc : Array (Tok × Nat)) : Err (Arr
         if digit d then
           let (m, cs'') := (d :: cs'').span digit
           let (e, cs'') ← expo cs''
-          lex l cs'' (acc.push (.flt (String.ofList (n ++ '.' :: m ++ e)), l))
-        else lex l cs' (acc.push (.int (String.ofList n).toNat!, l))
+          lex thms l cs'' (acc.push (.flt (String.ofList (n ++ '.' :: m ++ e)), l))
+        else lex thms l cs' (acc.push (.int (String.ofList n).toNat!, l))
       | _ =>
         let (e, cs'') ← expo cs'
-        if e.isEmpty then lex l cs' (acc.push (.int (String.ofList n).toNat!, l))
-        else lex l cs'' (acc.push (.flt (String.ofList (n ++ e)), l))
+        if e.isEmpty then lex thms l cs' (acc.push (.int (String.ofList n).toNat!, l))
+        else lex thms l cs'' (acc.push (.flt (String.ofList (n ++ e)), l))
     else if lower c || upperC c then
       let (w, cs) := cs.span wordC
       let w := String.ofList w
       let t := if keywords.contains w then Tok.sym w else if lower c then .name w else .upper w
-      lex l cs (acc.push (t, l))
+      lex thms l cs (acc.push (t, l))
     else if c == '_' then
       if rest.head?.any wordC then throw s!"line {l}: a name may not begin with _"
-      else lex l rest (acc.push (.sym "_", l))
+      else lex thms l rest (acc.push (.sym "_", l))
+    else if thms && cs.take 3 == ['|', '*', ')'] then
+      lex thms l (cs.drop 3) (acc.push (.sym "|*)", l))
     else
       let w := String.ofList (cs.take 2)
-      if two.contains w then lex l (cs.drop 2) (acc.push (.sym w, l))
-      else if "+-*/<>=|:,()[]{}".contains c then lex l rest (acc.push (.sym c.toString, l))
+      if two.contains w then lex thms l (cs.drop 2) (acc.push (.sym w, l))
+      else if "+-*/<>=|:,()[]{}".contains c then lex thms l rest (acc.push (.sym c.toString, l))
       else throw s!"line {l}: unexpected character {c}"
 where
   expo : List Char → Err (List Char × List Char)
@@ -451,8 +457,103 @@ def program : Ps (List Decl) := do
   decls
 
 def parse (s : String) : Err (List Decl) := do
-  let toks ← lex 1 s.toList #[]
+  let toks ← lex false 1 s.toList #[]
   program.run' { toks }
+
+/-! ## Theorems
+
+They are written between `(*|` and `|*)`, which is a comment to Lark itself. -/
+
+/-- The steps of a proof, each with its line. -/
+inductive Pf
+  | compute (l : Nat)
+  | arith (l : Nat)
+  | rewrite (l : Nat) (back : Bool) (thm : String) (as : List Ex) (p : Pf)
+  | cases (l : Nat) (e : Ex) (arms : List (Pat × Pf))
+  | induction (l : Nat) (x : String) (arms : List (Pat × Pf))
+  deriving Inhabited
+
+structure ThmD where
+  name : String
+  line : Nat
+  ps   : List (String × Option Typ)
+  /-- The condition in front. -/
+  cond : Option Ex
+  l    : Ex
+  r    : Ex
+  pf   : Pf
+  deriving Inhabited
+
+def tryN (s : String) : Ps Bool := do
+  if (← peek) == .name s then skip; return true else return false
+def wantN (s : String) : Ps Unit := do unless ← tryN s do bad s
+
+mutual
+partial def proof : Ps Pf := do
+  let l ← line
+  if ← tryN "compute" then
+    if ← tryS "," then proof else return .compute l
+  else if ← tryN "arith" then return .arith l
+  else if ← tryN "rewrite" then
+    let back ← tryS "<"
+    if back then want "-"
+    let t ← name
+    let as ← if ← tryS "(" then do let as ← sep expr; want ")"; pure as else do
+      let _ ← tryS "()"; pure []
+    let last ← line
+    return .rewrite l back t as (← if ← tryS "," then proof else pure (.compute last))
+  else if ← tryN "cases" then
+    let e ← expr
+    return .cases l e (← arms)
+  else if ← tryN "induction" then
+    let x ← name
+    return .induction l x (← arms)
+  else bad "compute, arith, rewrite, cases or induction"
+
+partial def arms : Ps (List (Pat × Pf)) := do
+  want "with"
+  let mut as := []
+  while ← tryS "|" do
+    let p ← pattern
+    want "=>"
+    as := (p, ← proof) :: as
+  want "end"
+  return as.reverse
+end
+
+def thm : Ps ThmD := do
+  let line ← line
+  wantN "theorem"
+  let name ← name
+  let ps ← params
+  want ":"
+  let (cond, l) ← if ← tryS "if" then do
+      let c ← expr
+      want "then"
+      let a ← expr
+      if ← tryS "else" then pure (none, .ite c a (← expr)) else pure (some c, a)
+    else do pure (none, ← expr)
+  want "="
+  let r ← expr
+  wantN "by"
+  return { name, line, ps, cond, l, r, pf := ← proof }
+
+partial def withThms : Ps (List Decl × List ThmD) := do
+  if (← peek) == .eof then return ([], [])
+  if ← tryS "(*|" then
+    let mut ts := []
+    while !(← tryS "|*)") do ts := (← thm) :: ts
+    let (ds, us) ← withThms
+    return (ds, ts.reverse ++ us)
+  let d ← decl
+  let (ds, ts) ← withThms
+  return (d :: ds, ts)
+
+/-- The declarations and the theorems. -/
+def parseThms (s : String) : Err (List Decl × List ThmD) := do
+  let toks ← lex true 1 s.toList #[]
+  (do if ← tryS "module" then let _ ← upper
+      withThms : Ps _).run' { toks }
 
 /-! ## Printing, for comparison with Lark's own reader -/
 

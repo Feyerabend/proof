@@ -1366,6 +1366,7 @@ def check (e : A [] t) (r : S [] t) : Bool := (run e SCtx.nil .tt (some r)).isSo
 
 /-! ## Soundness -/
 
+omit [RDecls] in
 theorem Tm.const_ok {ρ : Nat → Int} {η : V → Int} : ∀ {t : Tm V} {n}, t.const = some n →
     t.eval ρ η = n
   | .lit _,   _, h => by cases h; rfl
@@ -1380,6 +1381,7 @@ theorem Tm.const_ok {ρ : Nat → Int} {η : V → Int} : ∀ {t : Tm V} {n}, t.
     obtain ⟨k, hk, rfl⟩ := h
     simp only [Tm.eval, Tm.const_ok hk]
 
+omit [RDecls] in
 theorem Op.tm_ok {o : Op} {s t v : Tm V} (h : o.tm s t = some v) (ρ : Nat → Int) (η : V → Int) :
     v.eval ρ η = o.fn (s.eval ρ η) (t.eval ρ η) := by
   cases o with
@@ -1392,11 +1394,13 @@ theorem Op.tm_ok {o : Op} {s t v : Tm V} (h : o.tm s t = some v) (ρ : Nat → I
     · next ht => cases h; simp only [Tm.eval, Op.fn, Tm.const_ok ht, Int.mul_comm]
     · cases h
 
+omit [RDecls] in
 theorem Cmp.yes_ok {o : Cmp} {s t : Tm V} {ρ : Nat → Int} {η : V → Int}
     (h : o.fn (s.eval ρ η) (t.eval ρ η) = true) : (o.yes s t).holds ρ η := by
   cases o <;> simp only [Cmp.fn, decide_eq_true_eq] at h <;>
     simp only [Cmp.yes, P.holds, Tm.eval] <;> omega
 
+omit [RDecls] in
 theorem Cmp.no_ok {o : Cmp} {s t : Tm V} {ρ : Nat → Int} {η : V → Int}
     (h : o.fn (s.eval ρ η) (t.eval ρ η) = false) : (o.no s t).holds ρ η := by
   cases o <;> simp only [Cmp.fn, decide_eq_false_iff_not] at h <;>
