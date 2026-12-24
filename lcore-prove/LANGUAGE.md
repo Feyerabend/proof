@@ -382,7 +382,7 @@ These come from lcore. `l` and `m` are levels, and are always found.
 | `logic` | `Not`, `Both`, choices with `Sum`, and `not`, `and`, `or` with their laws | |
 | `nat` | Multiplication, powers, subtraction, `same`, and division with a remainder | `logic` |
 | `order` | The order of numbers, `min` and `max`, `strong_induction` and `size_induction` | `nat` |
-| `int` | Integers: `int_add`, `int_sub`, `int_mul`, `int_leq` and `int_same`, with their laws | `nat` |
+| `int` | Integers: `int_add`, `int_sub`, `int_mul`, `int_leq` and `int_same`, with their laws, and `int_div` | `nat` |
 | `list` | `List` with `append`, `length`, `reverse`, `map`, `fold`, `filter` and `all` | `nat` |
 | `sort` | Insertion sort: the answer is sorted, and each number occurs as often as before | `list`, `order` |
 

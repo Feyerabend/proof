@@ -65,6 +65,7 @@ def term : {g : Lark.Ctx} → {t : Ty} → A g t → Tm
   | _, _, .arith .add x y => two intAdd (term x) (term y)
   | _, _, .arith .sub x y => two intSub (term x) (term y)
   | _, _, .arith .mul x y => two intMul (term x) (term y)
+  | _, _, .arith .div x y => two intDiv (term x) (term y)
   | _, _, .cmp .le x y => two intLeq (term x) (term y)
   | _, _, .cmp .lt x y => two intLeq (two intAdd (term x) (While.intTerm 1)) (term y)
   | _, _, .cmp .eq x y => two intSame (term x) (term y)
@@ -87,8 +88,7 @@ def covers : {g : Lark.Ctx} → {t : Ty} → List Bool → A g t → Bool
   | _, _, K, .app f x => covers K f && covers K x
   | _, _, K, .letE e b => covers K e && covers (true :: K) b
   | _, _, K, .ite c x y => covers K c && covers K x && covers K y
-  | _, _, K, .arith o x y => (match o with | .div => false | _ => true) && covers K x && covers K y
-  | _, _, K, .cmp _ x y => covers K x && covers K y
+  | _, _, K, .arith _ x y | _, _, K, .cmp _ x y => covers K x && covers K y
   | _, _, K, .pair (a := a) (b := b) x y => I.fits (.prod a b) && covers K x && covers K y
   | _, _, K, .inl (a := a) (b := b) x => I.fits (.sum a b) && covers K x
   | _, _, K, .inr (a := a) (b := b) x => I.fits (.sum a b) && covers K x
@@ -387,10 +387,10 @@ theorem Good.typed (e : A g t) {K : List Bool} (h : I.covers K e = true)
   | arith o x y hx hy =>
     simp only [covers, Bool.and_eq_true] at h
     cases o with
-    | add => exact .op intAdd (· + ·) intAdd_ok (hx h.1.2 E) (hy h.2 E)
-    | sub => exact .op intSub (· - ·) intSub_ok (hx h.1.2 E) (hy h.2 E)
-    | mul => exact .op intMul (· * ·) intMul_ok (hx h.1.2 E) (hy h.2 E)
-    | div => simp at h
+    | add => exact .op intAdd (· + ·) intAdd_ok (hx h.1 E) (hy h.2 E)
+    | sub => exact .op intSub (· - ·) intSub_ok (hx h.1 E) (hy h.2 E)
+    | mul => exact .op intMul (· * ·) intMul_ok (hx h.1 E) (hy h.2 E)
+    | div => exact .op intDiv Int.tdiv intDiv_ok (hx h.1 E) (hy h.2 E)
   | cmp o x y hx hy =>
     simp only [covers, Bool.and_eq_true] at h
     cases o with
@@ -852,7 +852,7 @@ theorem Good.says (e : A g t) {K : List Bool} {γ : Subst g []} (h : I.covers K 
     simp only [covers, Bool.and_eq_true] at h
     cases B with
     | arith p q =>
-      obtain ⟨z, r, r'⟩ := El_int.1 (hx h.1.2 E H p (by omega)).2
+      obtain ⟨z, r, r'⟩ := El_int.1 (hx h.1 E H p (by omega)).2
       obtain ⟨z', s, s'⟩ := El_int.1 (hy h.2 E H q (by omega)).2
       cases (While.IsInt.lit _).det r'
       cases (While.IsInt.lit _).det s'
@@ -861,7 +861,7 @@ theorem Good.says (e : A g t) {K : List Bool} {γ : Subst g []} (h : I.covers K 
       | add => exact intAdd_ok r s
       | sub => exact intSub_ok r s
       | mul => exact intMul_ok r s
-      | div => simp at h
+      | div => exact intDiv_ok r s
   | cmp o x y hx hy =>
     simp only [covers, Bool.and_eq_true] at h
     cases B with

@@ -27,6 +27,25 @@ def int_mul (x y : Int) : Int :=
   int_diff (int_pos x * int_pos y + int_neg x * int_neg y)
     (int_pos x * int_neg y + int_neg x * int_pos y)
 
+-- Division, rounding down, where the divisor is p + 1. k counts down from p to the next time that the
+-- quotient grows
+
+def quot_from (p m k : Nat) : Nat :=
+  match m with
+  | zero => 0
+  | succ m => match k with | zero => succ (quot_from p m p) | succ k => quot_from p m k end
+  end
+
+-- x / 0 = 0
+
+def quot (m n : Nat) : Nat := match n with | zero => 0 | succ p => quot_from p m p end
+
+-- Division, rounding towards zero. At most one of the four quotients is not 0
+
+def int_div (x y : Int) : Int :=
+  int_diff (quot (int_pos x) (int_pos y) + quot (int_neg x) (int_neg y))
+    (quot (int_pos x) (int_neg y) + quot (int_neg x) (int_pos y))
+
 def int_leq (x y : Int) : Bool := int_pos x + int_neg y <= int_pos y + int_neg x
 
 def int_same (x y : Int) : Bool := same (int_pos x + int_neg y) (int_pos y + int_neg x)

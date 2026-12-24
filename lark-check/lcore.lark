@@ -1,7 +1,7 @@
 module Lcore
 
 (* Theorems that lcore checks too: names that mean something else in lcore, functions with type
-   parameters, functions as arguments, truth values, and cases inside an induction. *)
+   parameters, functions as arguments, truth values, cases inside an induction, and division. *)
 
 type Tree a = | Leaf | Node of Tree(a), a, Tree(a)
 type Colour = | Red | Green | Blue
@@ -49,6 +49,12 @@ fn drop2(xs : List(a)) : List(a) =
   end
 fn dup(x : a) : (a, a) = let y = x in (y, x)
 fn zip2(p : (List(Int), Bool)) : List(Int) = match p with | (xs, b) => if b then xs else sym(xs, xs) end
+fn half(n : Int) : Int = n / 2
+fn halves(xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Nil
+  | Cons(h, t) => Cons(half(h), halves(t))
+  end
 
 (*|
 theorem flip_flip(b : Bool) : flip(flip(b)) = b
@@ -110,4 +116,13 @@ theorem sym_nil_sym(xs : List(Int), ys : List(Int)) : sym(sym(xs, Nil), ys) = sy
      | Cons(a, u) => compute, rewrite sym_nil_sym(t, ys)
      end
   end
+
+theorem half_odd(n : Int) : n * half(-7) = n * -3
+  by compute
+
+theorem half_twice(n : Int) : half(n) + n / 2 = 2 * half(n)
+  by arith
+
+theorem halves_sym(xs : List(Int), ys : List(Int)) : halves(sym(xs, ys)) = sym(halves(xs), halves(ys))
+  by induction xs with | Nil => compute | Cons(_, t) => compute, rewrite halves_sym(t, ys) end
 |*)

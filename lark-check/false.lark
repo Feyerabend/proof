@@ -109,6 +109,9 @@ theorem empty(xs : List(Int)) : xs = Nil
 theorem halves(n : Int) : n / 2 * 2 = n
   by arith
 
+theorem rounds_down(n : Int) : -7 / 2 = -4
+  by compute
+
 theorem by_zero(n : Int) : n / 0 = 0
   by arith
 

@@ -94,6 +94,19 @@ def intSub : Tm := lam (lam (two diff (two add (app pos (var 1)) (app neg (var 0
 def intMul : Tm := lam (lam (two diff
   (two add (two mul (app pos (var 1)) (app pos (var 0))) (two mul (app neg (var 1)) (app neg (var 0))))
   (two add (two mul (app pos (var 1)) (app neg (var 0))) (two mul (app neg (var 1)) (app pos (var 0))))))
+
+/-- Division, rounding down. `x / 0 = 0`. The recursion is on the dividend, and `k` counts down from
+`n - 1` to the next time that the quotient grows. -/
+def quot : Tm := lam (lam (natrec (to nat) zero (lam (lam
+  (app (natrec (to (pi nat nat)) (lam zero)
+    (lam (lam (lam (natrec (to nat) (succ (app (var 1) (var 4))) (lam (lam (app (var 3) (var 1)))) (var 0)))))
+    (var 3)) (var 1)))) (var 0)))
+
+/-- Division, rounding towards zero. At most one of the four quotients is not 0. -/
+def intDiv : Tm := lam (lam (two diff
+  (two add (two quot (app pos (var 1)) (app pos (var 0))) (two quot (app neg (var 1)) (app neg (var 0))))
+  (two add (two quot (app pos (var 1)) (app neg (var 0))) (two quot (app neg (var 1)) (app pos (var 0))))))
+
 def intLeq : Tm := lam (lam (two leq (two add (app pos (var 1)) (app neg (var 0)))
   (two add (app pos (var 0)) (app neg (var 1)))))
 def intSame : Tm := lam (lam (two same (two add (app pos (var 1)) (app neg (var 0)))
@@ -124,6 +137,43 @@ theorem mul_ok (ha : Computes a m) (hb : Computes b n) :
   | succ h _ ih =>
     rw [Nat.succ_mul, Nat.add_comm]
     exact .red ((red_succ h).trans (red_lam2 (two add (var 2) (var 0)) _ _ _)) (add_ok hb ih)
+
+theorem quot_ok (ha : Computes a m) (hb : Computes b n) :
+    Computes (two (quot.sub σ) a b) (m / n) := by
+  suffices ∀ τ : Sub, ∀ {n}, Computes (τ 1) n → ∀ {k j}, Computes k j → j ≤ n →
+      Computes (app (natrec (to (pi nat nat)) ((lam zero).sub τ)
+        ((lam (lam (lam (natrec (to nat) (succ (app (var 1) (var 4)))
+          (lam (lam (app (var 3) (var 1)))) (var 0))))).sub τ) a) k) ((m + (n - j)) / (n + 1)) by
+    refine .red (red_lam2 ..) ?_
+    cases hb with
+    | zero h => rw [Nat.div_zero]; exact .zero (red_zero h)
+    | @succ _ p n h hp =>
+      refine .red ((red_succ h).trans (red_lam2 ..)) ?_
+      have := this (cons (natrec (to nat) zero ((lam (lam
+        (app (natrec (to (pi nat nat)) (lam zero) (lam (lam (lam (natrec (to nat)
+          (succ (app (var 1) (var 4))) (lam (lam (app (var 3) (var 1)))) (var 0)))))
+          (var 3)) (var 1)))).sub (cons b (cons a σ))) p) (cons p (cons b (cons a σ)))) hp hp (Nat.le_refl n)
+      rw [Nat.sub_self, Nat.add_zero] at this
+      exact this
+  intro τ n hn
+  induction ha with
+  | zero h =>
+    intro k j _ _
+    rw [Nat.div_eq_of_lt (by omega)]
+    exact .zero ((red_zero h).fn.trans (red_lam zero _ _))
+  | @succ _ _ m h _ ih =>
+    intro k j hk le
+    refine .red ((red_succ h).fn.trans (red_lam3 ..)) ?_
+    cases hk with
+    | zero k =>
+      have e : (m + 1 + (n - 0)) / (n + 1) = (m + (n - n)) / (n + 1) + 1 := by
+        rw [← Nat.add_div_right _ (Nat.succ_pos n)]; congr 1; omega
+      rw [e]
+      exact .succ (red_zero k) (ih hn (Nat.le_refl n))
+    | @succ _ _ j k hk =>
+      have e : m + 1 + (n - (j + 1)) = m + (n - j) := by omega
+      rw [e]
+      exact .red ((red_succ k).trans (red_lam2 (app (var 3) (var 1)) _ _ _)) (ih hk (by omega))
 
 theorem leq_ok (ha : Computes a m) : ∀ {b n}, Computes b n →
     IsBool (two (leq.sub σ) a b) (decide (m ≤ n)) := by
@@ -238,6 +288,17 @@ theorem intMul_ok (hx : IsInt x a) (hy : IsInt y b) : IsInt (two (intMul.sub σ)
       (mul_ok (neg_ok hx) (neg_ok hy)))
     (add_ok (mul_ok (pos_ok hx) (neg_ok hy))
       (mul_ok (neg_ok hx) (pos_ok hy))))
+
+theorem intDiv_ok (hx : IsInt x a) (hy : IsInt y b) :
+    IsInt (two (intDiv.sub σ) x y) (a.tdiv b) := by
+  have e : a.tdiv b = ((a.toNat / b.toNat + (-a).toNat / (-b).toNat : Nat) : Int) -
+      (a.toNat / (-b).toNat + (-a).toNat / b.toNat : Nat) := by
+    obtain ⟨m, rfl | rfl⟩ := a.eq_nat_or_neg <;> obtain ⟨n, rfl | rfl⟩ := b.eq_nat_or_neg <;>
+      simp [Int.neg_tdiv, Int.tdiv_neg]
+  rw [e]
+  exact .red (red_lam2 ..) (diff_ok
+    (add_ok (quot_ok (pos_ok hx) (pos_ok hy)) (quot_ok (neg_ok hx) (neg_ok hy)))
+    (add_ok (quot_ok (pos_ok hx) (neg_ok hy)) (quot_ok (neg_ok hx) (pos_ok hy))))
 
 theorem intLeq_ok (hx : IsInt x a) (hy : IsInt y b) :
     IsBool (two (intLeq.sub σ) x y) (decide (a ≤ b)) := by

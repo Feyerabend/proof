@@ -259,7 +259,7 @@ fails, the answer gives its line, the reason, and what remains of the two sides.
 
 `lark-check/theorems.lark` has 12 theorems, among them that `append` is associative, that
 `reverse(reverse(xs)) = xs`, and that insertion sort gives a sorted list with the same elements.
-`lark-check/false.lark` has 18 theorems that must be turned down: false ones, circular proofs,
+`lark-check/false.lark` has 19 theorems that must be turned down: false ones, circular proofs,
 and three that could be shown only if a function without an answer had one.
 
 **What is proved.** `checkThms_ok` says that when the program runs in the model, by the relation
@@ -291,10 +291,12 @@ or asked with `--kernel`.
 
 lcore accepts all 12 theorems in `lark-check/theorems.lark`, among them that
 `reverse(reverse(xs)) = xs` and that insertion sort gives a sorted list with the same elements, and all
-14 in `lark-check/lcore.lark`. Of the 18 in `false.lark` three can be written, and lcore turns them
-down. The others are left out, with a comment that says why: a step does not go through, or something
-in them has no counterpart, such as division, or a function that calls itself on something other than a
-part of its argument. To check a file by hand:
+17 in `lark-check/lcore.lark`. Of the 19 in `false.lark` five can be written, and lcore turns four of
+them down. The fifth says that `n / 0 - n / 0 = 0`, which holds in lcore, where `x / 0 = 0`. That a
+divisor is not 0 is checked by `larkcheck`, and there the theorem is turned down. The others are left
+out, with a comment that says why: a step does not go through, or something in them has no counterpart,
+such as a function that calls itself on something other than a part of its argument. To check a file by
+hand:
 
 ```bash
 cc -std=c11 -O2 -o /tmp/lcore lcore-hott/core/*.c
@@ -311,8 +313,10 @@ the proofs from what `--lcore` writes, and the proved checker for lcore judges t
 
 So `true, by lcore` means that Lean has a proof of `Runs`, the same promise as in `checkThms_ok`, and a
 mistake in what is written for lcore can only lead to `no answer`. All 12 theorems in `theorems.lark` get a yes and
-11 of the 14 in `lcore.lark`. The other three have a function as a parameter, which this way does not cover. Nor
-does it cover datatypes with functions in them, text, decimal numbers or division. None in `false.lark` gets a
+14 of the 17 in `lcore.lark`. The other three have a function as a parameter, which this way does not cover. Nor
+does it cover datatypes with functions in them, text or decimal numbers. An `if` that is an argument in
+a call can also be left without an answer. Division is covered: `Proof/LcoreInt.lean` proves
+that the division in lcore's library rounds towards zero, as in Lark. None in `false.lark` gets a
 yes. The reading of the file and the translation to the model are only tested, here too.
 
 ## While
@@ -462,7 +466,8 @@ accepts those 4 and the C kernel does not. Two truncate a type above `Type_0`. T
 because `star` is the only element of `Unit`, and because `Empty` has no elements.
 
 The theorems about Lark programs that `larkcheck --lcore` can write go the same way: the checker accepts
-the 12 from `theorems.lark` and the 14 from `lcore.lark`, and rejects the 3 from `false.lark`.
+the 12 from `theorems.lark` and the 17 from `lcore.lark`. Of the 5 from `false.lark` it rejects all but
+the one about `n / 0`.
 
 **Outside the checker:** `ua`, `S1`, `weaken`, `fix` and holes. Whatever uses them is reported as outside.
 So are universes above `Type_1000`, declared types above `Type_0`, those with a parameter that changes in an
@@ -508,7 +513,7 @@ facts and writes a proof of it from the lemmas in `base.prove`. A mistake there 
 the checker rejects. What must be read is the statement: it is printed as it was understood, and
 `lcoreprove --lcore FILE` writes the terms, which `lcorecheck` and the C kernel can check.
 
-**The library** has 164 definitions and theorems in seven files: `equality`, `logic`, `nat`, `order`,
+**The library** has 167 definitions and theorems in seven files: `equality`, `logic`, `nat`, `order`,
 `int`, `list` and `sort`. `import nat` finds them from anywhere, since they are a part of the program.
 The last one proves that insertion sort gives a sorted list with the same elements.
 

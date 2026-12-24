@@ -14,12 +14,14 @@ with the types and functions they use. lcore then checks them without any help f
 | `induction`, `cases` | `indrec` or `boolrec`, with a theorem as the result |
 | `compute` | `refl` |
 | `rewrite` | `tr`, which is `J` |
-| `+ - *` and comparisons of integers | `int_add`, `int_leq` and so on, from the library of `lcoreprove` |
+| `+ - * /` and comparisons of integers | `int_add`, `int_leq` and so on, from the library of `lcoreprove` |
 | `arith` | theorems of its own about any integers, proved by the `arith` of `lcoreprove` |
 | a condition in front | an argument, which is a proof that the condition is `true` |
 
-There is no counterpart to division, and none to decimal numbers and texts. Theorems that need them,
-or a step that is not found here, are left out with a comment that says why.
+There is no counterpart to decimal numbers and texts. Theorems that need them, or a step that is not
+found here, are left out with a comment that says why.
+
+In lcore `x / 0 = 0`. That a divisor is not 0 is checked by Lark's type checker, not by lcore.
 
 Nothing here is proved, and nothing has to be: a proof that is written wrongly is turned down by
 lcore. What must be read is the types, the functions and what the theorems say.
@@ -284,13 +286,14 @@ partial def term (E : Env) (ds : List Decl) (S : Scope) (t : Typ) (e : Ex) : W T
     | .add => return call "int_add" x y
     | .sub => return call "int_sub" x y
     | .mul => return call "int_mul" x y
+    | .div => return call "int_div" x y
     | .le => return call "int_leq" x y
     | .ge => return call "int_leq" y x
     | .lt => return less x y
     | .gt => return less y x
     | .eq => return call "int_same" x y
     | .ne => return .ite (.con "Bool" []) (call "int_same" x y) (.bool false) (.bool true)
-    | _ => throw "division has no counterpart in lcore"
+    | .and | .or => throw "a truth value where a number is needed"
   | .flt _ | .str _ => throw "a decimal number or a text"
   | .lam .. => throw "a function without a name"
   | .app .. => throw "a call to something without a name"
@@ -438,6 +441,7 @@ where
       | "int_add", [.int a, .int b] => .int (a + b)
       | "int_sub", [.int a, .int b] => .int (a - b)
       | "int_mul", [.int a, .int b] => .int (a * b)
+      | "int_div", [.int a, .int b] => .int (a.tdiv b)
       | "int_leq", [.int a, .int b] => .bool (a ≤ b)
       | "int_same", [.int a, .int b] => .bool (a == b)
       | _, _ => stay
@@ -586,12 +590,15 @@ def onBool (G : Goal) (e : Tm) (arm : Bool → Goal → W String) : W String := 
 
 /-! ## Arithmetic -/
 
-/-- `e` as an integer for `lcoreprove`. What is not a sum becomes a variable. -/
+/-- `e` as an integer for `lcoreprove`. What is not a sum or a product becomes a variable. -/
 partial def number (e : Tm) : StateT (List Tm) W String := do
   match e with
   | .int n => int false n
+  | .app (.lib "int_div") _ => atom e
   | .app (.lib f) as => return s!"({" ".intercalate (f :: (← as.mapM number))})"
-  | e =>
+  | e => atom e
+where
+  atom (e : Tm) : StateT (List Tm) W String := do
     let as ← get
     if let some i := as.findIdx? (· == e) then return s!"x{i}"
     set (as ++ [e])

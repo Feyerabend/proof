@@ -522,7 +522,8 @@ def answers (ds : List LarkCheck.Decl) (ts : List LarkCheck.ThmD) (v : Verdicts)
   let defs := (Reader.commands ("\n".intercalate lines)).foldl (fun defs c => (command defs c).2.2) []
   let defn (n : String) : Option Def := match defs.lookup n with | some (.accepted d) => some d | _ => none
   let mut T : Table := defs.foldl (fun T (_, e) => match e with | .accepted d => T.push d | _ => T) {}
-  for (n, t, B) in [("+", intAdd, int), ("-", intSub, int), ("*", intMul, int), ("<=", intLeq, .bool), ("==", intSame, .bool)] do
+  for (n, t, B) in [("+", intAdd, int), ("-", intSub, int), ("*", intMul, int), ("/", intDiv, int),
+    ("<=", intLeq, .bool), ("==", intSame, .bool)] do
     if (T.find t).isEmpty then
       let A := .pi int (.pi int B)
       let p ← prove T n A (← one n (down T [] t A))
