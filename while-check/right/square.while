@@ -1,0 +1,4 @@
+-- The arithmetic knows nothing about the sign of a product. That is proved in square.prove.
+ensures 0 <= r
+
+r := x * x

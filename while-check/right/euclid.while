@@ -1,0 +1,11 @@
+-- One loop inside another: g takes what it can from h, until they are the same
+requires 0 < a and 0 < b
+ensures g = h and 0 < g
+
+g := a; h := b;
+while g != h
+  invariant 0 < g and 0 < h
+  measure g + h
+do
+  if g < h then h := h - g else g := g - h end
+end

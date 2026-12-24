@@ -1,0 +1,3 @@
+-- expected
+x := 1
+ensures x = 1

@@ -1,5 +1,5 @@
 import Proof.Descend
-import Proof.Linear
+import Proof.Predicate
 
 /-!
 # A type checker for the refinements
@@ -22,220 +22,10 @@ with the innermost first.
 -/
 
 namespace Proof.Lark.Checker
-open Linear
+open Predicate
+open Predicate.Tm (ext)
 
 set_option linter.unusedSectionVars false
-
-/-! ## Terms and predicates -/
-
-inductive Tm (V : Type)
-  | lit (n : Int)
-  | var (v : V)
-  /-- A number bound by `∀`. -/
-  | gh  (k : Nat)
-  | add (s t : Tm V)
-  | sub (s t : Tm V)
-  /-- A constant times a term. -/
-  | mul (n : Int) (t : Tm V)
-
-inductive P (V : Type)
-  | tt
-  | le  (s t : Tm V)
-  | eq  (s t : Tm V)
-  | ne  (s t : Tm V)
-  | and (p q : P V)
-  | or  (p q : P V)
-
-/-- `s < t` -/
-abbrev P.lt (s t : Tm V) : P V := .le (.add s (.lit 1)) t
-
-namespace Tm
-
-def eval (ρ : Nat → Int) (η : V → Int) : Tm V → Int
-  | lit n   => n
-  | var v   => η v
-  | gh k    => ρ k
-  | add s t => s.eval ρ η + t.eval ρ η
-  | sub s t => s.eval ρ η - t.eval ρ η
-  | mul n t => n * t.eval ρ η
-
-def bind (σ : V → Tm W) : Tm V → Tm W
-  | lit n   => lit n
-  | var v   => σ v
-  | gh k    => gh k
-  | add s t => add (s.bind σ) (t.bind σ)
-  | sub s t => sub (s.bind σ) (t.bind σ)
-  | mul n t => mul n (t.bind σ)
-
-/-- Like `bind`, but fails if a variable has no counterpart. -/
-def part (σ : V → Option (Tm W)) : Tm V → Option (Tm W)
-  | lit n   => some (lit n)
-  | var v   => σ v
-  | gh k    => some (gh k)
-  | add s t => match s.part σ, t.part σ with
-    | some s, some t => some (add s t)
-    | _,      _      => none
-  | sub s t => match s.part σ, t.part σ with
-    | some s, some t => some (sub s t)
-    | _,      _      => none
-  | mul n t => (t.part σ).map (mul n)
-
-/-- Make room for a new `gh 0`. -/
-def up : Tm V → Tm V
-  | lit n   => lit n
-  | var v   => var v
-  | gh k    => gh (k + 1)
-  | add s t => add s.up t.up
-  | sub s t => sub s.up t.up
-  | mul n t => mul n t.up
-
-theorem eval_bind (ρ : Nat → Int) (η : W → Int) (σ : V → Tm W) (t : Tm V) :
-    (t.bind σ).eval ρ η = t.eval ρ fun v => (σ v).eval ρ η := by
-  induction t <;> simp_all [bind, eval]
-
-theorem eval_part {ρ : Nat → Int} {η : V → Int} {η' : W → Int} {σ : V → Option (Tm W)}
-    (hσ : ∀ v t, σ v = some t → η v = t.eval ρ η') :
-    ∀ {t : Tm V} {t'}, t.part σ = some t' → t.eval ρ η = t'.eval ρ η' := by
-  intro t
-  induction t with
-  | lit | gh => intro t' h; cases h; rfl
-  | var v =>
-    intro t' h
-    exact hσ v t' h
-  | add s t ihs iht | sub s t ihs iht =>
-    intro t' h
-    simp only [part] at h
-    split at h
-    · next hs ht => cases h; simp only [eval, ihs hs, iht ht]
-    · cases h
-  | mul n t ih =>
-    intro t' h
-    simp only [part, Option.map_eq_some_iff] at h
-    obtain ⟨u, hu, rfl⟩ := h
-    simp only [eval, ih hu]
-
-/-- The values of the bound numbers when a new one is added. -/
-def ext (n : Int) (ρ : Nat → Int) : Nat → Int
-  | 0     => n
-  | k + 1 => ρ k
-
-theorem eval_up (n : Int) (ρ : Nat → Int) (η : V → Int) (t : Tm V) :
-    t.up.eval (ext n ρ) η = t.eval ρ η := by
-  induction t <;> simp_all [up, eval, ext]
-
-end Tm
-open Tm (ext)
-
-namespace P
-
-def holds (ρ : Nat → Int) (η : V → Int) : P V → Prop
-  | tt      => True
-  | le s t  => s.eval ρ η ≤ t.eval ρ η
-  | eq s t  => s.eval ρ η = t.eval ρ η
-  | ne s t  => s.eval ρ η ≠ t.eval ρ η
-  | and p q => p.holds ρ η ∧ q.holds ρ η
-  | or p q  => p.holds ρ η ∨ q.holds ρ η
-
-def bind (σ : V → Tm W) : P V → P W
-  | tt      => tt
-  | le s t  => le (s.bind σ) (t.bind σ)
-  | eq s t  => eq (s.bind σ) (t.bind σ)
-  | ne s t  => ne (s.bind σ) (t.bind σ)
-  | and p q => and (p.bind σ) (q.bind σ)
-  | or p q  => or (p.bind σ) (q.bind σ)
-
-def part (σ : V → Option (Tm W)) : P V → Option (P W)
-  | tt      => some tt
-  | le s t  => match s.part σ, t.part σ with
-    | some s, some t => some (le s t)
-    | _,      _      => none
-  | eq s t  => match s.part σ, t.part σ with
-    | some s, some t => some (eq s t)
-    | _,      _      => none
-  | ne s t  => match s.part σ, t.part σ with
-    | some s, some t => some (ne s t)
-    | _,      _      => none
-  | and p q => match p.part σ, q.part σ with
-    | some p, some q => some (and p q)
-    | _,      _      => none
-  | or p q  => match p.part σ, q.part σ with
-    | some p, some q => some (or p q)
-    | _,      _      => none
-
-def up : P V → P V
-  | tt      => tt
-  | le s t  => le s.up t.up
-  | eq s t  => eq s.up t.up
-  | ne s t  => ne s.up t.up
-  | and p q => and p.up q.up
-  | or p q  => or p.up q.up
-
-theorem holds_bind (ρ : Nat → Int) (η : W → Int) (σ : V → Tm W) (p : P V) :
-    (p.bind σ).holds ρ η = p.holds ρ fun v => (σ v).eval ρ η := by
-  induction p <;> simp_all [bind, holds, Tm.eval_bind]
-
-theorem holds_part {ρ : Nat → Int} {η : V → Int} {η' : W → Int} {σ : V → Option (Tm W)}
-    (hσ : ∀ v t, σ v = some t → η v = t.eval ρ η') :
-    ∀ {p : P V} {p'}, p.part σ = some p' → p.holds ρ η = p'.holds ρ η' := by
-  intro p
-  induction p with
-  | tt => intro p' h; cases h; rfl
-  | le s t | eq s t | ne s t =>
-    intro p' h
-    simp only [part] at h
-    split at h
-    · next hs ht => cases h; simp only [holds, Tm.eval_part hσ hs, Tm.eval_part hσ ht]
-    · cases h
-  | and p q ihp ihq | or p q ihp ihq =>
-    intro p' h
-    simp only [part] at h
-    split at h
-    · next hp hq => cases h; simp only [holds, ihp hp, ihq hq]
-    · cases h
-
-/-- The part of `p` that can be stated in the new context. -/
-def weaken (σ : V → Option (Tm W)) : P V → P W
-  | and p q => and (p.weaken σ) (q.weaken σ)
-  | p       => (p.part σ).getD tt
-
-theorem holds_weaken {ρ : Nat → Int} {η : V → Int} {η' : W → Int} {σ : V → Option (Tm W)}
-    (hσ : ∀ v t, σ v = some t → η v = t.eval ρ η') :
-    ∀ {p : P V}, p.holds ρ η → (p.weaken σ).holds ρ η' := by
-  have hp : ∀ p : P V, p.holds ρ η → ((p.part σ).getD tt).holds ρ η' := by
-    intro p h
-    cases e : p.part σ with
-    | none => trivial
-    | some p' => rw [holds_part hσ e] at h; exact h
-  intro p
-  induction p with
-  | and p q ihp ihq => exact fun h => ⟨ihp h.1, ihq h.2⟩
-  | _ => exact hp _
-
-theorem holds_up (n : Int) (ρ : Nat → Int) (η : V → Int) (p : P V) :
-    p.up.holds (ext n ρ) η = p.holds ρ η := by
-  induction p <;> simp_all [up, holds, Tm.eval_up]
-
-/-- The negation. -/
-def neg : P V → P V
-  | tt      => le (.lit 1) (.lit 0)
-  | le s t  => lt t s
-  | eq s t  => ne s t
-  | ne s t  => eq s t
-  | and p q => or p.neg q.neg
-  | or p q  => and p.neg q.neg
-
-theorem neg_ok {ρ : Nat → Int} {η : V → Int} : ∀ {p : P V}, ¬ p.holds ρ η → p.neg.holds ρ η
-  | tt,      h => absurd trivial h
-  | le s t,  h => by simp only [holds, neg, Tm.eval] at *; omega
-  | eq s t,  h => h
-  | ne s t,  h => Classical.not_not.1 h
-  | and p q, h => by
-    by_cases hp : p.holds ρ η
-    · exact .inr (neg_ok fun hq => h ⟨hp, hq⟩)
-    · exact .inl (neg_ok hp)
-  | or p q,  h => ⟨neg_ok fun hp => h (.inl hp), neg_ok fun hq => h (.inr hq)⟩
-
-end P
 
 /-! ## Variables
 
@@ -247,189 +37,16 @@ abbrev Atom (g : Ctx) := Pos g × Nat
 abbrev T (g : Ctx) := Tm (Atom g)
 abbrev Pr (g : Ctx) := P (Atom g)
 
+instance instDecidableEqPos : DecidableEq (Pos g)
+  | .here,    .here    => isTrue rfl
+  | .here,    .there _ => isFalse nofun
+  | .there _, .here    => isFalse nofun
+  | .there v, .there w => match instDecidableEqPos v w with
+    | isTrue h  => isTrue (h ▸ rfl)
+    | isFalse h => isFalse fun e => h (Pos.there.inj e)
+
 /-- The numbers in a context. -/
 abbrev _root_.Proof.Lark.IEnv.num (η : IEnv g) (a : Atom g) : Int := η a.1 a.2
-
-/-! ## Does `q` follow from `p`? -/
-
-def Tm.vars : Tm V → List V
-  | .lit _ | .gh _           => []
-  | .var v                   => [v]
-  | .add s t | .sub s t      => s.vars ++ t.vars
-  | .mul _ t                 => t.vars
-
-def P.vars : P V → List V
-  | .tt                      => []
-  | .le s t | .eq s t | .ne s t => s.vars ++ t.vars
-  | .and p q | .or p q       => p.vars ++ q.vars
-
-theorem Tm.eval_congr {ρ : Nat → Int} {η η' : V → Int} :
-    ∀ {t : Tm V}, (∀ v ∈ t.vars, η v = η' v) → t.eval ρ η = t.eval ρ η'
-  | .lit _, _ | .gh _, _ => rfl
-  | .var v, h => h v (List.mem_singleton.2 rfl)
-  | .add s t, h | .sub s t, h => by
-    simp only [Tm.eval, s.eval_congr fun v hv => h v (List.mem_append_left _ hv),
-      t.eval_congr fun v hv => h v (List.mem_append_right _ hv)]
-  | .mul _ t, h => by simp only [Tm.eval, t.eval_congr h]
-
-theorem P.holds_congr {ρ : Nat → Int} {η η' : V → Int} :
-    ∀ {p : P V}, (∀ v ∈ p.vars, η v = η' v) → p.holds ρ η = p.holds ρ η'
-  | .tt, _ => rfl
-  | .le s t, h | .eq s t, h | .ne s t, h => by
-    simp only [P.holds, s.eval_congr fun v hv => h v (List.mem_append_left _ hv),
-      t.eval_congr fun v hv => h v (List.mem_append_right _ hv)]
-  | .and p q, h | .or p q, h => by
-    simp only [P.holds, p.holds_congr fun v hv => h v (List.mem_append_left _ hv),
-      q.holds_congr fun v hv => h v (List.mem_append_right _ hv)]
-
-def idx : Pos g → Nat
-  | .here    => 0
-  | .there v => idx v + 1
-
-/-- The environment as a sequence. -/
-def flat : (g : Ctx) → IEnv g → Nat → Obs
-  | [],     _, _     => fun _ => 0
-  | _ :: _, η, 0     => η .here
-  | _ :: g, η, k + 1 => flat g (IEnv.tail η) k
-
-theorem flat_idx : ∀ {g : Ctx} (η : IEnv g) (v : Pos g), flat g η (idx v) = η v
-  | _ :: _, _, .here    => rfl
-  | _ :: _, η, .there v => flat_idx (IEnv.tail η) v
-
-def key (a : Atom g) : Nat × Nat := (idx a.1, a.2)
-
-/-- The variable as its number in the list `ks`. -/
-def number (ks : List (Nat × Nat)) (a : Atom g) : Tm Nat := .var (ks.idxOf (key a))
-
-/-- The numbers in the same order as `ks`. -/
-def listed (ks : List (Nat × Nat)) (η : IEnv g) (k : Nat) : Int :=
-  match ks[k]? with
-  | some (i, m) => flat g η i m
-  | none        => 0
-
-theorem listed_ok {ks : List (Nat × Nat)} {a : Atom g} (h : key a ∈ ks) (η : IEnv g) :
-    listed ks η (ks.idxOf (key a)) = η.num a := by
-  have hk := List.idxOf_lt_length_of_mem h
-  have hk : ks[ks.idxOf (key a)]? = some (key a) := by
-    rw [List.getElem?_eq_getElem hk, List.getElem_idxOf hk]
-  rw [listed, hk]; exact congrFun (flat_idx η a.1) a.2
-
-/-- The bound numbers in even positions, the variables in odd ones. -/
-def mix (ρ x : Nat → Int) (k : Nat) : Int := if k % 2 = 0 then ρ (k / 2) else x (k / 2)
-
-def row : Tm Nat → Row
-  | .lit n   => ([], n)
-  | .var v   => (unit (2 * v + 1), 0)
-  | .gh k    => (unit (2 * k), 0)
-  | .add s t => (vadd (row s).1 (row t).1, (row s).2 + (row t).2)
-  | .sub s t => (vadd (row s).1 (scale (-1) (row t).1), (row s).2 - (row t).2)
-  | .mul n t => (scale n (row t).1, n * (row t).2)
-
-theorem row_eval (ρ : Nat → Int) (x : Nat → Int) (t : Tm Nat) :
-    dot (row t).1 (mix ρ x) + (row t).2 = t.eval ρ x := by
-  induction t with
-  | lit n => simp [row, dot, Tm.eval]
-  | var v =>
-    have h₁ : (2 * v + 1) % 2 = 1 := by omega
-    have h₂ : (2 * v + 1) / 2 = v := by omega
-    simp [row, dot_unit, mix, h₁, h₂, Tm.eval]
-  | gh k => simp [row, dot_unit, mix, Tm.eval]
-  | add s t hs ht => simp only [row, dot_vadd, Tm.eval, ← hs, ← ht]; omega
-  | sub s t hs ht => simp only [row, dot_vadd, dot_scale, Tm.eval, ← hs, ← ht]; omega
-  | mul n t ht => simp only [row, dot_scale, Tm.eval, ← ht, Int.mul_add]
-
-/-- `s ≤ t` as a row. -/
-def leRow (s t : Tm Nat) : Row := row (.sub t s)
-
-theorem leRow_sat {ρ : Nat → Int} {x : Nat → Int} {s t : Tm Nat} :
-    (leRow s t).Sat (mix ρ x) ↔ s.eval ρ x ≤ t.eval ρ x := by
-  rw [Row.Sat, leRow, row_eval, Tm.eval]; omega
-
-/-- The rows that must hold: those that are not under any `or`. -/
-def must : P Nat → List Row
-  | .le s t  => [leRow s t]
-  | .eq s t  => [leRow s t, leRow t s]
-  | .and p q => must p ++ must q
-  | _        => []
-
-theorem must_sat {ρ : Nat → Int} {x : Nat → Int} : ∀ {p : P Nat}, p.holds ρ x →
-    ∀ r ∈ must p, r.Sat (mix ρ x)
-  | .tt,      _ | .ne _ _, _ | .or _ _, _ => by simp [must]
-  | .le s t,  h => by simpa [must] using leRow_sat.2 h
-  | .eq s t,  h => by
-    have h : s.eval ρ x = t.eval ρ x := h
-    simp only [must, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-    exact ⟨leRow_sat.2 (by omega), leRow_sat.2 (by omega)⟩
-  | .and p q, h => fun r hr =>
-    (List.mem_append.1 hr).elim (must_sat h.1 r) (must_sat h.2 r)
-
-/-- Goes through the cases of a predicate. `rs` is the rows so far and `k` checks the rest.
-Before a case is split, it is tested whether the rows already contradict each other. -/
-def close : P Nat → List Row → (List Row → Bool) → Bool
-  | .tt,      rs, k => k rs
-  | .le s t,  rs, k => k (rs.insert (leRow s t))
-  | .eq s t,  rs, k => k ((rs.insert (leRow s t)).insert (leRow t s))
-  | .ne s t,  rs, k => refute rs || (k (rs.insert (leRow (.add s (.lit 1)) t)) &&
-      k (rs.insert (leRow (.add t (.lit 1)) s)))
-  | .and p q, rs, k => close p rs fun rs => close q rs k
-  | .or p q,  rs, k => refute rs || (close p rs k && close q rs k)
-
-theorem insert_sat {y : Nat → Int} {rs : List Row} {r : Row} (h : ∀ r ∈ rs, r.Sat y)
-    (hr : r.Sat y) : ∀ r' ∈ rs.insert r, r'.Sat y := fun r' h' =>
-  (List.mem_insert_iff.1 h').elim (fun e => e ▸ hr) (h r')
-
-/-- If the predicate is true, and the rows as well, then not all cases are closed. -/
-theorem close_sound {ρ : Nat → Int} {x : Nat → Int} : ∀ {p : P Nat} {rs : List Row}
-    {k : List Row → Bool}, (∀ rs, k rs = true → ¬ ∀ r ∈ rs, r.Sat (mix ρ x)) →
-    close p rs k = true → p.holds ρ x → ¬ ∀ r ∈ rs, r.Sat (mix ρ x)
-  | .tt,      _, _, hk, h, _, hs => hk _ h hs
-  | .le s t,  _, _, hk, h, hp, hs => hk _ h (insert_sat hs (leRow_sat.2 hp))
-  | .eq s t,  _, _, hk, h, hp, hs => by
-    have hp : s.eval ρ x = t.eval ρ x := hp
-    exact hk _ h (insert_sat (insert_sat hs (leRow_sat.2 (by omega))) (leRow_sat.2 (by omega)))
-  | .ne s t,  _, _, hk, h, hp, hs => by
-    have hp : s.eval ρ x ≠ t.eval ρ x := hp
-    simp only [close, Bool.or_eq_true, Bool.and_eq_true] at h
-    rcases h with h | ⟨h₁, h₂⟩
-    · exact refute_sound h hs
-    · rcases Int.lt_or_gt_of_ne hp with hp | hp
-      · exact hk _ h₁ (insert_sat hs (leRow_sat.2 (by simp only [Tm.eval]; omega)))
-      · exact hk _ h₂ (insert_sat hs (leRow_sat.2 (by simp only [Tm.eval]; omega)))
-  | .and p q, _, _, hk, h, hp, hs =>
-    close_sound (p := p) (fun _ h => close_sound (p := q) hk h hp.2) h hp.1 hs
-  | .or p q,  _, _, hk, h, hp, hs => by
-    simp only [close, Bool.or_eq_true, Bool.and_eq_true] at h
-    rcases h with h | ⟨h₁, h₂⟩
-    · exact refute_sound h hs
-    · exact hp.elim (fun hp => close_sound hk h₁ hp hs) (fun hp => close_sound hk h₂ hp hs)
-
-/-- `entail p q`: every choice of numbers that satisfies `p` satisfies `q`, because all
-cases of `p` and the negation of `q` contradict each other. -/
-def entail (p q : Pr g) : Bool :=
-  match q with
-  | .tt => true
-  | q   =>
-    let r := P.and q.neg p
-    let ks := (r.vars.map key).eraseDups
-    let r := r.bind (number ks)
-    close r (must r).eraseDups refute
-
-theorem entail_sound {p q : Pr g} (h : entail p q = true) {ρ : Nat → Int} {η : IEnv g}
-    (hp : p.holds ρ η.num) : q.holds ρ η.num := by
-  unfold entail at h
-  split at h
-  · trivial
-  · refine Classical.byContradiction fun hq => ?_
-    have hr : (P.and (P.neg _) p).holds ρ η.num := ⟨P.neg_ok hq, hp⟩
-    generalize P.and _ p = r at h hr
-    have hm : ∀ a ∈ r.vars, η.num a =
-        listed (r.vars.map key).eraseDups η ((r.vars.map key).eraseDups.idxOf (key a)) :=
-      fun a ha => (listed_ok (List.mem_eraseDups.2 (List.mem_map_of_mem ha)) η).symm
-    rw [P.holds_congr hm] at hr
-    have hr : (r.bind (number (r.vars.map key).eraseDups)).holds ρ
-        (listed (r.vars.map key).eraseDups η) := by rw [P.holds_bind]; exact hr
-    exact close_sound (fun _ h => refute_sound h) h hr fun r hm =>
-      must_sat hr r (List.mem_eraseDups.1 hm)
 
 /-! ## Refinements as syntax -/
 
@@ -913,18 +530,6 @@ def Op.fn : Op → Int → Int → Int
   | .mul => (· * ·)
   | .div => Int.tdiv
 
-/-- The value of a term without variables. -/
-def Tm.const : Tm V → Option Int
-  | .lit n   => some n
-  | .add s t => match s.const, t.const with
-    | some m, some n => some (m + n)
-    | _,      _      => none
-  | .sub s t => match s.const, t.const with
-    | some m, some n => some (m - n)
-    | _,      _      => none
-  | .mul m t => t.const.map (m * ·)
-  | _        => none
-
 /-- A product is linear if one factor is constant. About other products, and about
 quotients, the checker knows nothing. -/
 def Op.tm : Op → Tm V → Tm V → Option (Tm V)
@@ -1365,21 +970,6 @@ def run : A g t → SCtx g → Pr g → Option (S g t) → Option (S g t)
 def check (e : A [] t) (r : S [] t) : Bool := (run e SCtx.nil .tt (some r)).isSome
 
 /-! ## Soundness -/
-
-omit [RDecls] in
-theorem Tm.const_ok {ρ : Nat → Int} {η : V → Int} : ∀ {t : Tm V} {n}, t.const = some n →
-    t.eval ρ η = n
-  | .lit _,   _, h => by cases h; rfl
-  | .var _,   _, h | .gh _, _, h => nomatch h
-  | .add s t, n, h | .sub s t, n, h => by
-    simp only [Tm.const] at h
-    split at h
-    · next hs ht => cases h; simp only [Tm.eval, Tm.const_ok hs, Tm.const_ok ht]
-    · cases h
-  | .mul m t, n, h => by
-    simp only [Tm.const, Option.map_eq_some_iff] at h
-    obtain ⟨k, hk, rfl⟩ := h
-    simp only [Tm.eval, Tm.const_ok hk]
 
 omit [RDecls] in
 theorem Op.tm_ok {o : Op} {s t v : Tm V} (h : o.tm s t = some v) (ρ : Nat → Int) (η : V → Int) :
@@ -1944,7 +1534,7 @@ theorem run_ok (e : A g t) : RunOk e := by
                 (fun w => (inst (a := .int) (fun _ => s) w).eval (ext n (ext m ρ)) η.num) =
                   (IEnv.cons (.const (s.eval (ext n (ext m ρ)) η.num)) η).num := by
               intro s; funext ⟨w, _⟩; cases w <;> rfl
-            have := entail_sound he (ρ := ext n (ext m ρ)) (η := η) (by
+            have := entail_sound he (ρ := ext n (ext m ρ)) (η := η.num) (by
               refine ⟨?_, ?_, ?_⟩
               · rw [P.holds_up, P.holds_up]; exact hF η hη
               · rw [P.holds_bind, P.holds_up, P.holds_up, hi]; exact hm

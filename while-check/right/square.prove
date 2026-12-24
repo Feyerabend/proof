@@ -1,0 +1,3 @@
+import signs
+
+theorem need1 (x : Int) : int_leq (inl 0) (int_mul x x) = true := square_not_negative x

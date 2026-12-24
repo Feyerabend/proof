@@ -1,0 +1,68 @@
+-- What follows from nothing, choices, and calculation with true and false
+
+def Not (A : Type) : Type := A → Empty
+
+def absurdity {A : Type} (e : Empty) : A := match e with end
+
+theorem contrapositive {A B : Type} (f : A → B) (g : Not B) : Not A := \a. g (f a)
+
+theorem not_not {A : Type} (a : A) : Not (Not A) := \f. f a
+
+def Both (A B : Type) : Type := Σ(_ : A). B
+
+def either {A B C : Type} (f : A → C) (g : B → C) (s : Sum A B) : C :=
+  match s with | inl a => f a | inr b => g b end
+
+def sum_swap {A B : Type} (s : Sum A B) : Sum B A := match s with | inl a => inr a | inr b => inl b end
+
+theorem inl_injective {A B : Type} (a b : A) (p : inl {A} {B} a = inl b) : a = b
+  := cong (either (\x. x) (\_. a)) p
+
+theorem inl_not_inr {A B : Type} (a : A) (b : B) (p : inl a = inr b) : Empty := by absurd p
+
+-- Bool
+
+def not (a : Bool) : Bool := if a then false else true
+
+def and (a b : Bool) : Bool := if a then b else false
+
+def or (a b : Bool) : Bool := if a then true else b
+
+theorem true_not_false (p : true = false) : Empty := by absurd p
+
+theorem true_or_false (a : Bool) : Sum (a = true) (a = false)
+  by cases a with | true => exact inl (refl true) | false => exact inr (refl false) end
+
+theorem not_twice (a : Bool) : not (not a) = a by cases a with | true => compute | false => compute end
+
+theorem and_comm (a b : Bool) : and a b = and b a
+  by cases a with
+  | true => cases b with | true => compute | false => compute end
+  | false => cases b with | true => compute | false => compute end
+  end
+
+theorem or_comm (a b : Bool) : or a b = or b a
+  by cases a with
+  | true => cases b with | true => compute | false => compute end
+  | false => cases b with | true => compute | false => compute end
+  end
+
+theorem and_assoc (a b c : Bool) : and (and a b) c = and a (and b c)
+  by cases a with | true => compute | false => compute end
+
+theorem or_assoc (a b c : Bool) : or (or a b) c = or a (or b c)
+  by cases a with | true => compute | false => compute end
+
+theorem not_and (a b : Bool) : not (and a b) = or (not a) (not b)
+  by cases a with | true => compute | false => compute end
+
+theorem not_or (a b : Bool) : not (or a b) = and (not a) (not b)
+  by cases a with | true => compute | false => compute end
+
+theorem and_left (a b : Bool) (p : and a b = true) : a = true
+  by cases a with | true => compute | false => absurd p end
+
+theorem and_right (a b : Bool) (p : and a b = true) : b = true
+  by cases a with | true => exact p | false => absurd p end
+
+theorem and_intro (a b : Bool) (p : a = true) (q : b = true) : and a b = true by rewrite p, exact q

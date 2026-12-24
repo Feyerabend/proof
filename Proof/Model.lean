@@ -123,6 +123,7 @@ inductive NatR : Rel
 
 def baseR : Base → Rel
   | .nat   => NatR
+  | .level => NatR
   | .bool  => fun a b => (Red a tt ∧ Red b tt) ∨ (Red a ff ∧ Red b ff)
   | .unit  => fun a b => Red a star ∧ Red b star
   | .empty => fun _ _ => False
@@ -147,11 +148,42 @@ def idR (e : Prop) : Rel := fun p q => e ∧ (∃ x, Red p (refl x)) ∧ ∃ y, 
 def truncR (RA : Rel) : Rel := fun p q =>
   (∃ B a, Red p (tr B a) ∧ RA a a) ∧ ∃ B a, Red q (tr B a) ∧ RA a a
 
-/-- `A` and `B` are the same type and have the relation `R`. `uni i r` says that `Type_i` is
-included and has the relation `r`. -/
+/-- `n` evaluates to the number `k`. -/
+inductive Computes : Tm → Nat → Prop
+  | zero : Red n .zero → Computes n 0
+  | succ : Red n (.succ m) → Computes m k → Computes n (k + 1)
+
+theorem Computes.det (h : Computes n i) : Computes n j → i = j := by
+  induction h generalizing j with
+  | zero h =>
+    intro k
+    cases k with
+    | zero _ => rfl
+    | succ k _ => cases Red.det h k rfl rfl
+  | succ h _ ih =>
+    intro k
+    cases k with
+    | zero k => cases Red.det h k rfl rfl
+    | succ k r => cases Red.det h k rfl rfl; rw [ih r]
+
+theorem NatR.iff : NatR a b ↔ ∃ i, Computes a i ∧ Computes b i := by
+  constructor
+  · intro h
+    induction h with
+    | zero h h' => exact ⟨0, .zero h, .zero h'⟩
+    | succ h h' _ ih => obtain ⟨i, a, b⟩ := ih; exact ⟨i + 1, .succ h a, .succ h' b⟩
+  · rintro ⟨i, h, k⟩
+    induction h generalizing b with
+    | zero h => cases k with | zero k => exact .zero h k
+    | succ h _ ih => cases k with | succ k r => exact .succ h k (ih r)
+
+/-- `A` and `B` are the same type and have the relation `R`. `uni i r` says that the universe of the
+level `i` is included and has the relation `r`. Every level is a number here, so a variable for a
+level needs no rule of its own. -/
 inductive TyEq (uni : Nat → Rel → Prop) : Tm → Tm → Rel → Prop
   | base : Red A (base b) → Red B (base b) → TyEq uni A B (baseR b)
-  | univ : Red A (U i) → Red B (U i) → uni i r → TyEq uni A B r
+  | univ : Red A (type l) → Red B (type l') → Computes l i → Computes l' i → uni i r →
+      TyEq uni A B r
   | bind : Red A (bind k D E) → Red B (bind k D' E') → TyEq uni D D' RA →
       (∀ a a', RA a a' → TyEq uni (E.inst a) (E'.inst a') (RB a a')) →
       TyEq uni A B (bindR RA RB k)
@@ -181,13 +213,10 @@ theorem TyEq.inv_base (h : TyEq uni A B R) (o : Red A (.base b) ∨ Red B (.base
   | id h h' => wrong_head o h h'
   | trunc h h' => wrong_head o h h'
 
-theorem TyEq.inv_univ (h : TyEq uni A B R) (o : Red A (U i) ∨ Red B (U i)) :
-    Red A (U i) ∧ Red B (U i) ∧ uni i R := by
+theorem TyEq.inv_univ (h : TyEq uni A B R) (o : Red A (type l) ∨ Red B (type l)) :
+    ∃ l₁ l₂ i, Red A (type l₁) ∧ Red B (type l₂) ∧ Computes l₁ i ∧ Computes l₂ i ∧ uni i R := by
   cases h with
-  | univ h h' u =>
-    rcases o with o | o
-    · cases Red.det o h rfl rfl; exact ⟨h, h', u⟩
-    · cases Red.det o h' rfl rfl; exact ⟨h, h', u⟩
+  | univ h h' c c' u => exact ⟨_, _, _, h, h', c, c', u⟩
   | base h h' => wrong_head o h h'
   | bind h h' => wrong_head o h h'
   | sum h h' => wrong_head o h h'
@@ -286,9 +315,18 @@ theorem TyEq.uniq (G : Good uni) (h : TyEq uni A B R) :
   induction h with
   | base h h' =>
     exact ⟨fun C S k => (k.inv_base (.inl h)).2.2.symm, fun C S k => (k.inv_base (.inr h')).2.2.symm⟩
-  | univ h h' u =>
-    exact ⟨fun C S k => G.uniq u (k.inv_univ (.inl h)).2.2,
-      fun C S k => G.uniq u (k.inv_univ (.inr h')).2.2⟩
+  | univ h h' c c' u =>
+    constructor
+    · intro C S k
+      obtain ⟨_, _, _, k1, _, d, _, v⟩ := k.inv_univ (.inl h)
+      cases Red.det h k1 rfl rfl
+      cases c.det d
+      exact G.uniq u v
+    · intro C S k
+      obtain ⟨_, _, _, _, k2, _, d, v⟩ := k.inv_univ (.inr h')
+      cases Red.det h' k2 rfl rfl
+      cases c'.det d
+      exact G.uniq u v
   | bind h h' d e ihd ihe =>
     constructor
     · intro C S k
@@ -335,32 +373,34 @@ theorem TyEq.uniq (G : Good uni) (h : TyEq uni A B R) :
 
 /-! ## The relations are partial equivalence relations -/
 
+theorem natR_per : Per NatR where
+  symm := fun h => by
+    induction h with
+    | zero h h' => exact .zero h' h
+    | succ h h' _ ih => exact .succ h' h ih
+  trans := fun {a b c} h => by
+    induction h generalizing c with
+    | zero h h' =>
+      intro k
+      cases k with
+      | zero k k' => exact .zero h k'
+      | succ k k' => cases Red.det h' k rfl rfl
+    | succ h h' _ ih =>
+      intro k
+      cases k with
+      | zero k k' => cases Red.det h' k rfl rfl
+      | succ k k' r => cases Red.det h' k rfl rfl; exact .succ h k' (ih r)
+  exp := fun s h => by
+    cases h with
+    | zero h h' => exact .zero (.head s h) h'
+    | succ h h' r => exact .succ (.head s h) h' r
+  con := fun s h => by
+    cases h with
+    | zero h h' => exact .zero (h.after rfl s) h'
+    | succ h h' r => exact .succ (h.after rfl s) h' r
+
 theorem baseR_per : ∀ b, Per (baseR b)
-  | .nat => {
-      symm := fun h => by
-        induction h with
-        | zero h h' => exact .zero h' h
-        | succ h h' _ ih => exact .succ h' h ih
-      trans := fun {a b c} h => by
-        induction h generalizing c with
-        | zero h h' =>
-          intro k
-          cases k with
-          | zero k k' => exact .zero h k'
-          | succ k k' => cases Red.det h' k rfl rfl
-        | succ h h' _ ih =>
-          intro k
-          cases k with
-          | zero k k' => cases Red.det h' k rfl rfl
-          | succ k k' r => cases Red.det h' k rfl rfl; exact .succ h k' (ih r)
-      exp := fun s h => by
-        cases h with
-        | zero h h' => exact .zero (.head s h) h'
-        | succ h h' r => exact .succ (.head s h) h' r
-      con := fun s h => by
-        cases h with
-        | zero h h' => exact .zero (h.after rfl s) h'
-        | succ h h' r => exact .succ (h.after rfl s) h' r }
+  | .nat | .level => natR_per
   | .bool => {
       symm := fun h => h.imp And.symm And.symm
       trans := fun h k => by
@@ -482,8 +522,12 @@ theorem TyEq.per (G : Good uni) (h : TyEq uni A B R) :
   induction h with
   | base h h' =>
     exact ⟨.base h' h, baseR_per _, fun C S k => .base h (k.inv_base (.inl h')).2.1⟩
-  | univ h h' u =>
-    exact ⟨.univ h' h u, G.per u, fun C S k => .univ h (k.inv_univ (.inl h')).2.1 u⟩
+  | univ h h' c c' u =>
+    refine ⟨.univ h' h c' c u, G.per u, fun C S k => ?_⟩
+    obtain ⟨_, _, _, k1, k2, d, d', _⟩ := k.inv_univ (.inl h')
+    cases Red.det h' k1 rfl rfl
+    cases c'.det d
+    exact .univ h k2 c d' u
   | @bind A k D E B D' E' RA RB h h' d e ihd ihe =>
     have PA := ihd.2.1
     have PB := fun a a' ha => (ihe a a' ha).2.1
@@ -519,7 +563,7 @@ theorem TyEq.per (G : Good uni) (h : TyEq uni A B R) :
 theorem TyEq.exp (s : step A' = some A) (h : TyEq uni A B R) : TyEq uni A' B R := by
   cases h with
   | base h h' => exact .base (.head s h) h'
-  | univ h h' u => exact .univ (.head s h) h' u
+  | univ h h' c c' u => exact .univ (.head s h) h' c c' u
   | bind h h' d e => exact .bind (.head s h) h' d e
   | sum h h' d e => exact .sum (.head s h) h' d e
   | id h h' d a b e => exact .id (.head s h) h' d a b e
@@ -528,7 +572,7 @@ theorem TyEq.exp (s : step A' = some A) (h : TyEq uni A B R) : TyEq uni A' B R :
 theorem TyEq.mono (m : ∀ i r, uni i r → uni' i r) (h : TyEq uni A B R) : TyEq uni' A B R := by
   induction h with
   | base h h' => exact .base h h'
-  | univ h h' u => exact .univ h h' (m _ _ u)
+  | univ h h' c c' u => exact .univ h h' c c' (m _ _ u)
   | bind h h' _ _ d e => exact .bind h h' d e
   | sum h h' _ _ d e => exact .sum h h' d e
   | id h h' _ a b e d => exact .id h h' d a b e
@@ -537,7 +581,7 @@ theorem TyEq.mono (m : ∀ i r, uni i r → uni' i r) (h : TyEq uni A B R) : TyE
 theorem TyEq.contract (s : step A = some A') (h : TyEq uni A B R) : TyEq uni A' B R := by
   cases h with
   | base h h' => exact .base (h.after rfl s) h'
-  | univ h h' u => exact .univ (h.after rfl s) h' u
+  | univ h h' c c' u => exact .univ (h.after rfl s) h' c c' u
   | bind h h' d e => exact .bind (h.after rfl s) h' d e
   | sum h h' d e => exact .sum (h.after rfl s) h' d e
   | id h h' d a b e => exact .id (h.after rfl s) h' d a b e
@@ -652,10 +696,12 @@ theorem TyEq.level (h : TyEq (Lev n) A B R) : ∀ C S, TyEq All A C S → TyEq (
     intro C S k
     obtain ⟨_, k2, rfl⟩ := k.inv_base (.inl h)
     exact .base h k2
-  | univ h h' u =>
+  | univ h h' c c' u =>
     intro C S k
-    obtain ⟨_, k2, e⟩ := k.inv_univ (.inl h)
-    exact .univ h k2 (lev_iff.mpr ⟨(lev_iff.mp u).1, e⟩)
+    obtain ⟨_, _, _, k1, k2, d, d', e⟩ := k.inv_univ (.inl h)
+    cases Red.det h k1 rfl rfl
+    cases c.det d
+    exact .univ h k2 c d' (lev_iff.mpr ⟨(lev_iff.mp u).1, e⟩)
   | bind h h' d e ihd ihe =>
     intro C S k
     obtain ⟨_, _, _, _, _, _, k1, k2, kd, ke, rfl⟩ := k.inv_bind (.inl h)
@@ -729,7 +775,21 @@ theorem UR.of_ty : UR i A B → T A C → UR i A C := fun ⟨_, h⟩ ⟨S, k⟩ 
 /-! ### What the elements of each type are -/
 
 theorem El_base : El (.base b) (.base b) = baseR b := El_eq (.base .refl .refl)
-theorem El_U : El (.U i) (.U i) = UR i := El_eq (.univ .refl .refl rfl)
+theorem El_type (h : Computes l i) (h' : Computes l' i) : El (type l) (type l') = UR i :=
+  El_eq (.univ .refl .refl h h' rfl)
+
+theorem type_inv (h : T (type l) (type l')) : ∃ i, Computes l i ∧ Computes l' i := by
+  obtain ⟨R, h⟩ := h
+  obtain ⟨_, _, i, h1, h2, c, c', _⟩ := h.inv_univ (.inl .refl)
+  cases Red.det h1 .refl rfl rfl
+  cases Red.det h2 .refl rfl rfl
+  exact ⟨i, c, c'⟩
+
+theorem computes_num : ∀ n, Computes (num n) n
+  | 0 => .zero .refl
+  | n + 1 => .succ .refl (computes_num n)
+
+theorem El_U : El (U i) (U i) = UR i := El_type (computes_num i) (computes_num i)
 
 theorem bind_inv (h : T (.bind k D E) (.bind k D' E')) :
     T D D' ∧ (∀ a a', El D D' a a' → T (E.inst a) (E'.inst a')) ∧

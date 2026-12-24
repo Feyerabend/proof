@@ -1,0 +1,5 @@
+import int
+
+def need1_says : Type := Unit
+
+theorem need1 : need1_says := star

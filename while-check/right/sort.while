@@ -1,0 +1,9 @@
+-- Two numbers in order, and the reader's shorter ways of writing
+requires x >= 0
+requires y > -1
+ensures x <= y and (x != y or not x > y)
+ensures x = a and y = b or x = b and y = a
+
+a := x; b := y;
+if x > y then h := x; x := y; y := h end;
+if false then skip else h := -(-1 * 2) end

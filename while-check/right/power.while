@@ -1,0 +1,11 @@
+-- p is x to the power 2 * n, which cannot be written here, but at least it is not negative
+requires 0 <= n
+ensures 0 <= p
+
+i := 0; p := 1;
+while i < n
+  invariant 0 <= p
+  measure n - i
+do
+  p := p * (x * x); i := i + 1
+end

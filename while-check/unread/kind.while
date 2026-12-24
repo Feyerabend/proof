@@ -1,0 +1,2 @@
+-- expected
+x := y < 2

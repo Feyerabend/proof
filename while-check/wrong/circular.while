@@ -1,0 +1,5 @@
+-- need1 is rejected
+-- The proof refers to itself.
+ensures 0 <= r
+
+r := x * x * x

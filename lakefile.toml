@@ -1,5 +1,6 @@
 name = "proof"
-defaultTargets = ["Proof", "Cubical", "cubical", "LarkCheck", "larkcheck", "LcoreCheck", "lcorecheck"]
+defaultTargets = ["Proof", "Cubical", "cubical", "LarkCheck", "larkcheck", "LcoreCheck", "lcorecheck",
+  "LcoreProve", "lcoreprove", "WhileCheck", "whilecheck"]
 
 [[lean_lib]]
 name = "Proof"
@@ -26,9 +27,42 @@ srcDir = "lark-check"
 [[lean_lib]]
 name = "LcoreCheck"
 srcDir = "lcore-check"
-roots = ["LcoreReader"]
+roots = ["LcoreData", "LcoreReader"]
 
 [[lean_exe]]
 name = "lcorecheck"
 root = "LcoreCli"
 srcDir = "lcore-check"
+
+[[input_file]]
+name = "base"
+path = "lcore-prove/base.prove"
+text = true
+
+[[input_dir]]
+name = "library"
+path = "lcore-prove/library"
+text = true
+
+[[lean_lib]]
+name = "LcoreProve"
+srcDir = "lcore-prove"
+roots = ["ProveSyntax", "ProveCore", "ProveText", "ProveArith", "ProveElab", "ProveFile",
+  "ProveLibrary", "ProveWrite", "ProveRun"]
+needs = ["base", "library"]
+
+[[lean_exe]]
+name = "lcoreprove"
+root = "ProveCli"
+srcDir = "lcore-prove"
+needs = ["base", "library"]
+
+[[lean_lib]]
+name = "WhileCheck"
+srcDir = "while-check"
+roots = ["WhileReader", "WhileLcore"]
+
+[[lean_exe]]
+name = "whilecheck"
+root = "WhileCli"
+srcDir = "while-check"

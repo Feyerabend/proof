@@ -16,7 +16,7 @@ which are part of the model.
 -/
 
 namespace LarkCheck
-open Proof.Lark Proof.Lark.Checker
+open Proof.Predicate Proof.Lark Proof.Lark.Checker
 
 /-! ## The theorem -/
 

@@ -40,7 +40,7 @@ def lcore (f : String) : IO UInt32 := do
   let src ← IO.FS.readFile f
   let lines : Except String (List String) := do
     let (ds, ts) ← parseThms src
-    return Lcore.file (← judge ds).env ds ts
+    Lcore.file (← judge ds).env ds ts
   match lines with
   | .ok ls => ls.forM IO.println; return 0
   | .error e => IO.eprintln s!"{f}: {e}"; return 1

@@ -1,0 +1,91 @@
+-- The order of numbers. (a <= b) = true says that a is at most b, and (succ a <= b) = true that a is less
+-- than b. leq_refl, leq_antisym, leq_add and leq_succ are always known.
+
+import nat
+
+theorem leq_trans (a b c : Nat) (p : (a <= b) = true) (q : (b <= c) = true) : (a <= c) = true by arith
+
+theorem leq_total (a b : Nat) : Sum ((a <= b) = true) ((b <= a) = true)
+  by cases h : a <= b with | true => exact inl (refl true) | false => exact inr (by arith) end
+
+theorem leq_cases (a b : Nat) (p : (a <= b) = true) : Sum ((succ a <= b) = true) (a = b)
+  by cases h : succ a <= b with | true => exact inl (refl true) | false => exact inr (by arith) end
+
+theorem compare (a b : Nat) : Sum ((succ a <= b) = true) (Sum (a = b) ((succ b <= a) = true))
+  by cases h : a <= b with
+  | true => cases leq_cases a b h with | inl p => exact inl p | inr p => exact inr (inl p) end
+  | false => exact inr (inr (by arith))
+  end
+
+theorem not_less_self (a : Nat) (p : (succ a <= a) = true) : Empty by arith
+
+theorem leq_split (a b : Nat) (p : (a <= b) = true) : Σ(k : Nat). b = a + k
+  := (sub b a, (by have h := sub_add b a p, arith))
+
+theorem leq_mul (a b c : Nat) (p : (a <= b) = true) : (a * c <= b * c) = true
+  by cases leq_split a b p with | (k, h) => rewrite h, rewrite add_mul, arith end
+
+-- The smallest and the largest of two
+
+def min (a b : Nat) : Nat := if a <= b then a else b
+
+def max (a b : Nat) : Nat := if a <= b then b else a
+
+theorem min_left (a b : Nat) : (min a b <= a) = true
+  by cases h : a <= b with | true => arith | false => arith end
+
+theorem min_right (a b : Nat) : (min a b <= b) = true
+  by cases h : a <= b with | true => arith | false => arith end
+
+theorem max_left (a b : Nat) : (a <= max a b) = true
+  by cases h : a <= b with | true => arith | false => arith end
+
+theorem max_right (a b : Nat) : (b <= max a b) = true
+  by cases h : a <= b with | true => arith | false => arith end
+
+theorem min_max (a b : Nat) : min a b + max a b = a + b
+  by cases a <= b with | true => compute | false => arith end
+
+-- Induction where everything of a smaller size may be used, and not only the direct parts
+
+def below {A : Type} (size : A → Nat) (P : A → Type)
+    (step : (x : A) → ((y : A) → (succ (size y) <= size x) = true → P y) → P x)
+    (n : Nat) (x : A) (p : (succ (size x) <= n) = true) : P x
+  := by induction n with
+  | zero => absurd p
+  | succ n => exact step x (\y q. below size P step n y (by arith))
+  end
+
+def size_induction {A : Type} (size : A → Nat) (P : A → Type)
+    (step : (x : A) → ((y : A) → (succ (size y) <= size x) = true → P y) → P x) (x : A) : P x
+  := below size P step (succ (size x)) x (leq_refl (size x))
+
+-- What is defined in this way does what its step says. The proofs that a size is smaller are not
+-- looked at, but the kernel must be told so, and that takes funext.
+
+theorem below_same {A : Type} (size : A → Nat) (P : A → Type)
+    (step : (x : A) → ((y : A) → (succ (size y) <= size x) = true → P y) → P x)
+    (a b : Nat) (x : A) (p : (succ (size x) <= a) = true) (q : (succ (size x) <= b) = true) :
+    below size P step a x p = below size P step b x q
+  by induction a with
+  | zero => absurd p
+  | succ a => cases b with
+    | zero => absurd q
+    | succ b => exact cong (step x) (funext (\y. funext (\r. below_same size P step a b y _ _)))
+    end
+  end
+
+theorem size_step {A : Type} (size : A → Nat) (P : A → Type)
+    (step : (x : A) → ((y : A) → (succ (size y) <= size x) = true → P y) → P x) (x : A) :
+    size_induction size P step x = step x (\y _. size_induction size P step y)
+  := cong (step x) (funext (\y. funext (\r. below_same size P step (size x) (succ (size y)) y _ _)))
+
+-- The same for numbers, where every smaller number may be used
+
+def strong_induction (P : Nat → Type)
+    (step : (n : Nat) → ((m : Nat) → (succ m <= n) = true → P m) → P n) (n : Nat) : P n
+  := size_induction (\n. n) P step n
+
+theorem strong_step (P : Nat → Type) (step : (n : Nat) → ((m : Nat) → (succ m <= n) = true → P m) → P n)
+    (n : Nat) : strong_induction P step n = step n (\m _. strong_induction P step m)
+  := size_step (\n. n) P step n

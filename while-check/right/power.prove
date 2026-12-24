@@ -1,0 +1,5 @@
+import signs
+
+theorem need1 (n x p i : Int) (h1 : int_leq (inl 0) n = true) (h2 : int_leq (inl 0) p = true)
+  (h3 : int_leq n i = false) : int_leq (inl 0) (int_mul p (int_mul x x)) = true
+  := product_not_negative p (int_mul x x) h2 (square_not_negative x)

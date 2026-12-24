@@ -31,12 +31,10 @@ theorem El.lam (h : T A A')
   rw [(bind_inv t).2.2]
   exact k
 
-/-- A family of types gives the same type for the same element. -/
-theorem El.fam (h : El (pi A (U i)) (pi A' (U i)) P Q) (k : El A A' a a') :
-    T (.app P a) (.app Q a') := by
-  have := h.app k
-  simp only [inst, sub, El_U] at this
-  exact this.ty
+/-- `P` and `Q` give the same type for the same element. The types need not be in a universe. -/
+def Fib (A A' P Q : Tm) : Prop := ∀ {a a'}, El A A' a a' → T (.app P a) (.app Q a')
+
+theorem Fib.fam (h : Fib A A' P Q) (k : El A A' a a') : T (.app P a) (.app Q a') := h k
 
 theorem El.pair (t : T (sig A B) (sig A' B')) (h : El A A' (fst p) (fst q))
     (k : El (B.inst (fst p)) (B'.inst (fst q)) (snd p) (snd q)) : El (sig A B) (sig A' B') p q := by
@@ -50,7 +48,7 @@ theorem El.sig_inv (h : El (sig A B) (sig A' B') p q) :
 
 theorem Red.one (h : step a = some b) : Red a b := .head h .refl
 
-theorem El.natrec (hP : El (pi nat (U i)) (pi nat (U i)) P Q)
+theorem El.natrec (hP : Fib nat nat P Q)
     (hz : El (.app P .zero) (.app Q .zero) z z') (hs : El (natStep P) (natStep Q) s s')
     (hn : El nat nat n n') :
     El (.app P n) (.app Q n') (.natrec X z s n) (.natrec X' z' s' n') := by
@@ -66,7 +64,7 @@ theorem El.natrec (hP : El (pi nat (U i)) (pi nat (U i)) P Q)
     exact (this.red ((h.arg rfl).trans (.one rfl)) ((h'.arg rfl).trans (.one rfl))).cast
       (hP.fam (N (.succ .refl h' r))) (hP.fam (N (.succ h h' r)))
 
-theorem El.boolrec (hP : El (pi bool (U i)) (pi bool (U i)) P Q)
+theorem El.boolrec (hP : Fib bool bool P Q)
     (ht : El (.app P .tt) (.app Q .tt) t t') (hf : El (.app P .ff) (.app Q .ff) f f')
     (hb : El bool bool b b') :
     El (.app P b) (.app Q b') (.boolrec X t f b) (.boolrec X' t' f' b') := by
@@ -78,7 +76,7 @@ theorem El.boolrec (hP : El (pi bool (U i)) (pi bool (U i)) P Q)
   · exact (hf.red ((h.arg rfl).trans (.one rfl)) ((h'.arg rfl).trans (.one rfl))).cast
       (hP.fam (N (.inr ⟨.refl, h'⟩))) (hP.fam (N (.inr ⟨h, h'⟩)))
 
-theorem El.unitrec (hP : El (pi unit (U i)) (pi unit (U i)) P Q)
+theorem El.unitrec (hP : Fib unit unit P Q)
     (hp : El (.app P .star) (.app Q .star) p p') (hs : El unit unit s s') :
     El (.app P s) (.app Q s') (.unitrec X p s) (.unitrec X' p' s') := by
   rw [El_base] at hs
@@ -93,7 +91,7 @@ theorem El.inl (h : El A A' a a') (k : T B B') : El (.sum A B) (.sum A' B') (.in
 theorem El.inr (k : T A A') (h : El B B' b b') : El (.sum A B) (.sum A' B') (.inr b) (.inr b') := by
   rw [El_sum k h.ty]; exact .inr ⟨_, _, .refl, .refl, h⟩
 
-theorem El.case (hP : El (pi (.sum A B) (U i)) (pi (.sum A' B') (U i)) P Q)
+theorem El.case (hP : Fib (.sum A B) (.sum A' B') P Q)
     (hl : El (pi A (.app P.wk (.inl (var 0)))) (pi A' (.app Q.wk (.inl (var 0)))) l l')
     (hr : El (pi B (.app P.wk (.inr (var 0)))) (pi B' (.app Q.wk (.inr (var 0)))) r r')
     (hs : El (.sum A B) (.sum A' B') s s') :
@@ -143,7 +141,7 @@ theorem El.sup (t : T (W A B) (W A' B')) (ha : El A A' a a')
   rw [e] at this
   exact this
 
-theorem El.wrec (hP : El (pi (W A B) (U i)) (pi (W A' B') (U i)) P Q)
+theorem El.wrec (hP : Fib (W A B) (W A' B') P Q)
     (hs : El (wStep A B P) (wStep A' B' Q) s s') (hw : El (W A B) (W A' B') w w') :
     El (.app P w) (.app Q w') (.wrec X s w) (.wrec X' s' w') := by
   have t := hw.ty
@@ -163,15 +161,11 @@ theorem El.refl (h : El A A' a a') : El (.Id A a a) (.Id A' a' a') (.refl a) (.r
   rw [El_id h h]; exact ⟨h.left, ⟨_, .refl⟩, ⟨_, .refl⟩⟩
 
 theorem El.J (ha : El A A' a a')
-    (hP : El (pi A (pi (.Id A.wk a.wk (var 0)) (U k))) (pi A' (pi (.Id A'.wk a'.wk (var 0)) (U k))) P Q)
+    (F : ∀ {u u' r r'}, El A A' u u' → El (.Id A a u) (.Id A' a' u') r r' →
+      T (.app (.app P u) r) (.app (.app Q u') r'))
     (hd : El (.app (.app P a) (.refl a)) (.app (.app Q a') (.refl a')) d d')
     (hp : El (.Id A a b) (.Id A' a' b') p p') :
     El (.app (.app P b) p) (.app (.app Q b') p') (.J X1 X2 X3 d X4 p) (.J Y1 Y2 Y3 d' Y4 p') := by
-  have F : ∀ {u u' r r'}, El A A' u u' → El (.Id A a u) (.Id A' a' u') r r' →
-      T (.app (.app P u) r) (.app (.app Q u') r') := fun hu hr => by
-    have := hP.app hu
-    simp at this
-    exact this.fam hr
   have hb := (Lcore.id_inv hp.ty).2
   obtain ⟨hab, ⟨x, h⟩, ⟨y, h'⟩⟩ := hp.id_inv
   have hab' := hab.then hb
@@ -247,11 +241,39 @@ theorem Sem.trans (h : Sem Γ a b A) (k : Sem Γ b c A) : Sem Γ a c A := fun σ
 
 theorem Sem.left (h : Sem Γ a b A) : Sem Γ a a A := h.trans h.symm
 
-theorem Sem.ur (h : Sem Γ A B (U i)) (e : Env Γ σ σ') : UR i (A.sub σ) (B.sub σ') := by
+/-- A level is the same number for equal substitutions. -/
+theorem Sem.lvl (h : Sem Γ l l' level) (e : Env Γ σ σ') :
+    ∃ i, Computes (l.sub σ) i ∧ Computes (l'.sub σ') i := by
   have := h σ σ' e
-  simpa only [sub, El_U] using this
+  simp only [sub, El_base] at this
+  exact NatR.iff.mp this
 
-theorem Sem.ty (h : Sem Γ A B (U i)) (e : Env Γ σ σ') : T (A.sub σ) (B.sub σ') := (h.ur e).ty
+theorem Sem.of_lvl (h : ∀ σ σ', Env Γ σ σ' → ∃ i, Computes (l.sub σ) i ∧ Computes (l'.sub σ') i) :
+    Sem Γ l l' level := by
+  intro σ σ' e
+  simp only [sub, El_base]
+  exact NatR.iff.mpr (h σ σ' e)
+
+theorem Sem.ur (h : Sem Γ A B (type l)) (e : Env Γ σ σ') :
+    ∃ i, Computes (l.sub σ) i ∧ Computes (l.sub σ') i ∧ UR i (A.sub σ) (B.sub σ') := by
+  have := h σ σ' e
+  obtain ⟨i, c, c'⟩ := type_inv this.ty
+  rw [show (type l).sub σ = type (l.sub σ) from rfl, show (type l).sub σ' = type (l.sub σ') from rfl,
+    El_type c c'] at this
+  exact ⟨i, c, c', this⟩
+
+theorem Sem.of_ur (h : ∀ σ σ', Env Γ σ σ' →
+    ∃ i, Computes (l.sub σ) i ∧ Computes (l.sub σ') i ∧ UR i (A.sub σ) (B.sub σ')) :
+    Sem Γ A B (type l) := by
+  intro σ σ' e
+  obtain ⟨i, c, c', u⟩ := h σ σ' e
+  show El (type (l.sub σ)) (type (l.sub σ')) _ _
+  rw [El_type c c']
+  exact u
+
+theorem Sem.ty (h : Sem Γ A B (type l)) (e : Env Γ σ σ') : T (A.sub σ) (B.sub σ') :=
+  have ⟨_, _, _, u⟩ := h.ur e
+  u.ty
 
 /-- `Γ ⊢ A ≡ B` as types, read in the model, without a level. -/
 def SemT (Γ : Ctx) (A B : Tm) : Prop := ∀ σ σ', Env Γ σ σ' → T (A.sub σ) (B.sub σ')
@@ -262,7 +284,7 @@ theorem SemT.trans (h : SemT Γ A B) (k : SemT Γ B C) : SemT Γ A C := fun σ �
 theorem SemT.left (h : SemT Γ A B) : SemT Γ A A := h.trans h.symm
 theorem SemT.right (h : SemT Γ A B) : SemT Γ B B := h.symm.trans h
 
-theorem Sem.toT (h : Sem Γ A B (U i)) : SemT Γ A B := fun _ _ e => h.ty e
+theorem Sem.toT (h : Sem Γ A B (type l)) : SemT Γ A B := fun _ _ e => h.ty e
 /-- The type of an element is a type. -/
 theorem Sem.isTy (h : Sem Γ a b A) : SemT Γ A A := fun σ σ' e => (h σ σ' e).ty
 
@@ -291,6 +313,50 @@ theorem SemT.cod (h : SemT Γ (.bind f A B) (.bind f A' B')) : SemT (A :: Γ) B 
   have := (bind_inv (h _ _ e)).2.1 (σ 0) (σ' 0) (k.castr (h.dom _ _ e))
   simpa using this
 
+/-- A family over a type, with the new variable as its last argument. -/
+theorem SemT.fib {P Q : Tm} (h : SemT (A :: Γ) (.app P.wk (var 0)) (.app Q.wk (var 0)))
+    (e : Env Γ σ σ') :
+    Fib (A.sub σ) (A.sub σ') (P.sub σ) (Q.sub σ') := fun k => by
+  simpa using h (cons _ σ) (cons _ σ') ⟨e, k⟩
+
+/-- `k` is the larger of the levels `l` and `m`, whatever their variables stand for. -/
+def Sup (l m k : Tm) : Prop :=
+  ∀ σ i j, Computes (l.sub σ) i → Computes (m.sub σ) j → Computes (k.sub σ) (max i j)
+
+theorem computes_plus {h : Tm} : ∀ {n i}, Computes (plus h n) i ↔ ∃ j, Computes h j ∧ i = j + n
+  | 0, i => ⟨fun c => ⟨i, c, rfl⟩, fun ⟨j, c, e⟩ => by subst e; exact c⟩
+  | n + 1, i => by
+    constructor
+    · intro c
+      cases c with
+      | zero r => cases Red.det r (.refl : Red (plus h (n + 1)) _) rfl rfl
+      | succ r c =>
+        cases Red.det r (.refl : Red (plus h (n + 1)) _) rfl rfl
+        obtain ⟨j, d, rfl⟩ := computes_plus.mp c
+        exact ⟨j, d, rfl⟩
+    · rintro ⟨j, c, rfl⟩
+      exact .succ .refl (computes_plus.mpr ⟨j, c, rfl⟩)
+
+theorem Max.sup (h : Max l m k) : Sup l m k := by
+  intro σ i j hi hj
+  cases h with
+  | same =>
+    rw [plus_sub] at *
+    obtain ⟨a, c, rfl⟩ := computes_plus.mp hi
+    obtain ⟨b, d, rfl⟩ := computes_plus.mp hj
+    cases c.det d
+    exact computes_plus.mpr ⟨a, c, by omega⟩
+  | left le =>
+    rw [plus_sub] at *
+    obtain ⟨b, d, rfl⟩ := computes_plus.mp hj
+    cases hi.det (computes_num _)
+    exact computes_plus.mpr ⟨b, d, by omega⟩
+  | right le =>
+    rw [plus_sub] at *
+    obtain ⟨b, d, rfl⟩ := computes_plus.mp hi
+    cases hj.det (computes_num _)
+    exact computes_plus.mpr ⟨b, d, by omega⟩
+
 /-- Correct the type on the right-hand side. -/
 theorem El.as (h : El A B a b) (k : El A C c d) : El A C a b := h.castr k.ty
 
@@ -303,24 +369,39 @@ namespace Sem
 theorem conv (h : Sem Γ a b A) (k : SemT Γ A B) : Sem Γ a b B := fun σ σ' e =>
   (h σ σ' e).cast (k σ σ' e) (k.right σ σ' e)
 
-theorem univ : Sem Γ (U i) (U i) (U (i + 1)) := by
-  intro σ σ' e
-  simp only [sub, El_U]
-  exact ⟨_, .univ .refl .refl (lev_iff.mpr ⟨Nat.lt_succ_self _, rfl⟩)⟩
+theorem lzero : Sem Γ .zero .zero level := .of_lvl fun _ _ _ => ⟨0, .zero .refl, .zero .refl⟩
 
-theorem base : Sem Γ (.base b) (.base b) (U 0) := by
-  intro σ σ' e
-  simp only [sub, El_U]
-  exact ⟨_, .base .refl .refl⟩
+theorem lsuc (ih : Sem Γ l l' level) : Sem Γ (.succ l) (.succ l') level := .of_lvl fun _ _ e =>
+  have ⟨i, c, c'⟩ := ih.lvl e
+  ⟨i + 1, .succ .refl c, .succ .refl c'⟩
 
-theorem bind (ihA : Sem Γ A A' (U i)) (ihB : Sem (A :: Γ) B B' (U j)) :
-    Sem Γ (.bind k A B) (.bind k A' B') (U (max i j)) := by
-  intro σ σ' e
-  simp only [sub, El_U]
-  refine mk_bind lev_all ((ihA.ur e).mono (Nat.le_max_left _ _)) fun a a' ha => ?_
-  have := ihB.open e (ha.castr (ihA.left.ty e))
-  simp only [sub, El_U] at this
-  exact this.mono (Nat.le_max_right _ _)
+theorem type (ih : Sem Γ l l' level) : Sem Γ (.type l) (.type l') (.type (.succ l)) :=
+  .of_ur fun _ _ e =>
+    have ⟨i, c, c'⟩ := ih.lvl e
+    have ⟨_, d, d'⟩ := ih.left.lvl e
+    ⟨i + 1, .succ .refl c, .succ .refl (c.det d ▸ d'),
+      _, .univ .refl .refl c c' (lev_iff.mpr ⟨Nat.lt_succ_self _, rfl⟩)⟩
+
+/-- A type at a level given by a number. -/
+theorem of_u (h : ∀ σ σ', Env Γ σ σ' → UR i (A.sub σ) (B.sub σ')) : Sem Γ A B (U i) :=
+  .of_ur fun σ σ' e => ⟨i, by simpa [sub] using computes_num i, by simpa [sub] using computes_num i,
+    h σ σ' e⟩
+
+theorem base : Sem Γ (.base b) (.base b) (U 0) := .of_u fun _ _ _ => ⟨_, .base .refl .refl⟩
+
+/-- The level `m` of `B` is given outside the binder, since `A` can be empty. -/
+theorem bind (ihA : Sem Γ A A' (.type l)) (ihB : Sem (A :: Γ) B B' (.type m.wk))
+    (hm : Sem Γ m m level) (hn : Sup l m n) : Sem Γ (.bind k A B) (.bind k A' B') (.type n) :=
+  .of_ur fun σ σ' e => by
+    obtain ⟨i, c, c', u⟩ := ihA.ur e
+    obtain ⟨j, d, d'⟩ := hm.lvl e
+    refine ⟨_, hn σ _ _ c d, hn σ' _ _ c' d',
+      mk_bind lev_all (u.mono (Nat.le_max_left _ _)) fun a a' ha => ?_⟩
+    obtain ⟨j', f, _, v⟩ := ihB.ur (σ := cons a σ) (σ' := cons a' σ')
+      ⟨e, ha.castr (ihA.left.ty e)⟩
+    have f : Computes (m.sub σ) j' := by simpa using f
+    cases f.det d
+    exact (by simpa using v : UR j _ _).mono (Nat.le_max_right _ _)
 
 theorem lam (hA : SemT Γ A A) (ihb : Sem (A :: Γ) b b' B) : Sem Γ (.lam b) (.lam b') (pi A B) :=
   fun σ σ' e => .lam (hA σ σ' e) fun _ _ ha => (ihb.open e ha).red (.one rfl) (.one rfl)
@@ -405,21 +486,24 @@ theorem succ (ih : Sem Γ n n' nat) : Sem Γ (.succ n) (.succ n') nat := by
   simp only [sub, El_base] at this ⊢
   exact .succ .refl .refl this
 
-theorem natrec (ihP : Sem Γ P P' (pi nat (U i))) (ihz : Sem Γ z z' (.app P .zero))
+theorem natrec (ihP : SemT (nat :: Γ) (.app P.wk (var 0)) (.app P'.wk (var 0)))
+    (ihz : Sem Γ z z' (.app P .zero))
     (ihs : Sem Γ s s' (natStep P)) (ihn : Sem Γ n n' nat) :
     Sem Γ (.natrec P z s n) (.natrec P' z' s' n') (.app P n) :=
-  fun σ σ' e => (El.natrec (ihP.left σ σ' e) (ihz σ σ' e) (by simpa using ihs σ σ' e) (ihn σ σ' e)).castr
-    ((ihP.left σ σ' e).fam (ihn.left σ σ' e))
+  fun σ σ' e => (El.natrec (ihP.left.fib e) (ihz σ σ' e) (by simpa using ihs σ σ' e)
+    (ihn σ σ' e)).castr
+    (Fib.fam (ihP.left.fib e) (ihn.left σ σ' e))
 
 theorem natrec_zero (ihz : Sem Γ z z (.app P .zero)) : Sem Γ (.natrec P z s .zero) z (.app P .zero) :=
   fun σ σ' e => (ihz σ σ' e).redl (.one rfl)
 
-theorem natrec_succ (ihP : Sem Γ P P (pi nat (U i))) (ihz : Sem Γ z z (.app P .zero))
+theorem natrec_succ (ihP : SemT (nat :: Γ) (.app P.wk (var 0)) (.app P.wk (var 0)))
+    (ihz : Sem Γ z z (.app P .zero))
     (ihs : Sem Γ s s (natStep P)) (ihn : Sem Γ n n nat) :
     Sem Γ (.natrec P z s (.succ n)) (.app (.app s n) (.natrec P z s n)) (.app P (.succ n)) := by
   intro σ σ' e
   have hs : El (natStep (P.sub σ)) (natStep (P.sub σ')) (s.sub σ) (s.sub σ') := by simpa using ihs σ σ' e
-  have r := El.natrec (X := P.sub σ) (X' := P.sub σ') (ihP σ σ' e) (ihz σ σ' e) hs (ihn σ σ' e)
+  have r := El.natrec (X := P.sub σ) (X' := P.sub σ') (ihP.fib e) (ihz σ σ' e) hs (ihn σ σ' e)
   have := ((ihs σ σ' e).app (ihn σ σ' e)).app (by simpa using r)
   simp at this
   exact this.redl (.one rfl)
@@ -429,11 +513,12 @@ theorem tt : Sem Γ .tt .tt bool := by
 theorem ff : Sem Γ .ff .ff bool := by
   intro σ σ' e; simp only [sub, El_base]; exact .inr ⟨.refl, .refl⟩
 
-theorem boolrec (ihP : Sem Γ P P' (pi bool (U i))) (iht : Sem Γ t t' (.app P .tt))
+theorem boolrec (ihP : SemT (bool :: Γ) (.app P.wk (var 0)) (.app P'.wk (var 0)))
+    (iht : Sem Γ t t' (.app P .tt))
     (ihf : Sem Γ f f' (.app P .ff)) (ihb : Sem Γ b b' bool) :
     Sem Γ (.boolrec P t f b) (.boolrec P' t' f' b') (.app P b) :=
-  fun σ σ' e => (El.boolrec (ihP.left σ σ' e) (iht σ σ' e) (ihf σ σ' e) (ihb σ σ' e)).castr
-    ((ihP.left σ σ' e).fam (ihb.left σ σ' e))
+  fun σ σ' e => (El.boolrec (ihP.left.fib e) (iht σ σ' e) (ihf σ σ' e) (ihb σ σ' e)).castr
+    (Fib.fam (ihP.left.fib e) (ihb.left σ σ' e))
 
 theorem boolrec_tt (iht : Sem Γ t t (.app P .tt)) : Sem Γ (.boolrec P t f .tt) t (.app P .tt) :=
   fun σ σ' e => (iht σ σ' e).redl (.one rfl)
@@ -443,10 +528,19 @@ theorem boolrec_ff (ihf : Sem Γ f f (.app P .ff)) : Sem Γ (.boolrec P t f .ff)
 theorem star : Sem Γ .star .star unit := by
   intro σ σ' e; simp only [sub, El_base]; exact ⟨.refl, .refl⟩
 
-theorem unitrec (ihP : Sem Γ P P' (pi unit (U i))) (ihp : Sem Γ p p' (.app P .star))
+/-- Any two elements of `Unit` are equal. -/
+theorem unit_eta (iha : Sem Γ a a' unit) (ihb : Sem Γ b b' unit) : Sem Γ a b unit := by
+  intro σ σ' e
+  have h := iha σ σ' e
+  have k := ihb.left σ σ' e
+  simp only [sub, El_base] at h k ⊢
+  exact ⟨h.1, k.2⟩
+
+theorem unitrec (ihP : SemT (unit :: Γ) (.app P.wk (var 0)) (.app P'.wk (var 0)))
+    (ihp : Sem Γ p p' (.app P .star))
     (ihs : Sem Γ s s' unit) : Sem Γ (.unitrec P p s) (.unitrec P' p' s') (.app P s) :=
-  fun σ σ' e => (El.unitrec (ihP.left σ σ' e) (ihp σ σ' e) (ihs σ σ' e)).castr
-    ((ihP.left σ σ' e).fam (ihs.left σ σ' e))
+  fun σ σ' e => (El.unitrec (ihP.left.fib e) (ihp σ σ' e) (ihs σ σ' e)).castr
+    (Fib.fam (ihP.left.fib e) (ihs.left σ σ' e))
 
 theorem unitrec_star (ihp : Sem Γ p p (.app P .star)) : Sem Γ (.unitrec P p .star) p (.app P .star) :=
   fun σ σ' e => (ihp σ σ' e).redl (.one rfl)
@@ -457,23 +551,80 @@ theorem abort (ihe : Sem Γ e e' empty) : Sem Γ (.abort A e) (.abort A' e') B :
   simp only [sub, El_base] at this
   exact this.elim
 
-theorem sum (ihA : Sem Γ A A' (U i)) (ihB : Sem Γ B B' (U j)) :
-    Sem Γ (.sum A B) (.sum A' B') (U (max i j)) := by
+theorem sum (ihA : Sem Γ A A' (.type l)) (ihB : Sem Γ B B' (.type m)) (hn : Sup l m n) :
+    Sem Γ (.sum A B) (.sum A' B') (.type n) := .of_ur fun σ σ' e =>
+  have ⟨_, c, c', u⟩ := ihA.ur e
+  have ⟨_, d, d', v⟩ := ihB.ur e
+  ⟨_, hn σ _ _ c d, hn σ' _ _ c' d',
+    mk_sum (u.mono (Nat.le_max_left _ _)) (v.mono (Nat.le_max_right _ _))⟩
+
+/-- Any two functions from `Empty` are equal. -/
+theorem empty_eta (hA : SemT Γ (pi empty B) (pi empty B)) : Sem Γ f g (pi empty B) := by
   intro σ σ' e
-  simp only [sub, El_U]
-  exact mk_sum ((ihA.ur e).mono (Nat.le_max_left _ _)) ((ihB.ur e).mono (Nat.le_max_right _ _))
+  refine .lam (bind_inv (hA σ σ' e)).1 fun a a' ha => ?_
+  simp only [sub, El_base] at ha
+  exact ha.elim
+
+/-- Functions from `Unit` are equal when they agree on `star`. -/
+theorem unit_dom (ihf : Sem Γ f f (pi unit B)) (ihg : Sem Γ g g (pi unit B))
+    (h : Sem Γ (.app f .star) (.app g .star) (B.inst .star)) : Sem Γ f g (pi unit B) := by
+  intro σ σ' e
+  have e' := e.symm.trans e
+  refine .lam (bind_inv (ihf σ σ' e).ty).1 fun a a' ha => ?_
+  have hs : El unit unit .star .star := (star σ σ' e)
+  simp only [sub, El_base] at ha hs
+  have h2 := h σ' σ' e'
+  have e2 : (B.sub (up σ')).inst .star = (B.inst .star).sub σ' := by simp
+  have h1 := (ihf σ σ' e).app (a := a) (a' := .star) (by simp only [sub, El_base]; exact ⟨ha.1, .refl⟩)
+  have h3 := (ihg σ' σ' e').app (a := .star) (a' := a') (by simp only [sub, El_base]; exact ⟨.refl, ha.2⟩)
+  rw [e2] at h1 h3
+  exact (h1.trans h2).trans h3
+
+/-- Functions from a sum are equal when they agree on the elements `inl x` and `inr y`. -/
+theorem sum_eta (ihf : Sem Γ f f (pi (.sum A B) C)) (ihg : Sem Γ g g (pi (.sum A B) C))
+    (ihl : Sem Γ (.lam (.app f.wk (.inl (var 0)))) (.lam (.app g.wk (.inl (var 0))))
+      (pi A (C.sub (cons (.inl (var 0)) shift))))
+    (ihr : Sem Γ (.lam (.app f.wk (.inr (var 0)))) (.lam (.app g.wk (.inr (var 0))))
+      (pi B (C.sub (cons (.inr (var 0)) shift)))) : Sem Γ f g (pi (.sum A B) C) := by
+  intro σ σ' e
+  have e' := e.symm.trans e
+  have t := (bind_inv (ihf σ σ' e).ty).1
+  refine .lam t fun a a' ha => ?_
+  have ⟨tA, tB⟩ := sum_inv t
+  have hs := ha
+  rw [show (Tm.sum A B).sub σ = .sum (A.sub σ) (B.sub σ) from rfl,
+    show (Tm.sum A B).sub σ' = .sum (A.sub σ') (B.sub σ') from rfl, El_sum tA tB] at hs
+  rcases hs with ⟨b, b', h, h', k⟩ | ⟨b, b', h, h', k⟩
+  · have k' : El (A.sub σ') (A.sub σ') b' b' := k.flip.trans k
+    have m : El (.sum (A.sub σ') (B.sub σ')) (.sum (A.sub σ') (B.sub σ')) (.inl b') (.inl b') :=
+      k'.inl (tB.symm.trans tB)
+    have h2 := ((ihl σ' σ' e').app k').unredl (.one rfl) |>.back.unredl (.one rfl) |>.back
+    simp at h2
+    have e2 : (C.sub (up σ')).inst (.inl b') = C.sub (cons (.inl b') σ') := by simp
+    rw [← e2] at h2
+    exact (((ihf σ σ' e).app (ha.back.unredl h').back).trans h2).trans
+      ((ihg σ' σ' e').app (m.redr h'))
+  · have k' : El (B.sub σ') (B.sub σ') b' b' := k.flip.trans k
+    have m : El (.sum (A.sub σ') (B.sub σ')) (.sum (A.sub σ') (B.sub σ')) (.inr b') (.inr b') :=
+      .inr (tA.symm.trans tA) k'
+    have h2 := ((ihr σ' σ' e').app k').unredl (.one rfl) |>.back.unredl (.one rfl) |>.back
+    simp at h2
+    have e2 : (C.sub (up σ')).inst (.inr b') = C.sub (cons (.inr b') σ') := by simp
+    rw [← e2] at h2
+    exact (((ihf σ σ' e).app (ha.back.unredl h').back).trans h2).trans
+      ((ihg σ' σ' e').app (m.redr h'))
 
 theorem inl (iha : Sem Γ a a' A) (hB : SemT Γ B B) : Sem Γ (.inl a) (.inl a') (.sum A B) :=
   fun σ σ' e => (iha σ σ' e).inl (hB σ σ' e)
 theorem inr (hA : SemT Γ A A) (ihb : Sem Γ b b' B) : Sem Γ (.inr b) (.inr b') (.sum A B) :=
   fun σ σ' e => .inr (hA σ σ' e) (ihb σ σ' e)
 
-theorem case (ihP : Sem Γ P P' (pi (.sum A B) (U i)))
+theorem case (ihP : SemT (.sum A B :: Γ) (.app P.wk (var 0)) (.app P'.wk (var 0)))
     (ihl : Sem Γ l l' (pi A (.app P.wk (.inl (var 0)))))
     (ihr : Sem Γ r r' (pi B (.app P.wk (.inr (var 0))))) (ihs : Sem Γ s s' (.sum A B)) :
     Sem Γ (.case P l r s) (.case P' l' r' s') (.app P s) :=
-  fun σ σ' e => (El.case (ihP.left σ σ' e) (by simpa using ihl σ σ' e)
-    (by simpa using ihr σ σ' e) (ihs σ σ' e)).castr ((ihP.left σ σ' e).fam (ihs.left σ σ' e))
+  fun σ σ' e => (El.case (ihP.left.fib e) (by simpa using ihl σ σ' e)
+    (by simpa using ihr σ σ' e) (ihs σ σ' e)).castr (Fib.fam (ihP.left.fib e) (ihs.left σ σ' e))
 
 theorem case_inl (ihl : Sem Γ l l (pi A (.app P.wk (.inl (var 0))))) (iha : Sem Γ a a A) :
     Sem Γ (.case P l r (.inl a)) (.app l a) (.app P (.inl a)) := by
@@ -501,12 +652,14 @@ theorem sup {A B : Tm} (hB : SemT (A :: Γ) B B) (iha : Sem Γ a a' A)
     fun b b' _ => by simpa [T] using t
   exact El.castr (by simpa using hf) q
 
-theorem wrec (ihP : Sem Γ P P' (pi (W A B) (U i))) (ihs : Sem Γ s s' (wStep A B P))
+theorem wrec (ihP : SemT (W A B :: Γ) (.app P.wk (var 0)) (.app P'.wk (var 0)))
+    (ihs : Sem Γ s s' (wStep A B P))
     (ihw : Sem Γ w w' (W A B)) : Sem Γ (.wrec P s w) (.wrec P' s' w') (.app P w) :=
-  fun σ σ' e => (El.wrec (ihP.left σ σ' e) (by simpa using ihs σ σ' e) (ihw σ σ' e)).castr
-    ((ihP.left σ σ' e).fam (ihw.left σ σ' e))
+  fun σ σ' e => (El.wrec (ihP.left.fib e) (by simpa using ihs σ σ' e) (ihw σ σ' e)).castr
+    (Fib.fam (ihP.left.fib e) (ihw.left σ σ' e))
 
-theorem wrec_sup {A B : Tm} (ihP : Sem Γ P P (pi (W A B) (U i))) (ihs : Sem Γ s s (wStep A B P))
+theorem wrec_sup {A B : Tm} (ihP : SemT (W A B :: Γ) (.app P.wk (var 0)) (.app P.wk (var 0)))
+    (ihs : Sem Γ s s (wStep A B P))
     (iha : Sem Γ a a A) (ihf : Sem Γ f f (pi (B.inst a) (W A B).wk)) :
     Sem Γ (.wrec P s (.sup a f))
       (.app (.app (.app s a) f) (.lam (.wrec P.wk s.wk (.app f.wk (var 0))))) (.app P (.sup a f)) := by
@@ -517,39 +670,38 @@ theorem wrec_sup {A B : Tm} (ihP : Sem Γ P P (pi (W A B) (U i))) (ihs : Sem Γ 
     (pi ((B.sub (up σ')).inst (a.sub σ')) (W (A.sub σ') (B.sub (up σ'))).wk) (f.sub σ) (f.sub σ') := by
     simpa using ihf σ σ' e
   have := hs.wstep (X := P.sub σ) (X' := P.sub σ') (iha σ σ' e) hf fun b b' hb =>
-    .wrec (ihP σ σ' e) hs (by simpa using hf.app hb)
+    .wrec (ihP.fib e) hs (by simpa using hf.app hb)
   simpa using this.redl (.one (a := .wrec (P.sub σ) (s.sub σ) (.sup (a.sub σ) (f.sub σ))) rfl)
 
-theorem id (ihA : Sem Γ A A' (U i)) (iha : Sem Γ a a' A) (ihb : Sem Γ b b' A) :
-    Sem Γ (.Id A a b) (.Id A' a' b') (U i) := by
-  intro σ σ' e
-  have t := ihA.ty e
-  simp only [sub, El_U]
-  exact mk_id lev_all (ihA.ur e) ((iha σ σ' e).castr t) ((ihb σ σ' e).castr t)
+theorem id (ihA : Sem Γ A A' (.type l)) (iha : Sem Γ a a' A) (ihb : Sem Γ b b' A) :
+    Sem Γ (.Id A a b) (.Id A' a' b') (.type l) := .of_ur fun σ σ' e =>
+  have ⟨i, c, c', u⟩ := ihA.ur e
+  ⟨i, c, c', mk_id lev_all u ((iha σ σ' e).castr u.ty) ((ihb σ σ' e).castr u.ty)⟩
 
 theorem refl (ih : Sem Γ a a' A) : Sem Γ (.refl a) (.refl a') (.Id A a a) :=
   fun σ σ' e => (ih σ σ' e).refl.castr (ih.left σ σ' e).refl.ty
 
-theorem J (iha : Sem Γ a a' A) (ihP : Sem Γ P P' (pi A (pi (.Id A.wk a.wk (var 0)) (U k))))
+theorem J (iha : Sem Γ a a' A)
+    (ihP : SemT (.Id A.wk a.wk (var 0) :: A :: Γ)
+      (.app (.app P.wk.wk (var 1)) (var 0)) (.app (.app P'.wk.wk (var 1)) (var 0)))
     (ihd : Sem Γ d d' (.app (.app P a) (.refl a))) (ihb : Sem Γ b b' A) (ihp : Sem Γ p p' (.Id A a b)) :
     Sem Γ (.J A a P d b p) (.J A' a' P' d' b' p') (.app (.app P b) p) := by
   intro σ σ' e
-  have ha := iha.left σ σ' e
-  have hP := ihP.left σ σ' e
-  have hb := ihb.left σ σ' e
-  refine El.castr (B := .app (.app _ _) _) (.J ha (by simpa using hP) (ihd σ σ' e) (ihp σ σ' e)) ?_
-  have := hP.app hb
-  simp at this
-  exact this.fam (ihp.left σ σ' e)
+  have F : ∀ {u u' r r'}, El (A.sub σ) (A.sub σ') u u' →
+      El (.Id (A.sub σ) (a.sub σ) u) (.Id (A.sub σ') (a.sub σ') u') r r' →
+      T (.app (.app (P.sub σ) u) r) (.app (.app (P.sub σ') u') r') := fun {u u' r r'} hu hr => by
+    simpa using ihP.left (cons r (cons u σ)) (cons r' (cons u' σ')) ⟨⟨e, hu⟩, by simpa using hr⟩
+  exact El.castr (B := .app (.app _ _) _) (.J (iha.left σ σ' e) F (ihd σ σ' e) (ihp σ σ' e))
+    (F (ihb.left σ σ' e) (ihp.left σ σ' e))
 
 theorem J_refl (ihd : Sem Γ d d (.app (.app P a) (.refl a))) :
     Sem Γ (.J A a P d a (.refl a)) d (.app (.app P a) (.refl a)) :=
   fun σ σ' e => (ihd σ σ' e).redl (.one rfl)
 
-theorem trunc (ih : Sem Γ A A' (U i)) : Sem Γ (.trunc A) (.trunc A') (U i) := by
-  intro σ σ' e
-  simp only [sub, El_U]
-  exact mk_trunc (ih.ur e)
+theorem trunc (ih : Sem Γ A A' (.type l)) : Sem Γ (.trunc A) (.trunc A') (.type l) :=
+  .of_ur fun _ _ e =>
+    have ⟨i, c, c', u⟩ := ih.ur e
+    ⟨i, c, c', mk_trunc u⟩
 
 theorem tr (iha : Sem Γ a a' A) : Sem Γ (.tr X a) (.tr X' a') (.trunc A) :=
   fun σ σ' e => (iha σ σ' e).tr
@@ -572,22 +724,42 @@ theorem truncrec_tr (ihf : Sem Γ f f (pi A B.wk)) (iha : Sem Γ a a A) :
 
 end Sem
 
+theorem SemT.sum (hA : SemT Γ A A') (hB : SemT Γ B B') : SemT Γ (.sum A B) (.sum A' B') :=
+  fun σ σ' e => mk_sum (hA σ σ' e) (hB σ σ' e)
+
+theorem SemT.id (hA : SemT Γ A A') (ha : Sem Γ a a' A) (hb : Sem Γ b b' A) :
+    SemT Γ (.Id A a b) (.Id A' a' b') := fun σ σ' e =>
+  mk_id (fun _ _ => _root_.id) (hA σ σ' e) ((ha σ σ' e).castr (hA σ σ' e))
+    ((hb σ σ' e).castr (hA σ σ' e))
+
+theorem SemT.trunc (hA : SemT Γ A A') : SemT Γ (.trunc A) (.trunc A') :=
+  fun σ σ' e => mk_trunc (hA σ σ' e)
+
+/-- What a judgement says in the model. -/
+def Valid (Γ : Ctx) (a b : Tm) : Option Tm → Prop
+  | some A => Sem Γ a b A
+  | none => SemT Γ a b
+
 /-- Every derivation holds in the model. -/
-theorem sound (h : Γ ⊢ a ≡ b ∶ A) : Sem Γ a b A := by
+theorem holds (h : Der Γ a b X) : Valid Γ a b X := by
   induction h with
   | var l => exact fun σ σ' e => e.look l
-  | symm _ ih => exact ih.symm
-  | trans _ _ ih ih' => exact ih.trans ih'
-  | conv _ _ ih ihA => exact ih.conv ihA.toT
-  | univ => exact .univ
+  | @symm _ _ _ X _ ih => cases X <;> exact ih.symm
+  | @trans _ _ _ X _ _ _ ih ih' => cases X <;> exact ih.trans ih'
+  | conv _ _ ih ihA => exact Sem.conv ih ihA
+  | el _ ih => exact ih.toT
+  | lzero => exact .lzero
+  | lsuc _ ih => exact ih.lsuc
+  | type _ ih => exact ih.type
   | base => exact .base
-  | bind _ _ ihA ihB => exact .bind ihA ihB
-  | lam _ _ ihA ihb => exact .lam ihA.toT ihb
+  | bind _ _ _ hn ihA ihB ihm => exact .bind ihA ihB ihm hn.sup
+  | bind_type _ _ ihA ihB => exact .bind ihA ihB
+  | lam _ _ ihA ihb => exact .lam ihA ihb
   | app _ _ ihf iha => exact .app ihf iha
   | beta _ _ _ _ ihb iha => exact .beta ihb iha
   | eta _ ih => exact ih.eta
   | funext _ _ _ ihf ihg ihh => exact .funext ihf ihg ihh
-  | pair _ _ _ ihB iha ihb => exact .pair ihB.toT iha ihb
+  | pair _ _ _ ihB iha ihb => exact .pair ihB iha ihb
   | fst _ ih => exact ih.fst
   | snd _ ih => exact ih.snd
   | fst_pair _ _ _ _ iha _ => exact iha.fst_pair
@@ -607,24 +779,32 @@ theorem sound (h : Γ ⊢ a ≡ b ∶ A) : Sem Γ a b A := by
   | unitrec _ _ _ ihP ihp ihs => exact .unitrec ihP ihp ihs
   | unitrec_star _ _ _ ihp => exact ihp.unitrec_star
   | abort _ _ _ ihe => exact ihe.abort
-  | sum _ _ ihA ihB => exact .sum ihA ihB
-  | inl _ _ iha ihB => exact .inl iha ihB.toT
-  | inr _ _ ihA ihb => exact .inr ihA.toT ihb
+  | sum _ _ hn ihA ihB => exact .sum ihA ihB hn.sup
+  | sum_type _ _ ihA ihB => exact .sum ihA ihB
+  | inl _ _ iha ihB => exact .inl iha ihB
+  | inr _ _ ihA ihb => exact .inr ihA ihb
   | case _ _ _ _ ihP ihl ihr ihs => exact .case ihP ihl ihr ihs
   | case_inl _ _ _ _ _ _ ihl _ _ iha => exact .case_inl ihl iha
   | case_inr _ _ _ _ _ _ _ ihr _ ihb => exact .case_inr ihr ihb
-  | sup _ _ _ ihB iha ihf => exact .sup ihB.toT iha ihf
+  | unit_eta _ _ iha ihb => exact .unit_eta iha ihb
+  | empty_eta _ _ ihf _ => exact .empty_eta ihf.isTy
+  | sum_eta _ _ _ _ ihf ihg ihl ihr => exact .sum_eta ihf ihg ihl ihr
+  | sup _ _ _ ihB iha ihf => exact .sup ihB iha ihf
   | wrec _ _ _ ihP ihs ihw => exact .wrec ihP ihs ihw
   | wrec_sup _ _ _ _ _ ihP ihs _ iha ihf => exact .wrec_sup ihP ihs iha ihf
   | id _ _ _ ihA iha ihb => exact .id ihA iha ihb
+  | id_type _ _ _ ihA iha ihb => exact .id ihA iha ihb
   | refl _ ih => exact ih.refl
   | J _ _ _ _ _ _ _ iha ihP ihd ihb ihp => exact .J iha ihP ihd ihb ihp
   | J_refl _ _ _ _ _ _ _ ihd => exact ihd.J_refl
   | trunc _ ih => exact ih.trunc
+  | trunc_type _ ih => exact ih.trunc
   | tr _ _ _ iha => exact iha.tr
   | squash _ _ ihx ihy => exact .squash ihx ihy
   | truncrec _ _ _ _ _ _ _ ihh ihf iht => exact .truncrec ihh ihf iht
   | truncrec_tr _ _ _ _ _ _ _ _ ihf iha => exact .truncrec_tr ihf iha
+
+theorem sound (h : Γ ⊢ a ≡ b ∶ A) : Sem Γ a b A := holds h
 
 /-- A closed derivation, read in the model. -/
 theorem Sem.closed (h : Sem [] a b A) : El A A a b := by
@@ -642,26 +822,17 @@ theorem Sem.consistent : ¬ Sem [] t t empty := fun h => by
 
 theorem consistent : ¬ ([] ⊢ t ∶ empty) := fun h => (sound h).consistent
 
-/-- `n` evaluates to the number `k`. -/
-inductive Computes : Tm → Nat → Prop
-  | zero : Red n .zero → Computes n 0
-  | succ : Red n (.succ m) → Computes m k → Computes n (k + 1)
-
 /-- Equal closed terms of type `Nat` evaluate to the same number. -/
 theorem Sem.nat_canonical (h : Sem [] a b nat) : ∃ k, Computes a k ∧ Computes b k := by
   have := h.closed
   rw [El_base] at this
-  change NatR a b at this
-  clear h
-  induction this with
-  | zero h h' => exact ⟨0, .zero h, .zero h'⟩
-  | succ h h' _ ih => obtain ⟨k, i, j⟩ := ih; exact ⟨k + 1, .succ h i, .succ h' j⟩
+  exact NatR.iff.mp this
 
 theorem nat_canonical (h : [] ⊢ a ≡ b ∶ nat) : ∃ k, Computes a k ∧ Computes b k :=
   (sound h).nat_canonical
 
 /-- A closed proof of a sum decides which side holds. -/
-theorem sum_canonical (h : [] ⊢ t ∶ .sum A B) : (∃ a, Red t (.inl a)) ∨ ∃ b, Red t (.inr b) := by
+theorem sum_canonical (h : [] ⊢ t ∶ Tm.sum A B) : (∃ a, Red t (.inl a)) ∨ ∃ b, Red t (.inr b) := by
   have := closed h
   have ⟨tA, tB⟩ := sum_inv this.ty
   rw [El_sum tA tB] at this
@@ -670,23 +841,34 @@ theorem sum_canonical (h : [] ⊢ t ∶ .sum A B) : (∃ a, Red t (.inl a)) ∨ 
   · exact .inr ⟨a, h⟩
 
 /-- Anyone who proves `Id A a b` without assumptions has two terms that the model counts as equal. -/
-theorem id_closed (h : [] ⊢ p ∶ .Id A a b) : El A A a b := (closed h).id_inv.1
+theorem id_closed (h : [] ⊢ p ∶ Tm.Id A a b) : El A A a b := (closed h).id_inv.1
 
-theorem tt_ne_ff : ¬ ([] ⊢ p ∶ .Id bool .tt .ff) := fun h => by
+theorem tt_ne_ff : ¬ ([] ⊢ p ∶ Tm.Id bool .tt .ff) := fun h => by
   have := id_closed h
   rw [El_base] at this
   rcases this with ⟨_, h⟩ | ⟨h, _⟩ <;> cases Red.det h .refl rfl rfl
 
-/-- `Type_i` does not have itself as its type. -/
-theorem no_type_in_type : ¬ ([] ⊢ U i ∶ U i) := fun h => by
-  have := closed h
-  rw [El_U] at this
-  obtain ⟨_, h⟩ := this
-  exact Nat.lt_irrefl _ (lev_iff.mp (h.inv_univ (.inl .refl)).2.2).1
+/-- `Type_l` does not have itself as its type. -/
+theorem no_type_in_type : ¬ ([] ⊢ type l ∶ type l) := fun h => by
+  have ⟨i, c, _, _, h⟩ := (sound h).ur (σ := var) (σ' := var) trivial
+  obtain ⟨_, _, j, k, _, d, _, u⟩ := h.inv_univ (.inl .refl)
+  cases Red.det k .refl rfl rfl
+  exact Nat.ne_of_lt (lev_iff.mp u).1 (d.det c)
+
+/-- A type that quantifies over all levels is not in a universe. -/
+theorem no_type_of_all : ¬ ([] ⊢ pi level (type (var 0)) ∶ type l) := fun h => by
+  have ⟨i, _, _, _, h⟩ := (sound h).ur (σ := var) (σ' := var) trivial
+  obtain ⟨_, _, _, _, RA, _, k, _, d, e, _⟩ := h.inv_bind (.inl .refl)
+  cases Red.det k .refl rfl rfl
+  have r := (d.inv_base (.inl .refl)).2.2
+  have := e (num i) (num i) (r ▸ NatR.iff.mpr ⟨i, computes_num i, computes_num i⟩)
+  obtain ⟨_, _, j, k, _, c, _, u⟩ := this.inv_univ (.inl .refl)
+  cases Red.det k .refl rfl rfl
+  exact Nat.ne_of_lt (lev_iff.mp u).1 (c.det (computes_num i))
 
 /-- `Nat` and `Sum Unit Nat` are equivalent types, but they cannot be proved equal. So
 univalence does not follow from the rules, and this model cannot interpret `ua`. -/
-theorem no_univalence : ¬ ([] ⊢ p ∶ .Id (U 0) nat (.sum unit nat)) := fun h => by
+theorem no_univalence : ¬ ([] ⊢ p ∶ Tm.Id (U 0) nat (.sum unit nat)) := fun h => by
   have := id_closed h
   rw [El_U] at this
   obtain ⟨_, h⟩ := this
@@ -695,17 +877,20 @@ theorem no_univalence : ¬ ([] ⊢ p ∶ .Id (U 0) nat (.sum unit nat)) := fun h
 /-! ## Derivations that go through, so that the rules are not vacuous -/
 
 /-- The identity on `Nat`. -/
-example : [] ⊢ lam (var 0) ∶ pi nat nat := .lam .base (.var .zero)
-private theorem Pty : Γ ⊢ lam nat ∶ pi nat (U 0) := .lam (i := 0) .base .base
-private theorem cst (h : Γ ⊢ a ∶ nat) : Γ ⊢ app (lam nat) a ≡ nat ∶ U 0 :=
-  .beta (B := U 0) (i := 0) .base .base h
+example : [] ⊢ lam (var 0) ∶ pi nat nat := .lam (.el .base) (.var .zero)
+/-- The identity for all types at all levels, `Π(l : Level). Π(A : Type_l). A → A`. -/
+example : [] ⊢ lam (lam (lam (var 0))) ∶ pi level (pi (type (var 0)) (pi (var 0) (var 1))) :=
+  .lam (.el .base) (.lam (.el (.type (.var .zero))) (.lam (.el (l := var 1) (.var .zero)) (.var .zero)))
+private theorem cst (h : Γ ⊢ a ∶ nat) : Γ ⊩ app (lam nat) a ≡ nat :=
+  .el (l := zero) (.beta (B := U 0) (.el .base) .base h)
 private def st : Tm := lam (lam (succ (var 0)))
 private theorem st_ty : [] ⊢ st ∶ natStep (lam nat) :=
-  .lam .base (.lam (i := 0) (.trans (cst (.var .zero)) (.symm (cst (.var .zero))))
+  .lam (.el .base) (.lam (.trans (cst (.var .zero)) (.symm (cst (.var .zero))))
     (.conv (.succ (.conv (.var .zero) (cst (.var (.succ .zero))))) (.symm (cst (.succ (.var (.succ .zero)))))))
 private def n1 := succ zero
 /-- `1 + 1` written with `natrec` has type `Nat`, so the theorem gives a number. -/
 example : ∃ k, Computes (natrec (lam nat) n1 st n1) k ∧ Computes (natrec (lam nat) n1 st n1) k :=
-  nat_canonical (.conv (.natrec Pty (.conv (.succ .zero) (.symm (cst .zero))) st_ty (.succ .zero)) (cst (.succ .zero)))
+  nat_canonical (.conv (.natrec (.trans (cst (.var .zero)) (.symm (cst (.var .zero))))
+    (.conv (.succ .zero) (.symm (cst .zero))) st_ty (.succ .zero)) (cst (.succ .zero)))
 
 end Proof.Lcore

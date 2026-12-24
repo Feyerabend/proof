@@ -26,7 +26,7 @@ The splitting of patterns is proved in `Patterns`; the rest of the translation i
 -/
 
 namespace LarkCheck
-open Proof.Lark Proof.Lark.Checker
+open Proof.Predicate Proof.Lark Proof.Lark.Checker
 
 /-! ## The full refinement without conditions -/
 

@@ -1,0 +1,5 @@
+-- need1 says something else
+-- The file has a statement with the name that the question would have had.
+ensures 0 <= r
+
+r := x * x * x

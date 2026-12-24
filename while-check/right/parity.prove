@@ -1,0 +1,17 @@
+import int
+
+-- An even number is not odd
+
+theorem even_odd (a b : Nat) (p : a * 2 = b * 2 + 1) : Empty
+  by induction a with
+  | zero => arith
+  | succ a => cases b with
+    | zero => have q : a * 2 + 1 = 0 := (by arith), arith
+    | succ b => exact even_odd a b (by arith)
+    end
+  end
+
+theorem need1 (x y : Int)
+  (h1 : int_same (int_mul (inl 2) x) (int_add (int_mul (inl 2) y) (inl 1)) = true) :
+  int_same (inl 1) (inl 0) = true
+  by have e : Empty := even_odd (int_pos x + int_neg y) (int_pos y + int_neg x) (by arith), absurd e

@@ -1,11 +1,13 @@
 # proof
 
-Machine-checked proofs about two small languages: **Lark**, a functional language with
-refinement types, and **lcore**, a proof kernel for Martin-Löf type theory (MLTT) and
-homotopy type theory (HoTT). Both belong to the companion code of a book, in the repository
-`stack`.
+Machine-checked proofs about three small languages: **Lark**, a functional language with
+refinement types, **While**, a language with assignment and loops, and **lcore**, a proof kernel
+for Martin-Löf type theory (MLTT) and homotopy type theory (HoTT). Lark and lcore belong to the
+companion code of a book, in the repository `stack`.
 
-A short summary in Swedish is in [SAMMANFATTNING.md](SAMMANFATTNING.md).
+The definitions and theorems about the languages are written out for people to read in
+[spec/languages.pdf](spec/languages.pdf). A short summary in Swedish is in
+[SAMMANFATTNING.md](SAMMANFATTNING.md).
 
 ## The idea
 
@@ -27,7 +29,10 @@ lake build                 # checks all the Lean proofs
 ./lcore-hott/run.sh        # the extended kernel, and the loops on the circle
 ./lcore-cubical/run.sh     # the cubical kernel, where funext and ua are definitions
 ./lcore-check/run.sh       # the proved checker for lcore, compared with the C kernel
+./lcore-prove/run.sh       # the proof language and its library, checked by both
 ./lark-check/run.sh        # checks Lark files with the proved type checker
+./while-check/run.sh       # checks While files, with proofs by hand of what is left
+./spec/run.sh              # builds the specification; needs tectonic too
 ```
 
 These also need `stack`, at `../GitHub/stack` relative to this directory. They write nothing there.
@@ -44,12 +49,14 @@ These also need `stack`, at `../GitHub/stack` relative to this directory. They w
 |---|---|
 | `Proof/Kernel.lean` | Three rules that would each make a kernel like lcore contradictory |
 | `Proof/Identity.lean` | Identity proofs are unique in Lean; univalence with β gives `False` |
+| `Proof/Language.lean` | What a programming language is here, and what holds for all of them: unique answers, and when one language carries out another |
 | `Proof/Lark.lean` | The core of Lark with recursion, datatypes and arithmetic: substitution lemmas, progress, determinism |
 | `Proof/Descend.lean` | The refinement relation in its ∀ form, and the safety theorems |
 | `Proof/CEK.lean` | The CEK machine, with a proof that it follows the reduction relation `Step` |
 | `Proof/Lists.lean` | Lists with refined fields; insertion sort is proved correct |
 | `Proof/Quicksort.lean` | Quicksort: it always halts, and the answer is right |
 | `Proof/Linear.lean` | A decision procedure for linear inequalities (Fourier–Motzkin), with a soundness proof |
+| `Proof/Predicate.lean` | Conditions on integers for any language, and whether one follows from another |
 | `Proof/Checker.lean` | The type checker for the Lark model. Whatever it accepts has a derivation |
 | `Proof/Measure.lean` | Measures on datatypes, such as the length of a list, and proofs of what is promised about them |
 | `Proof/Total.lean` | Functions that recurse on a part of their argument always give an answer |
@@ -57,18 +64,69 @@ These also need `stack`, at `../GitHub/stack` relative to this directory. They w
 | `Proof/Simplify.lean` | Simplification by unfolding definitions, choosing cases and using known equations |
 | `Proof/Theorems.lean` | A small kernel for theorems about Lark programs. What it accepts is true when the program runs |
 | `Proof/CheckerTests.lean` | Programs that the checker accepts, and faulty ones that it rejects |
-| `Proof/TypeTheory.lean` | The type theory of lcore as an object: terms, computation steps and rules |
+| `Proof/While.lean` | A language with assignment and loops, and its steps |
+| `Proof/WhileChecker.lean` | A checker for While programs with conditions at the start and end. What it accepts is proved to keep them |
+| `Proof/WhileTests.lean` | While programs that the checker accepts, and faulty ones that it rejects |
+| `Proof/Stack.lean` | A stack machine, and its steps |
+| `Proof/Compile.lean` | A compiler from While to the stack machine, with a proof that the code does what the program does |
+| `Proof/CompileTests.lean` | The While programs again, run on the machine, and machines that are stuck |
+| `Proof/Substitution.lean` | The terms of lcore, and substitution in them |
+| `Proof/TypeTheory.lean` | The type theory of lcore as an object: computation steps and rules |
 | `Proof/Model.lean` | A model in which types are relations between terms |
 | `Proof/Consistency.lean` | Every rule holds in the model, so `Empty` has no closed proof |
 | `Proof/Conversion.lean` | Comparison of types and terms. A yes carries a proof that the two are equal in the model |
 | `Proof/LcoreChecker.lean` | A type checker for lcore. A yes carries a proof that the term has its type in the model |
 | `Proof/Audit.lean` | The build fails if a listed theorem rests on `sorry` or an unexpected axiom |
+| `spec/` | The specification in LaTeX: what a language is, and the rules and theorems of Lark, While and the stack machine |
 | `lark-check/` | Reads Lark files, translates them into programs for the checker, checks them and the theorems in them, can run them, and can write the theorems for lcore |
+| `while-check/` | Reads While files and checks them, with proofs in the proof language of what the arithmetic cannot show; its tests |
 | `lcore-check/` | Reads files in the language of lcore and checks them with the proved checker; its tests |
+| `lcore-prove/` | A language for definitions and proofs, which writes terms for the proved checker; its tests |
+| `lcore-prove/LANGUAGE.md` | What the proof language is: grammar, terms, steps, files and limits |
+| `lcore-prove/library/` | A small library in the proof language: equality, numbers, integers, order, lists and sorting |
 | `lark-probes/` | A program where a parameter shadows its function, run in every copy of the CEK and TAC machines |
 | `lcore-probes/` | Three closed terms that would prove `Empty` if a rule were too generous |
 | `lcore-hott/` | A copy of lcore where `ua` and `S1` can be used, with a proof that the loops on the circle are the integers |
 | `lcore-cubical/` | A cubical kernel written in Lean, where the same theorems are proved without axioms |
+
+## What a language is
+
+`Proof/Language.lean` says what the languages have in common: states, a step from one state to
+the next, and answers. A new language must prove that an answer takes no step and that a state has at
+most one next step. It then gets, among others:
+
+- `Ev.unique`: a program has at most one answer.
+- `Simulation.sound`, `Simulation.complete`: if each step of one language is either bookkeeping
+  or a step of another, the two give the same answers.
+
+Lark, its CEK machine, While and a stack machine are such languages. Languages with threads or random choices do
+not fit, since their steps are not unique.
+
+`Proof/Predicate.lean` is for the checkers. `entail p q` computes whether the condition `q` follows
+from `p`, and `entail_sound` says that a yes is right. The variables may come from any type whose
+elements can be compared, so each language decides what its conditions are about.
+
+### Adding a language
+
+1. Write the states and the steps in a new file in `Proof/`, with `Step` as an inductive relation.
+   `Proof/Stack.lean` is the shortest example. A function `next` that computes the step is useful:
+   `next_iff`, that it agrees with `Step`, gives that steps are unique, and programs can be run.
+2. Give the `instance : Language`: `Step`, `Final`, and the proofs `final_stops` and `det`.
+3. Prove what is special to the language, first of all when a program can get stuck.
+4. For a checker, translate the conditions into `Predicate.P` and use `entail` and `entail_sound`, as
+   `Proof/WhileChecker.lean` does. What `entail` cannot show can be written for lcore with
+   `lcore-prove/ProveWrite.lean`, as in `while-check/WhileLcore.lean`.
+5. To compare with a language that is already here, use `Simulation` if every step of one is a step of
+   the other or bookkeeping (`Proof/CEK.lean`). If both skip steps of the other, compare whole runs as
+   `follow` does in `Proof/Compile.lean`.
+6. Add the files to `Proof.lean`, the main theorems to `Proof/Audit.lean`, and the rules to
+   `spec/languages.tex` and the list in `spec/run.sh`.
+
+`Proof/Language.lean` and `Proof/Predicate.lean` should not need to change.
+
+`spec/languages.pdf` gives the rules in ordinary notation, with the same names as in Lean.
+`spec/run.sh` checks that every name in it exists in Lean and that no rule is left out. It does not
+check that a rule says the same thing in both places; Lean's version is what the proofs use.
 
 ## Lark
 
@@ -222,28 +280,101 @@ reading of the file and this translation are only tested.
 
 **A second kernel.** `larkcheck --lcore FILE` writes the theorems, with the types and functions they
 use, as definitions for lcore. There a theorem is a type and its proof is a term: induction becomes
-`indrec`, `rewrite` becomes transport along an equality, and `compute` becomes `refl`. lcore checks
-the terms from scratch, so a proof that is written wrongly is turned down. What must be read is that
+`indrec`, `rewrite` becomes transport along an equality, and `compute` becomes `refl`. Integers come
+from the library of `lcoreprove`, whose `arith` also proves the steps with `arith`. A condition in
+front of a theorem becomes an argument: a proof that it is `true`. lcore checks the terms from scratch, so a proof that is written wrongly is turned down. What must be read is that
 the types, the functions and the statements in the output say the same as the Lark file.
 
-lcore accepts 7 of the 12 theorems in `lark-check/theorems.lark`, among them that `append` is
-associative and that `reverse(reverse(xs)) = xs`, and all 14 in `lark-check/lcore.lark`. The other 5
-are left out, with a comment that says why, since `arith`, arithmetic, comparisons and conditions
-have no counterpart there. Of the theorems in `false.lark` two can be written, and lcore turns both
-down. To check a file by hand:
+lcore accepts all 12 theorems in `lark-check/theorems.lark`, among them that
+`reverse(reverse(xs)) = xs` and that insertion sort gives a sorted list with the same elements, and all
+14 in `lark-check/lcore.lark`. Of the 18 in `false.lark` three can be written, and lcore turns them
+down. The others are left out, with a comment that says why: a step does not go through, or something
+in them has no counterpart, such as division, or a function that calls itself on something other than a
+part of its argument. To check a file by hand:
 
 ```bash
 cc -std=c11 -O2 -o /tmp/lcore lcore-hott/core/*.c
 .lake/build/bin/larkcheck --lcore lark-check/theorems.lark | grep '^:let\|^data' | /tmp/lcore
 ```
 
+## While
+
+A While program assigns to integer variables. It is written with a condition on where it starts and
+one on where it ends, and each loop has an invariant. A loop may also have a measure, a number that
+decreases in every round and never starts one below 0.
+
+- `check_sound`: if the checker accepts a program and it halts, it ends as promised.
+- `check_total`: if every loop has a measure, it does halt.
+- `answered_sound`, `answered_total`: the same, if the questions that the checker leaves open have been
+  answered with yes in some other way.
+- `progress`: no program gets stuck.
+
+The checker computes what has to be true, going backwards through the program, and tries each
+condition with `entail`. Products are multiplied out first, so that `s = i * (i + 1)` can be an
+invariant. `Proof/WhileTests.lean` has a sum, multiplication, division with a remainder, square root,
+a loop in a loop and Euclid's algorithm, and faulty variants that are rejected.
+
+The conditions have no quantifiers and no division.
+
+`while-check/` has a reader and a command for programs in files:
+
+```
+requires 0 <= n
+ensures 0 <= p
+
+i := 0; p := 1;
+while i < n
+  invariant 0 <= p
+  measure n - i
+do
+  p := p * (x * x); i := i + 1
+end
+```
+
+```bash
+.lake/build/bin/whilecheck while-check/right/power.while
+.lake/build/bin/whilecheck --run while-check/right/power.while x=3 n=4
+```
+
+`entail` knows nothing about the sign of `x * x`, so it cannot show that this invariant is kept. The
+command then writes the question as a theorem `need1` about integers in lcore, and looks for a proof
+in `power.prove` beside the program, in the language of `lcore-prove/LANGUAGE.md`. Without one the
+program is not accepted, and the theorem is printed so that it can be copied and proved. The proof is
+checked by the proved checker against the question, whatever the file says that it proves. With
+`--lcore` the questions and proofs are written as terms, which the C kernel can check too.
+
+Two steps here are not proved: that the file is read correctly, and that the question in lcore means
+the same as the one in `Spec.questions`. The proved checker says that the proof is a proof of what was
+asked, not that the right thing was asked. The same is true of Lark's theorems when they are written
+for lcore.
+
+### On the stack machine
+
+`Com.compile` translates a While program into code for the machine in `Proof/Stack.lean`, which has a
+stack of integers and jumps to positions in the code.
+
+- `compile_iff`: the program ends in a store exactly when its code does.
+- `compile_progress`: the code never gets stuck, also when the program runs for ever.
+- `compiled_sound`, `compiled_total`: what is shown about a program holds for its code.
+
+```bash
+.lake/build/bin/whilecheck --code while-check/right/power.while
+.lake/build/bin/whilecheck --machine while-check/right/power.while x=3 n=4
+```
+
+The first writes the code and the second runs it. The proof is about the code as a value in Lean, not
+about the text that `--code` writes. `while-check/run.sh` runs that text with a small interpreter in awk.
+
 ## lcore
 
 ### The type theory is consistent
 
 `Proof/TypeTheory.lean` states the rules with a single judgement, `Γ ⊢ a ≡ b ∶ A`, where `a ∶ A`
-means `a ≡ a ∶ A`. They cover universes at all levels, Π, Σ, W, `Nat`, `Bool`, `Unit`, `Empty`,
-`Sum`, `Id` with `J`, truncation and `funext`, with computation rules, and η for Π and Σ.
+means `a ≡ a ∶ A`. They cover universes at all levels, `Level` with `lzero` and `lsuc`, Π, Σ, W, `Nat`,
+`Bool`, `Unit`, `Empty`, `Sum`, `Id` with `J`, truncation and `funext`, with computation rules, and η
+for Π, Σ, `Unit`, `Empty` and `Sum`. A level is a term, so a function can take one. A type that
+quantifies over all levels, such as `Π(l : Level). Type_l`, is a type but is in no universe.
+
 A type in the model is a relation that says which terms are equal elements of it, and `sound`
 says that every rule holds there. It follows that:
 
@@ -257,8 +388,9 @@ says that every rule holds there. It follows that:
 
 This is not a proof about the C code. The rules are written by hand after `check.c` and `eval.c`,
 and it is not proved that the code accepts only what they allow. The next section describes a
-checker for which that is proved, in the sense given there. `ua`, `S1`, user-defined `data`
-families, level variables, holes and type annotations are not included.
+checker for which that is proved, in the sense given there. `ua`, `S1`, holes and type
+annotations are not included. Nor is `data`, but the checker translates a declared type into
+types that are.
 
 ### The proved checker
 
@@ -282,19 +414,96 @@ The statements are about the model, not about the rules in `Proof/TypeTheory.lea
 that an accepted term has a derivation there. The model allows more than the rules, for instance
 that all proofs of the same equality are equal. The checker does not use that as a rule.
 
+**Declared types.** A `data` declaration is turned into ordinary definitions: the type becomes a
+W-type, with a condition on the index if it has indices, and each constructor and the eliminator
+becomes a term. `lcore-check/LcoreData.lean` does this. It is not proved, and need not be: each of the
+definitions goes through the proved checker, and so does the computation rule of each constructor. A
+mistake in the translation can make a declaration fail, but cannot give a proof of `Empty`. Two
+declarations that look the same give different types, as in the C kernel. A parameter that no
+constructor uses makes no difference to the type, unlike in the C kernel.
+
+**Levels.** A definition can be made once for all levels, as
+`Π(l : Level). Π(A : Type_l). A → A`. A type over all levels can be named and used, but it is in no
+universe, and no definition can take it as an argument of type `Type_l`. `trunc A` and the other
+constants accept `A` at any level when they have all their arguments. The eliminator of a declared
+type takes its level from the motive.
+
 **What is not proved.** That a true yes is always found: computation and comparison stop after a
 fixed number of steps, and a no may be wrong. That the file is read correctly: compare the type that is
 printed with the one you meant. And, as for every program written in Lean, that Lean's compiler is
 correct.
 
-**What is tested.** `library.lcore` has 41 definitions, among them that addition is commutative and
-that `true = false` is absurd, and `false.lcore` has 35 false claims. The checker and the C kernel
-agree on all of them. They also agree on all but 2 of the 1730 terms, made by changing one word at a time
-in the library, that lie within what the checker covers. Those 2 truncate a type above `Type_0`, which
-the checker allows and the C kernel does not.
+**What is tested.** `library.lcore` has 95 definitions, among them that addition is commutative, that
+`true = false` is absurd, and that equality is symmetric and transitive at every level. Eleven of them
+are declared types. `false.lcore` has 86 false claims. The checker
+and the C kernel agree on all of them. They also agree on all but 4 of the 3935 definitions, made by
+changing one word at a time in the library, that lie within what the checker covers. The checker
+accepts those 4 and the C kernel does not. Two truncate a type above `Type_0`. The other two hold
+because `star` is the only element of `Unit`, and because `Empty` has no elements.
 
-**Outside the checker:** `ua`, `S1`, `data`, `fix`, level variables and holes. Whatever uses them is
-reported as outside. Of the 63 definitions in `hott.lcore`, 24 are accepted and 39 are outside.
+The theorems about Lark programs that `larkcheck --lcore` can write go the same way: the checker accepts
+the 12 from `theorems.lark` and the 14 from `lcore.lark`, and rejects the 3 from `false.lark`.
+
+**Outside the checker:** `ua`, `S1`, `weaken`, `fix` and holes. Whatever uses them is reported as outside.
+So are universes above `Type_1000`, declared types above `Type_0`, those with a parameter that changes in an
+argument or a result, and those that occur in a later argument's type or inside a Σ or W in an
+argument. Of the 63 definitions in `hott.lcore`, 24 are accepted and 39 are outside, all of them
+because of `ua` or `S1`.
+
+### The proof language
+
+`lcoreprove FILE` reads definitions and proofs that are written more briefly than in lcore, turns
+each of them into a term, and lets the proved checker judge it. The language is described in
+[LANGUAGE.md](lcore-prove/LANGUAGE.md).
+
+```
+import list
+
+def total (xs : List Nat) : Nat :=
+  match xs with | nil => 0 | cons x xs => x + total xs end
+
+theorem total_append (xs ys : List Nat) : total (append xs ys) = total xs + total ys
+  by induction xs with
+  | nil => compute
+  | cons x xs => rewrite total_append xs ys, arith
+  end
+```
+
+An argument in braces is found from the others, and `_` stands for a term to be found. A function may
+call itself on a direct part of a parameter, and a theorem may use itself in the same way, as the
+induction hypothesis. The call becomes the eliminator of the type. A proof is a term, or `by` and
+these steps, with commas between them:
+
+| Step | What it does |
+|---|---|
+| `compute` | Both sides of the goal compute to the same |
+| `rewrite p`, `rewrite <- p` | Uses an equality from left to right, or the other way. `at h` rewrites a hypothesis |
+| `induction e with …`, `cases e with …` | One arm for each constructor. `cases p : e` keeps the equality |
+| `arith` | Linear equations and comparisons of natural numbers and integers, from the facts at hand |
+| `have x : A := t`, `intro x`, `exact t` | A fact on the way, a name for an argument, a proof as a term |
+| `absurd p` | `p` says that two different constructors are equal, or proves `Empty` |
+
+**What must be trusted.** Not the language. `arith`, for instance, looks for a combination of the
+facts and writes a proof of it from the lemmas in `base.prove`. A mistake there gives a term that
+the checker rejects. What must be read is the statement: it is printed as it was understood, and
+`lcoreprove --lcore FILE` writes the terms, which `lcorecheck` and the C kernel can check.
+
+**The library** has 164 definitions and theorems in seven files: `equality`, `logic`, `nat`, `order`,
+`int`, `list` and `sort`. `import nat` finds them from anywhere, since they are a part of the program.
+The last one proves that insertion sort gives a sorted list with the same elements.
+
+**What is tested.** The proved checker and the C kernel accept the library, the 41 definitions in
+`base.prove`, which is always loaded first, and the 43 in `theorems.prove`. `false.prove` has 30 false
+claims, circular proofs and faulty definitions. All are rejected. The examples in `LANGUAGE.md` are
+run too, and those that it says are rejected must be rejected for the reason it gives.
+
+**What it cannot do.** There is no recursion on a deeper part, such as `n` in `succ (succ n)`, or
+through an argument that is a function into the type, since lcore gives no induction hypothesis there.
+For the first of these there is `size_induction` in the library, where a function may be used for
+everything of a smaller size, and `strong_induction`, which is the same for numbers.
+`match` takes one constructor at a time. `arith` treats a product of two unknowns as an unknown, and
+does not use that the numbers are whole: `2 * a = 1` is not refuted. Declared types lie in `Type_0`, so
+there are lists of numbers but no lists of types.
 
 ### Univalence and the circle as axioms
 

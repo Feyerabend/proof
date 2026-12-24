@@ -1,0 +1,86 @@
+-- run.sh requires that each theorem and definition whose name begins with 'false' is rejected.
+
+import int
+
+-- The statement is false
+
+theorem false_add (m n : Nat) : m + n = m by induction n with | zero => rewrite add_zero | succ n => rewrite add_succ, rewrite false_add m n end
+
+theorem false_number : 2 + 2 = 5 by compute
+
+theorem false_arith (a b : Nat) (p : (a <= b) = true) : (b <= a) = true by arith
+
+theorem false_apart (x y : Nat) (p : same x y = false) : (x + 1 <= y) = true by arith
+
+theorem false_positive (x : Int) : int_leq (inl 0) x = true by arith
+
+theorem false_integers (x y : Int) (p : int_leq x y = true) : x = y by arith
+
+theorem false_sign : int_mul (inr 0) (inr 0) = inr 0 by compute
+
+theorem false_half (a : Nat) : (a * 2 <= 1) = true by arith
+
+theorem false_strict (a b : Nat) (p : (a <= b) = true) : (a + 1 <= b) = true by arith
+
+-- The proof goes round in a circle
+
+theorem false_circle : 0 = 1 by exact false_circle
+
+theorem false_same (n : Nat) : n = succ n by exact false_same n
+
+theorem false_larger (n : Nat) : n = succ n
+  by induction n with | zero => exact false_larger 0 | succ n => exact false_larger (succ n) end
+
+def false_loop (n : Nat) : Empty := false_loop (succ n)
+
+def false_grow (n : Nat) : Empty := match n with | zero => false_grow 1 | succ n => false_grow n end
+
+-- The step in the induction holds, but not the first case
+
+theorem false_start (n : Nat) : n = succ n
+  by induction n with | zero => compute | succ n => rewrite <- false_start n end
+
+-- An arm is missing, or one too many
+
+theorem false_missing (n : Nat) : n = 0 by cases n with | zero => compute end
+
+def false_extra (b : Bool) : Nat := match b with | true => 0 | false => 1 | zero => 2 end
+
+-- Steps that do not fit
+
+theorem false_rewrite (a b c : Nat) (p : a = b) : c = b by rewrite p
+
+theorem false_absurd (n : Nat) (p : n = 1) : 0 = 1 by absurd p
+
+theorem false_use : 0 = 1 by exact false_number
+
+theorem false_hole : 0 = 1 := _
+
+theorem false_have : 0 = 1 by have p : 1 = 0 := _, rewrite p
+
+-- Types
+
+def false_type : Nat := true
+
+def false_universe : Type := Type
+
+def false_refl {A : Type} (x y : A) : x = y := refl x
+
+def false_implicit {A : Type} : A := false_implicit {A}
+
+-- Declared types
+
+data false_negative where | false_make : (false_negative → Empty) → false_negative
+
+data false_index : Nat → Type where | false_wrong : false_index true
+
+data Even : Nat → Type where
+  | even_zero : Even 0
+  | even_two : {n : Nat} → Even n → Even (succ (succ n))
+
+theorem false_even {n : Nat} (p : Even n) : Even (succ n)
+  by induction p with | even_zero => exact even_zero | even_two p => exact even_two (false_even p) end
+
+-- What a word means cannot be changed
+
+def false : Bool := true

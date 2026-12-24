@@ -1,0 +1,5 @@
+-- need1 says something else
+-- What is proved is true, but only for numbers that are not negative.
+ensures 0 <= r
+
+r := x * y

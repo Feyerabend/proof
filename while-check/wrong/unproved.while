@@ -1,0 +1,5 @@
+-- need1, the promise holds at the end: not proved
+-- True, but the file only has a proof of something else.
+ensures 0 <= r
+
+r := x * x

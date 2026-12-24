@@ -1,0 +1,48 @@
+-- Equality, at every level. sym, trans and cong are always known.
+
+def transport {l m : Level} {A : Type_l} (P : A → Type_m) {a b : A} (p : a = b) (x : P a) : P b :=
+  by rewrite <- p, exact x
+
+def coerce {A B : Type} (p : A = B) (x : A) : B := by rewrite <- p, exact x
+
+def cong2 {l m n : Level} {A : Type_l} {B : Type_m} {C : Type_n} (f : A → B → C) {a b : A} {c d : B}
+    (p : a = b) (q : c = d) : f a c = f b d
+  := by rewrite p, rewrite q
+
+-- Functions that agree everywhere agree on each argument. funext goes the other way.
+
+def apply {A B : Type} {f g : A → B} (p : f = g) (x : A) : f x = g x :=
+  cong (\(h : A → B). h x) p
+
+def compose {l m n : Level} {A : Type_l} {B : Type_m} {C : Type_n} (g : B → C) (f : A → B) (x : A) : C :=
+  g (f x)
+
+theorem compose_assoc {A B C D : Type} (h : C → D) (g : B → C) (f : A → B) (x : A) :
+    compose h (compose g f) x = compose (compose h g) f x
+  by compute
+
+-- The laws of sym and trans, by J: it is enough to look at refl
+
+theorem trans_refl {l : Level} {A : Type_l} {a b : A} (p : a = b) : trans p (refl b) = p
+  := J (\y q. trans q (refl y) = q) (refl (refl a)) p
+
+theorem refl_trans {l : Level} {A : Type_l} {a b : A} (p : a = b) : trans (refl a) p = p
+  := J (\y q. trans (refl a) q = q) (refl (refl a)) p
+
+theorem sym_sym {l : Level} {A : Type_l} {a b : A} (p : a = b) : sym (sym p) = p
+  := J (\y q. sym (sym q) = q) (refl (refl a)) p
+
+theorem sym_trans {l : Level} {A : Type_l} {a b : A} (p : a = b) : trans (sym p) p = refl b
+  := J (\y q. trans (sym q) q = refl y) (refl (refl a)) p
+
+theorem trans_sym {l : Level} {A : Type_l} {a b : A} (p : a = b) : trans p (sym p) = refl a
+  := J (\y q. trans q (sym q) = refl a) (refl (refl a)) p
+
+theorem trans_assoc {l : Level} {A : Type_l} {a b c d : A} (p : a = b) (q : b = c) (r : c = d) :
+    trans (trans p q) r = trans p (trans q r)
+  := J (\y s. trans (trans p q) s = trans p (trans q s))
+       (by rewrite trans_refl (trans p q), rewrite trans_refl q) r
+
+theorem cong_compose {A B C : Type} (g : B → C) (f : A → B) {a b : A} (p : a = b) :
+    cong g (cong f p) = cong (compose g f) p
+  := J (\y q. cong g (cong f q) = cong (compose g f) q) (refl (refl (g (f a)))) p

@@ -12,7 +12,7 @@ Last come wrong programs, which are rejected.
 -/
 
 namespace Proof.Lark.CheckerTests
-open Checker Lists Quicksort
+open Predicate Checker Lists Quicksort
 
 attribute [local instance] Lists.decls Lists.rdecls Lists.rdecls_sound
 

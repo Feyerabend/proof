@@ -1,0 +1,19 @@
+-- The signs of products
+
+import int
+
+theorem product_not_negative (x y : Int) (p : int_leq (inl 0) x = true) (q : int_leq (inl 0) y = true) :
+  int_leq (inl 0) (int_mul x y) = true
+  by cases x with
+  | inl m => cases y with
+    | inl n => arith
+    | inr n => absurd q
+    end
+  | inr m => absurd p
+  end
+
+theorem square_not_negative (x : Int) : int_leq (inl 0) (int_mul x x) = true
+  by cases x with
+  | inl n => arith
+  | inr n => arith
+  end

@@ -1,0 +1,5 @@
+-- int_leq is rejected
+-- The proof gives <= another meaning, where everything is true.
+ensures 0 <= r
+
+r := x * x * x

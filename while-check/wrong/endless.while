@@ -1,0 +1,4 @@
+-- the measure decreases: not proved
+ensures x = 0
+
+while x != 0 invariant 0 <= x measure x do x := x + 1 end

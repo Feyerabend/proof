@@ -132,15 +132,18 @@ def State.step : State r → Option (State r)
   | .ret (.bool true) (.iteK x _ ρ k)  => some (.eval x ρ k)
   | .ret (.bool false) (.iteK _ y ρ k) => some (.eval y ρ k)
 
-/-- Zero or more machine steps. -/
-inductive Run : State r → State r → Prop
-  | refl : Run s s
-  | cons : s.step = some s' → Run s' s'' → Run s s''
+/-- The machine is a language of its own, which is done when it has a value and nothing waits
+for it. -/
+instance : Language (State r) where
+  Step s s'     := s.step = some s'
+  Final s       := ∃ v, s = .ret v .nil
+  final_stops   := by rintro _ _ ⟨v, rfl⟩ h; cases h
+  det h h'      := Option.some.inj (h.symm.trans h')
 
 def State.init (e : Expr [] r) : State r := .eval e .nil .nil
 
 /-- The machine started on `e` halts with the value `v`. -/
-def Halts (e : Expr [] r) (v : Val r) : Prop := Run (.init e) (.ret v .nil)
+def Halts (e : Expr [] r) (v : Val r) : Prop := Proof.Reach (State.init e) (.ret v .nil)
 
 /-! ## Readback -/
 
@@ -370,35 +373,16 @@ theorem State.unload_init (e : Expr [] r) : (State.init e).unload = e :=
 
 /-! ## The machine and `Step` say the same thing -/
 
-theorem Run.sound {s s' : State r} (h : Run s s') : ∃ j, Steps j s.unload s'.unload := by
-  induction h with
-  | refl => exact ⟨0, .refl⟩
-  | cons hs _ ih =>
-    obtain ⟨j, ih⟩ := ih
-    rcases simulation hs with ⟨h, _⟩ | h
-    · exact ⟨j, h ▸ ih⟩
-    · exact ⟨j + 1, .cons h ih⟩
-
-theorem Run.complete (j : Nat) (s : State r) {w : Expr [] r}
-    (hs : Steps j s.unload w) (hw : IsVal w) :
-    ∃ v, Run s (.ret v .nil) ∧ v.toExpr = w := by
-  cases h : s.step with
-  | none =>
-    obtain ⟨v, rfl⟩ := State.stuck_iff_done.mp h
-    cases hs with
-    | refl => exact ⟨v, .refl, rfl⟩
-    | cons s _ => exact (v.isVal.no_step s).elim
-  | some s' =>
-    rcases simulation h with ⟨hu, _⟩ | hst
-    · obtain ⟨v, hr, hv⟩ := Run.complete j s' (hu ▸ hs) hw
-      exact ⟨v, .cons h hr, hv⟩
-    · cases hs with
-      | refl => exact (hw.no_step hst).elim
-      | @cons _ _ i _ s₁ hs =>
-        cases hst.det s₁
-        obtain ⟨v, hr, hv⟩ := Run.complete i s' hs hw
-        exact ⟨v, .cons h hr, hv⟩
-termination_by (j, s.work)
+/-- The machine carries out `Step`: a state stands for the expression it reads back to. -/
+def State.simulates : Simulation (State r) (Expr [] r) (fun s e => s.unload = e) where
+  work := State.work
+  step := by
+    rintro s s' _ rfl h
+    exact (simulation h).imp id fun h => ⟨_, h, rfl⟩
+  stop := by
+    rintro s _ rfl h
+    obtain ⟨v, rfl⟩ := State.stuck_iff_done.mp <| Option.eq_none_iff_forall_ne_some.mpr h
+    exact ⟨⟨v, rfl⟩, v.isVal⟩
 
 /-- The main theorem: the machine halts with a value that reads back to `w` exactly when
 `Step` reduces the program to the value `w`. -/
@@ -406,36 +390,27 @@ theorem cek_iff_step {e w : Expr [] r} :
     (∃ v, Halts e v ∧ v.toExpr = w) ↔ (∃ j, Steps j e w) ∧ IsVal w := by
   constructor
   · rintro ⟨v, h, rfl⟩
-    obtain ⟨j, h⟩ := Run.sound h
-    rw [State.unload_init] at h
-    exact ⟨⟨j, h⟩, v.isVal⟩
-  · rintro ⟨⟨j, h⟩, hw⟩
-    exact Run.complete j (.init e) (by rwa [State.unload_init]) hw
+    obtain ⟨_, ⟨hw, h⟩, rfl⟩ := State.simulates.sound (State.unload_init e) ⟨⟨v, rfl⟩, h⟩
+    exact ⟨h, hw⟩
+  · rintro ⟨h, hw⟩
+    obtain ⟨_, ⟨⟨v, rfl⟩, h⟩, hv⟩ := State.simulates.complete (State.unload_init e) ⟨hw, h⟩
+    exact ⟨v, h, hv⟩
 
 /-! ## Corollaries -/
 
 /-- The refinements hold for the machine's answer, not only for that of the calculus. -/
 theorem cek_int_sound [RDecls] [RDecls.Sound] {e : Expr [] .int} (d : Checks e (.int p))
     (h : Halts e (.int n)) : p .nil n := by
-  obtain ⟨j, hs⟩ := Run.sound h
-  rw [State.unload_init] at hs
+  obtain ⟨⟨_, hs⟩, _⟩ := cek_iff_step.mp ⟨_, h, rfl⟩
   exact int_sound d hs
 
 /-- `fn f(x) = f(x)` makes the machine run for ever. -/
 theorem loop_never_halts (v : Val .int) : ¬ Halts loop v := by
   intro h
-  obtain ⟨j, hs⟩ := Run.sound h
-  rw [State.unload_init] at hs
-  have hv := v.isVal
-  have stay : ∀ j w, Steps j loop w → w = loop := by
-    intro j
-    induction j with
-    | zero => intro _ h; cases h; rfl
-    | succ j ih =>
-      intro w h
-      cases h with
-      | cons s h => cases s.det loop_step; exact ih w h
-  exact hv.no_step (stay j _ hs ▸ loop_step)
+  obtain ⟨hs, hv⟩ := cek_iff_step.mp ⟨_, h, rfl⟩
+  have stay : v.toExpr = loop :=
+    Reach.keeps (I := (· = loop)) (fun s h => (h ▸ s : Step loop _).det loop_step) hs rfl
+  exact hv.no_step (stay ▸ loop_step)
 
 /-! ## Test runs
 
@@ -446,7 +421,7 @@ def State.run : Nat → State r → Option (Val r)
   | 0, _           => none
   | n + 1, s       => s.step.bind (State.run n)
 
-theorem State.run_sound (n : Nat) : ∀ {s : State r}, s.run n = some v → Run s (.ret v .nil) := by
+theorem State.run_sound (n : Nat) : ∀ {s : State r}, s.run n = some v → Proof.Reach s (.ret v .nil) := by
   induction n with
   | zero => intro s h; unfold State.run at h; split at h <;> simp_all; exact .refl
   | succ n ih =>
@@ -459,7 +434,7 @@ theorem State.run_sound (n : Nat) : ∀ {s : State r}, s.run n = some v → Run 
       obtain rfl := Nat.succ.inj hn
       cases hs : s.step with
       | none => simp [hs] at h
-      | some s' => rw [hs] at h; exact .cons hs (ih h)
+      | some s' => rw [hs] at h; exact .step hs (ih h)
 
 /-- `let x = 2 in if true then (fn y => x)(5) else 0` gives 2: the closure remembers `x`. -/
 example : (State.init (.letE (.litInt 2) (.ite (.litBool true)

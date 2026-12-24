@@ -1,11 +1,13 @@
 import Proof.Kernel
 import Proof.Identity
+import Proof.Language
 import Proof.Lark
 import Proof.Descend
 import Proof.CEK
 import Proof.Lists
 import Proof.Quicksort
 import Proof.Linear
+import Proof.Predicate
 import Proof.Checker
 import Proof.Measure
 import Proof.Total
@@ -13,6 +15,12 @@ import Proof.Equations
 import Proof.Simplify
 import Proof.Theorems
 import Proof.CheckerTests
+import Proof.While
+import Proof.WhileChecker
+import Proof.WhileTests
+import Proof.Stack
+import Proof.Compile
+import Proof.CompileTests
 import Proof.TypeTheory
 import Proof.Model
 import Proof.Consistency

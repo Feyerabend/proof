@@ -1,0 +1,19 @@
+import int
+
+theorem need1 (n : Int) (h1 : int_leq (inl 0) n = true) :
+  int_leq (int_mul (int_add n (inl 1)) (int_add n (inl 1))) n = false
+  by cases n with
+  | inl k => have e : int_add (inl k) (inl 1) = inl (succ k) := (by arith), rewrite e, arith
+  | inr k => absurd h1
+  end
+
+theorem need2 (n r : Int) (h1 : int_leq (inl 0) n = true) (h2 : int_leq (inl 0) r = true)
+  (h3 : int_leq (int_mul (int_add r (inl 1)) (int_add r (inl 1))) n = false)
+  (h4 : int_leq (int_mul r r) n = false) : int_leq (inl 0) (int_sub r (inl 1)) = true
+  by cases r with
+  | inl k => cases k with
+    | zero => arith
+    | succ k => arith
+    end
+  | inr k => absurd h2
+  end

@@ -35,3 +35,54 @@
 (\h. J Nat zero (\k _. Id Nat k zero : Π(k : Nat). Id Nat zero k → Type) (refl zero) (succ zero) h : Id Bool true false → Id Nat (succ zero) zero)
 (refl two : Id Nat (leaves (node leaf (node leaf leaf))) two)
 (\t. wrec (\_. Empty : Tree → Type) (\b f h. h true : Π(b : Bool). Π(f : Branch b → Tree). (Branch b → Empty) → Empty) t : Tree → Empty)
+data Lam where lam : (Lam → Lam) → Lam
+data Cur where cur : ((Cur → Empty) → Empty) → Cur
+data Neg (A : Type) where neg1 : (A → Neg A → A) → Neg A
+data Big where big : Type → Big
+data Sets where set : Π(A : Type). (A → Sets) → Sets
+data Ill where ill : succ zero → Ill
+data BadIndex : Nat → Type where bad : BadIndex true
+data BadHead (A : Type) where head : List A
+data Twice : Nat → Type where twice : Π(n : Nat). Twice n → Twice (n zero)
+(refl Colour : Id Type Colour Paint)
+(\c. c : Colour → Paint)
+(red : Paint)
+(refl red : Id Colour red green)
+(refl red : Id Colour red (turn red))
+(\v. v : Vec Nat zero → Vec Nat (succ zero))
+(vcons Nat zero true (vnil Nat) : Vec Nat (succ zero))
+(vcons Nat zero zero (vnil Nat) : Vec Nat zero)
+(lezero (succ zero) : Le (succ zero) zero)
+(\n h. indrec Le (\_ _ _. Empty : Π(m : Nat). Π(k : Nat). Le m k → Type) (\_. star : Nat → Empty) (\_ _ _ e. e : Π(m : Nat). Π(n : Nat). Le m n → Empty → Empty) h : Π(n : Nat). Le (succ n) zero → Empty)
+(\A xs. indrec List (\_. Nat : List A → Type) zero (\_ l n. l : A → List A → Nat → Nat) xs : Π(A : Type). List A → Nat)
+(\A xs. indrec List (\l. Id (List A) l (nil A) : List A → Type) (refl (nil A)) (\x l h. h : Π(x : A). Π(l : List A). Id (List A) l (nil A) → Id (List A) (cons A x l) (nil A)) xs : Π(A : Type). Π(xs : List A). Id (List A) xs (nil A))
+(\A xs ys. refl (append A xs ys) : Π(A : Type). Π(xs : List A). Π(ys : List A). Id (List A) (append A xs ys) (append A ys xs))
+(\l. Type_l : Π(l : Level). Type_l)
+(\l A. Type_l : Π(l : Level). Type_l → Type_l)
+(\l A. Type_l → A : Π(l : Level). Type_l → Type_l)
+(\l A. Type → A : Π(l : Level). Type_l → Type_l)
+(\l m A B. A → B : Π(l : Level). Π(m : Level). Type_l → Type_m → Type_l)
+(\l m A. A : Π(l : Level). Π(m : Level). Type_l → Type_m)
+(\l A. A : Π(l : Level). Type_(lsuc l) → Type_l)
+(\l. Π(m : Level). Type_m : Π(l : Level). Type_(lsuc l))
+(Π(m : Level). Π(A : Type_m). A : Type)
+(Π(l : Level). Type_l : Type_5)
+(Identity : Type_1)
+(\l. l : Level → Nat)
+(lsuc Nat : Level)
+(lsuc zero : Level)
+(succ lzero : Nat)
+(lzero : Type)
+(\n. Type_(n) : Nat → Type_3)
+(\f l. Type_(f l) : (Level → Level) → Π(l : Level). Type_3)
+(refl lzero : Id Level (lsuc lzero) lzero)
+(\l. refl l : Π(l : Level). Id Level l (lsuc l))
+(\l m. refl l : Π(l : Level). Π(m : Level). Id Level l m)
+(refl Type_1 : Id Type_2 Type_1 Type_(lzero))
+(lid lzero Type Nat : Type)
+(lid (lsuc lzero) Nat zero : Nat)
+(\l A x y p. J A x (\b _. Id A b x : Π(b : A). Id A x b → Type) (refl x) y p : Π(l : Level). Π(A : Type_l). Π(x : A). Π(y : A). Id A x y → Id A y x)
+(\l P z s n. natrec P z s n : Π(l : Level). Π(P : Nat → Type_l). P zero → (Π(n : Nat). P n → P n) → Π(n : Nat). P n)
+(\l A P n c xs. indrec List P n c xs : Π(l : Level). Π(A : Type_1). Π(P : List A → Type_l). P (nil A) → (Π(x : A). Π(xs : List A). P xs → P (cons A x xs)) → Π(xs : List A). P xs)
+data Large (l : Level) where large : Type_l → Large l
+data Every where every : (Π(l : Level). Type_l) → Every

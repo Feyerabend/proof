@@ -1,5 +1,6 @@
 import Proof.Kernel
 import Proof.Identity
+import Proof.Language
 import Proof.Descend
 import Proof.CEK
 import Proof.Lists
@@ -7,6 +8,8 @@ import Proof.Quicksort
 import Proof.Theorems
 import Proof.CheckerTests
 import Proof.LcoreChecker
+import Proof.WhileTests
+import Proof.CompileTests
 import Cubical.Interval
 
 /-!
@@ -27,6 +30,24 @@ those stated here. The three that occur are Lean's usual ones.
 
 /-- info: 'Proof.Identity.no_univalence' does not depend on any axioms -/
 #guard_msgs in #print axioms Proof.Identity.no_univalence
+
+/-- info: 'Proof.Ev.unique' does not depend on any axioms -/
+#guard_msgs in #print axioms Proof.Ev.unique
+
+/-- info: 'Proof.Reach.keeps' does not depend on any axioms -/
+#guard_msgs in #print axioms Proof.Reach.keeps
+
+/-- info: 'Proof.SemE.inside' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.SemE.inside
+
+/-- info: 'Proof.Simulation.sound' does not depend on any axioms -/
+#guard_msgs in #print axioms Proof.Simulation.sound
+
+/-- info: 'Proof.Simulation.complete' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Simulation.complete
+
+/-- info: 'Proof.Predicate.entail_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Predicate.entail_sound
 
 /-- info: 'Proof.Lark.Step.det' depends on axioms: [propext, Classical.choice] -/
 #guard_msgs in #print axioms Proof.Lark.Step.det
@@ -174,3 +195,33 @@ those stated here. The three that occur are Lean's usual ones.
 
 /-- info: 'Proof.Lcore.Accepts.id' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.Lcore.Accepts.id
+
+/-- info: 'Proof.While.progress' does not depend on any axioms -/
+#guard_msgs in #print axioms Proof.While.progress
+
+/-- info: 'Proof.While.check_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.While.check_sound
+
+/-- info: 'Proof.While.check_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.While.check_total
+
+/-- info: 'Proof.While.answered_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.While.answered_total
+
+/-- info: 'Proof.While.Tests.divide_ok' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.While.Tests.divide_ok
+
+/-- info: 'Proof.While.compile_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.While.compile_iff
+
+/-- info: 'Proof.While.compile_answer' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.While.compile_answer
+
+/-- info: 'Proof.While.compile_progress' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.While.compile_progress
+
+/-- info: 'Proof.While.compiled_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.While.compiled_sound
+
+/-- info: 'Proof.While.compiled_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.While.compiled_total

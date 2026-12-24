@@ -1,0 +1,12 @@
+-- there is no file
+-- The loop goes one round too far.
+requires 0 <= n
+ensures 2 * s = n * (n + 1)
+
+i := 0; s := 0;
+while i <= n
+  invariant 0 <= i and i <= n + 1 and 2 * s = i * (i - 1)
+  measure n + 1 - i
+do
+  s := s + i; i := i + 1; s := s + 1
+end

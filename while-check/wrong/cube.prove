@@ -1,0 +1,7 @@
+import int
+
+theorem need1 (x : Int) : int_leq (inl 0) (int_mul (int_mul x x) x) = true
+  by cases x with
+  | inl n => arith
+  | inr n => arith
+  end

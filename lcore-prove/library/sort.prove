@@ -1,0 +1,71 @@
+-- Insertion sort: the answer is sorted, and each number occurs as often as before
+
+import list
+import order
+
+def insert (x : Nat) (xs : List Nat) : List Nat :=
+  match xs with
+  | nil => cons x nil
+  | cons y ys => if x <= y then cons x (cons y ys) else cons y (insert x ys)
+  end
+
+def sort (xs : List Nat) : List Nat :=
+  match xs with | nil => nil | cons x xs => insert x (sort xs) end
+
+def sorted (xs : List Nat) : Bool :=
+  match xs with
+  | nil => true
+  | cons x xs => match xs with | nil => true | cons y ys => if x <= y then sorted xs else false end
+  end
+
+def count (x : Nat) (xs : List Nat) : Nat :=
+  match xs with | nil => 0 | cons y ys => if same x y then 1 + count x ys else count x ys end
+
+theorem insert_sorted (x : Nat) (xs : List Nat) (h : sorted xs = true) : sorted (insert x xs) = true
+  by induction xs with
+  | nil => compute
+  | cons a xs => cases p : x <= a with
+    | true => rewrite p, exact h
+    | false => cases xs with
+      | nil => have q : (a <= x) = true := (by arith), rewrite q
+      | cons b ys => cases q : a <= b with
+        | false => rewrite q at h, absurd h
+        | true =>
+          rewrite q at h,
+          have rest := insert_sorted x (cons b ys) h,
+          cases r : x <= b with
+          | true =>
+            have s : (a <= x) = true := (by arith),
+            rewrite s, rewrite r, exact h
+          | false => rewrite q, rewrite r at rest, exact rest
+          end
+        end
+      end
+    end
+  end
+
+theorem sort_sorted (xs : List Nat) : sorted (sort xs) = true
+  by induction xs with
+  | nil => compute
+  | cons x xs => exact insert_sorted x (sort xs) (sort_sorted xs)
+  end
+
+theorem count_insert (x y : Nat) (xs : List Nat) : count x (insert y xs) = count x (cons y xs)
+  by induction xs with
+  | nil => compute
+  | cons a xs => cases y <= a with
+    | true => compute
+    | false =>
+      rewrite count_insert x y xs,
+      cases same x a with
+      | true => cases same x y with | true => compute | false => compute end
+      | false => compute
+      end
+    end
+  end
+
+theorem count_sort (x : Nat) (xs : List Nat) : count x (sort xs) = count x xs
+  by induction xs with
+  | nil => compute
+  | cons y ys => rewrite count_insert, rewrite count_sort x ys
+  end

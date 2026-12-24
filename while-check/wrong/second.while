@@ -1,0 +1,5 @@
+-- need2, the promise holds at the end: not proved
+-- Only the first of two conditions has a proof.
+ensures 0 <= r and s = 0
+
+r := x * x; s := x * y - y * y

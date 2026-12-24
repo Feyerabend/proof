@@ -19,7 +19,7 @@ the code that `larkcheck` runs.
 -/
 
 namespace LarkCheck
-open Proof.Lark Proof.Lark.Checker
+open Proof.Predicate Proof.Lark Proof.Lark.Checker
 
 section
 variable [Decls]
@@ -1052,7 +1052,7 @@ theorem build_reach {nm : Ty → String} {S : String → Prop} : ∀ {g : Ctx} (
     obtain ⟨c, s0, hc, h⟩ := h
     obtain ⟨x', y', s1, s2, hx, hy, rfl⟩ := mkIte_ok h
     have ht := test_ok hρ l (fun v s c st st' e => he Ren.id ρ hρ (fun _ _ => rfl) v s c st st' (hS.1 s e)) v hc
-    have ht := Reach.within (C := fun c => .ite c (x'.erase.subst ρ) (y'.erase.subst ρ)) .ite ht
+    have ht := ht.within (C := fun c => .ite c (x'.erase.subst ρ) (y'.erase.subst ρ)) .ite
     simp only [Tree.run, A.erase, Expr.subst]
     cases hl : l.holds q (ρ _ v) <;> rw [hl] at ht
     · obtain ⟨o, h1, h2, h3, b, t1, t2, h4, h5⟩ := ihy () eq k hy hS.2.2 hρ he

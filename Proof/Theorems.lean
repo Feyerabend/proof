@@ -9,6 +9,7 @@ A theorem says that two functions of the same type give the same value for all a
 -/
 
 namespace Proof.Lark.Checker
+open Predicate
 
 variable [Decls]
 
@@ -77,28 +78,6 @@ theorem allSay_ok {ρ : Env g} : ∀ {fs : List (Fact g)}, (∀ f ∈ fs, f.Ok �
   | [],     _ => trivial
   | f :: _, h => ⟨Fact.says_ok (h f (.head _)), allSay_ok fun f m => h f (.tail _ m)⟩
 
-/-- No numbers fulfil `p`. -/
-def never (p : P (K g .int)) : Bool :=
-  let ks := p.vars.eraseDups
-  let q : P Nat := p.bind fun v => .var (ks.idxOf v)
-  close q (must q).eraseDups Linear.refute
-
-theorem never_ok {p : P (K g .int)} (h : never p = true) (η : K g .int → Int) :
-    ¬ p.holds none0 η := by
-  intro hp
-  unfold never at h
-  generalize hks : p.vars.eraseDups = ks at h
-  let f : Nat → Int := fun i => ((ks[i]?).map η).getD 0
-  have hm : ∀ a ∈ p.vars, η a = f (ks.idxOf a) := by
-    intro a ha
-    have hk := List.idxOf_lt_length_of_mem (hks ▸ List.mem_eraseDups.2 ha : a ∈ ks)
-    simp only [f, List.getElem?_eq_getElem hk, List.getElem_idxOf hk, Option.map, Option.getD]
-  rw [P.holds_congr hm] at hp
-  have hq : (p.bind fun v => .var (ks.idxOf v) : P Nat).holds none0 f := by
-    rw [P.holds_bind]; exact hp
-  exact close_sound (fun _ h => Linear.refute_sound h) h hq fun r hm =>
-    must_sat hq r (List.mem_eraseDups.1 hm)
-
 /-- The two are equal under the known equations, by cases on the conditions and by arithmetic
 in what the terms are built of. -/
 def eqv : {t : Ty} → List (Fact g) → K g t → K g t → Bool
@@ -132,7 +111,7 @@ theorem eqv_ok {ρ : Env g} {t : Ty} {fs : List (Fact g)} (l r : K g t) (h : eqv
   have or {fs : List (Fact g)} {b : Bool} (h : (never (allSay fs) || b) = true)
       (hf : ∀ f ∈ fs, f.Ok ρ) : b = true := by
     rcases Bool.or_eq_true_iff.1 h with h | h
-    · exact (never_ok h _ (allSay_ok hf)).elim
+    · exact (never_ok h _ _ (allSay_ok hf)).elim
     · exact h
   fun_induction eqv fs l r with
   | case1 _ fs c x y r ihx ihy =>
@@ -157,7 +136,7 @@ theorem eqv_ok {ρ : Env g} {t : Ty} {fs : List (Fact g)} (l r : K g t) (h : eqv
     simp only [Bool.or_eq_true, decide_eq_true_eq] at h
     rcases h with rfl | h
     · rfl
-    · refine Classical.byContradiction fun hn => never_ok h (nums ρ) ⟨?_, allSay_ok hf⟩
+    · refine Classical.byContradiction fun hn => never_ok h _ (nums ρ) ⟨?_, allSay_ok hf⟩
       simp only [P.holds, lin_ok]
       intro e
       exact hn (by rw [← D.int_eta (den l ρ), ← D.int_eta (den r ρ), e])
@@ -169,8 +148,8 @@ theorem eqv_ok {ρ : Env g} {t : Ty} {fs : List (Fact g)} (l r : K g t) (h : eqv
         have el := D.bool_eta (den l ρ) <;> have er := D.bool_eta (den r ρ) <;>
         rw [hl] at el <;> rw [hr] at er
       · rw [← el, ← er]
-      · exact (never_ok h.2 (nums ρ) ⟨says_ok el.symm, says_ok er.symm, allSay_ok hf⟩).elim
-      · exact (never_ok h.1 (nums ρ) ⟨says_ok el.symm, says_ok er.symm, allSay_ok hf⟩).elim
+      · exact (never_ok h.2 _ (nums ρ) ⟨says_ok el.symm, says_ok er.symm, allSay_ok hf⟩).elim
+      · exact (never_ok h.1 _ (nums ρ) ⟨says_ok el.symm, says_ok er.symm, allSay_ok hf⟩).elim
       · rw [← el, ← er]
   | case11 => rw [of_decide_eq_true h]
 
@@ -560,7 +539,7 @@ theorem prove_ok : ∀ (p : Prf) {g : Ctx} {t : Ty} {s : St g} {l r : K g t} {ρ
     split at h
     · next e =>
       rcases Bool.or_eq_true_iff.1 e with e | e
-      · exact (never_ok e _ (allSay_ok hs.cx.facts)).elim
+      · exact (never_ok e _ _ (allSay_ok hs.cx.facts)).elim
       · rw [← Cx.norm_ok hs.cx l, eqv_ok _ _ e hs.cx.facts, Cx.norm_ok hs.cx]
     · cases h
   | use pos n args back p ih =>
@@ -806,7 +785,7 @@ theorem defOf_ok {m : Emb Γ g} {k : Option Nat} {e : A Γ s} {γ : Subst Γ []}
     have hv : v.1 = _ := hv.unique (.val .recfn)
     have := D.ap_ev v x
     rw [hv] at this
-    have := this.after (.betaRec x.2.1)
+    have := this.after (Step.betaRec x.2.1)
     rw [subst_inst₂] at this
     rw [hv]
     exact this

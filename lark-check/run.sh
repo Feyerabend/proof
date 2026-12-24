@@ -54,9 +54,9 @@ lcore() {
   fi
   echo "OK    lcore, $1: $yes accepted, $no turned down, $out left out"
 }
-lcore theorems.lark 7 0 5
+lcore theorems.lark 12 0 0
 lcore lcore.lark 14 0 0
-lcore false.lark 0 2 16
+lcore false.lark 0 3 15
 "$check" lark-check/lcore.lark | awk '
   /^  theorem / { n++; if ($NF != "proved") { print "FAIL: " $0; bad = 1 } }
   END           { exit bad || n != 14 }'

@@ -1,3 +1,5 @@
+import Proof.Language
+
 /-!
 # The core of Lark, with recursion and datatypes
 
@@ -526,42 +528,23 @@ theorem Step.det {e e₁ e₂ : Expr [] t} (h₁ : Step e e₁) (h₂ : Step e e
     | openV hx => exact (hx.con.no_step s).elim
     | «open» s' => rw [ih s']
 
-/-- `Steps k e e'`: exactly `k` steps. Corresponds to `StepsN`. -/
-inductive Steps : Nat → Expr [] t → Expr [] t → Prop
-  | refl : Steps 0 e e
-  | cons : Step e e' → Steps k e' e'' → Steps (k + 1) e e''
+/-- Lark is a language in the sense of `Proof.Language`: closed expressions take steps, and the
+values are the answers. `Steps` corresponds to `StepsN` in lcore. -/
+instance : Language (Expr [] t) where
+  Step        := Step
+  Final       := IsVal
+  final_stops := IsVal.no_step
+  det         := Step.det
+
+/-- `Steps k e e'`: exactly `k` steps. -/
+abbrev Steps (k : Nat) (e e' : Expr [] t) : Prop := Proof.Steps k e e'
 
 /-- `e` computes to `e'`. -/
-def Reach (e e' : Expr [] t) : Prop := ∃ j, Steps j e e'
+abbrev Reach (e e' : Expr [] t) : Prop := Proof.Reach e e'
 
-theorem Reach.refl {e : Expr [] t} : Reach e e := ⟨0, .refl⟩
-
-theorem Reach.step {e e' e'' : Expr [] t} (s : Step e e') : Reach e' e'' → Reach e e''
-  | ⟨_, h⟩ => ⟨_, .cons s h⟩
-
-theorem Reach.trans {e e' e'' : Expr [] t} : Reach e e' → Reach e' e'' → Reach e e'' := by
-  rintro ⟨_, h⟩ h'
-  induction h with
-  | refl => exact h'
-  | cons s _ ih => exact .step s (ih h')
-
-/-- What can be reduced on its own can be reduced inside `C`. -/
-theorem Reach.within {C : Expr [] s → Expr [] t} (hC : ∀ {e e'}, Step e e' → Step (C e) (C e')) :
-    Reach e e' → Reach (C e) (C e') := by
-  rintro ⟨_, h⟩
-  induction h with
-  | refl => exact .refl
-  | cons s _ ih => exact .step (hC s) ih
-
-/-- Reduction has at most one answer. -/
-theorem Reach.unique {e v w : Expr [] t} : Reach e v → IsVal v → Reach e w → IsVal w → v = w := by
-  rintro ⟨_, h⟩ hv h' hw
-  induction h with
-  | refl => obtain ⟨_, h'⟩ := h'; cases h' with
-    | refl => rfl
-    | cons s _ => exact (hv.no_step s).elim
-  | cons s _ ih => obtain ⟨_, h'⟩ := h'; cases h' with
-    | refl => exact (hw.no_step s).elim
-    | cons s' h' => cases s.det s'; exact ih hv ⟨_, h'⟩
+/-- What can compute on its own can compute inside `C`. -/
+theorem _root_.Proof.Reach.within {C : Expr [] s → Expr [] t}
+    (hC : ∀ {e e'}, Step e e' → Step (C e) (C e')) (h : Reach e e') : Reach (C e) (C e') :=
+  h.map hC
 
 end Proof.Lark

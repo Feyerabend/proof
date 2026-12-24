@@ -1,0 +1,891 @@
+% The specification of the languages in this repository. Build and check it with ./run.sh.
+%
+% \lean{X}      the name Proof.X in Lean
+% \rl{I}{c}     the rule Proof.Lark.I.c, also as the first two arguments of \R
+% \rl{L.I}{c}   the rule Proof.L.I.c, for a language L other than Lark
+%
+% run.sh checks that these names exist in Lean, and that every rule in Lean is here.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=26mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{mathpartir}
+\usepackage{booktabs,array,enumitem}
+\usepackage{newunicodechar}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\newunicodechar{₁}{\textsubscript{1}}
+\newunicodechar{₂}{\textsubscript{2}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt plus 2pt}
+\setlist{nosep,leftmargin=1.4em}
+\raggedbottom
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+
+\newcommand{\lean}[1]{{\small\upshape\texttt{#1}}}
+\renewcommand{\LabTirName}[1]{#1}
+\newcommand{\rl}[2]{{\footnotesize\texttt{#2}}}
+\newcommand{\R}[4]{\inferrule*[lab={\rl{#1}{#2}}]{#3}{#4}}
+\newcommand{\ty}[1]{\mathsf{#1}}
+\newcommand{\kw}[1]{\mathbf{#1}}
+\newcommand{\fn}[1]{\mathsf{#1}}
+\newcommand{\Int}{\ty{Int}}
+\newcommand{\Bool}{\ty{Bool}}
+\newcommand{\Str}{\ty{String}}
+\newcommand{\val}{\ \ty{value}}
+\newcommand{\step}{\longrightarrow}
+\newcommand{\steps}[1]{\longrightarrow^{#1}}
+\newcommand{\reach}{\longrightarrow^{*}}
+\newcommand{\ev}{\Downarrow}
+\newcommand{\letin}[3]{\kw{let}\ #1 = #2\ \kw{in}\ #3}
+\newcommand{\ifte}[3]{\kw{if}\ #1\ \kw{then}\ #2\ \kw{else}\ #3}
+\newcommand{\caseof}[5]{\kw{case}\ #1\ \{\kw{inl}\ #2 \Rightarrow #3 \mid \kw{inr}\ #4 \Rightarrow #5\}}
+\newcommand{\openexp}[3]{\kw{open}\ #1 = #2\ \kw{in}\ #3}
+\newcommand{\rec}[3]{\kw{rec}\ #1(#2).\,#3}
+\newcommand{\lam}[2]{\lambda #1.\,#2}
+\newcommand{\inl}{\kw{inl}\ }
+\newcommand{\inr}{\kw{inr}\ }
+\newcommand{\con}{\kw{con}\ }
+\newcommand{\sub}{<:}
+\newcommand{\F}{\Phi;\Gamma}
+\newcommand{\such}[2]{\{#1 \mid #2\}}
+\newcommand{\pay}{\fn{contents}}
+\newcommand{\meas}{\fn{meas}}
+\newcommand{\hasnum}{\doteq}
+\newcommand{\learn}[3]{#1 \vdash #2 \leadsto #3}
+\newcommand{\V}[2]{\mathcal{V}_{#1}[\![#2]\!]}
+\newcommand{\E}[2]{\mathcal{E}_{#1}[\![#2]\!]}
+\newcommand{\ee}[3]{{\langle #1 \mid #2 \mid #3\rangle}}
+\newcommand{\rr}[2]{\langle #1 \triangleleft #2\rangle}
+
+\newcommand{\while}[2]{\kw{while}\ #1\ \kw{do}\ #2}
+\newcommand{\st}[2]{\langle #1, #2\rangle}
+\newcommand{\ms}[3]{\langle #1, #2, #3\rangle}
+\newcommand{\code}[1]{[\![#1]\!]}
+\newcommand{\need}[2]{#1 \Rightarrow #2}
+\newcommand{\needs}{\fn{needs}}
+\newcommand{\sets}{\fn{sets}}
+
+\title{The languages, and what is proved about them}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-14mm}
+
+This is the specification for people to read. The definitions that the proofs use are in Lean, in the
+directory \texttt{Proof}, and they are what counts if the two should differ. Section~\ref{sec:language}
+says what every language has in common, and Section~\ref{sec:conditions} what the checkers for them
+share. Section~\ref{sec:lark} defines the first language, Lark, Section~\ref{sec:while} the second, While,
+and Section~\ref{sec:stack} the third, a stack machine that While programs are translated to.
+
+Each rule has the same name here as in Lean, and theorems are followed by their Lean name. In Lean
+variables are numbers that count binders; here they have names, and bound variables may be renamed
+freely. A substitution $e[v/x]$ puts $v$ in the place of $x$ in $e$.
+
+\tableofcontents
+
+\section{What a language is}\label{sec:language}
+
+\emph{In Lean:} \texttt{Proof/Language.lean}.
+
+\begin{definition}[\lean{Language}]
+A \emph{language} is a set $S$ of states, a relation $s \step s'$ (``$s$ takes a step to $s'$'') and a
+set of \emph{answers} in $S$, such that
+\begin{enumerate}
+  \item an answer takes no step, \hfill(\lean{Language.final\_stops})
+  \item if $s \step a$ and $s \step b$, then $a = b$. \hfill(\lean{Language.det})
+\end{enumerate}
+\end{definition}
+
+A state can be an expression, a command together with a store, or a machine with a stack. The second
+requirement leaves out languages with threads or random choices.
+
+A state that is not an answer and takes no step is \emph{stuck}. The definition allows stuck states.
+That a language has none, or none among the programs that pass a check, is a theorem to prove for that
+language.
+
+\begin{definition}
+$s \steps{k} s'$ means that exactly $k$ steps lead from $s$ to $s'$ (\lean{Steps}). $s \reach s'$ means
+that some number of steps does (\lean{Reach}). $s \ev v$ means that $s \reach v$ and $v$ is an answer
+(\lean{Ev}).
+\end{definition}
+
+\begin{theorem} In every language:
+\begin{enumerate}
+  \item If $s \ev v$ and $s \ev w$, then $v = w$. \hfill(\lean{Ev.unique})
+  \item If $s \step s'$ and $s \ev v$, then $s' \ev v$. \hfill(\lean{Ev.after})
+  \item If every step preserves a property $I$, and $s \reach s'$, then $I(s)$ gives $I(s')$.
+    \hfill(\lean{Reach.keeps})
+\end{enumerate}
+\end{theorem}
+
+\subsection{Good for a number of steps}
+
+A program may run for ever, so ``the answer satisfies $V$'' has to be said without promising an answer.
+We say it for a limited number of steps, and then for every limit.
+
+\begin{definition}[\lean{SemE}]
+Let $V_k$ be a set of states for each $k$. A state $s$ is \emph{good for $k$ steps} if, whenever
+$j \le k$ and $s \steps{j} s'$, either $s'$ is an answer in $V_{k-j}$, or $s'$ can take another step.
+\end{definition}
+
+\begin{theorem}[\lean{SemE.inside}]\label{thm:inside}
+Let $C$ take states in one language to states in another, so that $s \step s'$ gives $C(s) \step C(s')$,
+and so that $C(s)$ takes no other steps as long as $s$ is not an answer. If $s$ is good for $k$ steps
+for $V$, and $C(v)$ is good for $j$ steps for $W$ for every $j \le k$ and every answer $v$ in $V_j$, then
+$C(s)$ is good for $k$ steps for $W$.
+\end{theorem}
+
+\subsection{One language that carries out another}
+
+\begin{definition}[\lean{Simulation}]
+Let $M$ and $S$ be languages, and let $m \sim s$ say that the state $m$ in $M$ stands for the program $s$
+in $S$. This is a \emph{simulation} if there is a number $\fn{work}(m)$ for each $m$, such that
+$m \sim s$ gives
+\begin{enumerate}
+  \item if $m \step m'$, then either $m' \sim s$ and $\fn{work}(m') < \fn{work}(m)$, or $s \step s'$ and
+    $m' \sim s'$ for some $s'$,
+  \item if $m$ takes no step, then $m$ and $s$ are both answers.
+\end{enumerate}
+\end{definition}
+
+A step in $M$ is thus either bookkeeping, which cannot go on for ever, or exactly one step in $S$.
+
+\begin{theorem} Let $\sim$ be a simulation and $m \sim s$.
+\begin{enumerate}
+  \item If $m \ev m'$, then $s \ev v$ and $m' \sim v$ for some $v$. \hfill(\lean{Simulation.sound})
+  \item If $s \ev v$, then $m \ev m'$ and $m' \sim v$ for some $m'$. \hfill(\lean{Simulation.complete})
+  \item $m$ has an answer exactly when $s$ has one. \hfill(\lean{Simulation.halts})
+\end{enumerate}
+\end{theorem}
+
+\section{Conditions}\label{sec:conditions}
+
+\emph{In Lean:} \texttt{Proof/Predicate.lean} and \texttt{Proof/Linear.lean}.
+
+A checker for a language has to decide whether one condition follows from another. That is done in the
+same way for all languages.
+
+\begin{definition}[\lean{Predicate.Tm}, \lean{Predicate.P}]
+Let $V$ be a set of variables. The terms $s, t$ and the \emph{conditions} $p, q$ over $V$ are
+\[
+\begin{array}{r@{\ }c@{\ }l@{\qquad}l}
+s, t & ::= & n \mid x \mid \alpha \mid s + t \mid s - t \mid n \cdot t
+  & n \text{ is an integer and } x \in V \\
+p, q & ::= & \fn{true} \mid s \le t \mid s = t \mid s \ne t \mid p \land q \mid p \lor q
+\end{array}
+\]
+\end{definition}
+
+Here $\alpha$ is a number bound by $\forall$, which no program needs to mention. Every variable stands for
+an integer, and each language chooses $V$ and thereby what the integers are. $s < t$ is written
+$s + 1 \le t$. There is no negation, but every condition $p$ has an opposite $\bar p$: if $p$ does not
+hold, then $\bar p$ does (\lean{Predicate.P.neg\_ok}).
+
+$\fn{never}(p)$ and $\fn{entail}(p, q)$ are programs that answer yes or no. The first goes through the
+cases of $p$ and looks in each for a contradiction between the inequalities, by eliminating one variable
+at a time (Fourier--Motzkin). The second is yes if $q$ is $\fn{true}$, and otherwise
+$\fn{never}(\bar q \land p)$.
+
+\begin{theorem} For all integers that the variables and the bound numbers may stand for:
+\begin{enumerate}
+  \item If $\fn{never}(p)$ is yes, then $p$ does not hold. \hfill(\lean{Predicate.never\_ok})
+  \item If $\fn{entail}(p, q)$ is yes and $p$ holds, then $q$ holds. \hfill(\lean{Predicate.entail\_sound})
+\end{enumerate}
+\end{theorem}
+
+A no promises nothing. The elimination counts as if the numbers were fractions, so it misses what is true
+only for integers. Products of two variables cannot be written at all.
+
+\section{Lark}\label{sec:lark}
+
+\emph{In Lean:} \texttt{Proof/Lark.lean}, \texttt{Proof/Descend.lean} and \texttt{Proof/CEK.lean}.
+
+Lark is a functional language with strict evaluation, recursive functions, datatypes, and types that can
+say something about the values. This section describes the core that the theorems are about.
+
+\subsection{Types and expressions}
+
+\[
+\begin{array}{r@{\ }c@{\ }l@{\qquad}l}
+a, b, t & ::= & \Int \mid \ty{Float} \mid \Bool \mid \Str \mid \ty{Unit} \\
+  & \mid & a \to b \mid a \times b \mid a + b \mid d
+  & d\text{ is a declared datatype} \\[4pt]
+e & ::= & n \mid \fn{float} \mid \fn{true} \mid \fn{false} \mid s \mid () \mid x
+  & \text{constants and variables} \\
+  & \mid & \lam{x}{e} \mid \rec{f}{x}{e} \mid e\ e \mid \letin{x}{e}{e}
+  & \text{functions} \\
+  & \mid & \ifte{e}{e}{e} \mid e \oplus e \mid e \bowtie e \mid p(e)
+  & \text{choice and calculation} \\
+  & \mid & (e, e) \mid \letin{(x,y)}{e}{e}
+  & \text{pairs} \\
+  & \mid & \inl e \mid \inr e \mid \caseof{e}{x}{e}{y}{e}
+  & \text{alternatives} \\
+  & \mid & \con e \mid \openexp{x}{e}{e}
+  & \text{datatypes}
+\end{array}
+\]
+
+\begin{itemize}
+  \item $\oplus$ is any function from two integers to an integer, such as $+$, $-$ and $\cdot$.
+    $\bowtie$ is any comparison of two integers, such as $<$ and $=$.
+  \item There is only one value of type $\ty{Float}$, since nothing is claimed about such numbers.
+  \item A string is a sequence of bytes.
+  \item In $\rec{f}{x}{e}$, which is \texttt{fn f(x) = e}, the function $f$ may be used in $e$.
+\end{itemize}
+
+\textbf{Datatypes.} Each datatype $d$ has a declared type $\fn{body}(d)$, which may mention $d$. The
+declaration \texttt{type List = Nil | Cons(Int, List)} becomes
+$\fn{body}(\ty{List}) = \ty{Unit} + (\Int \times \ty{List})$. Then \texttt{Nil} is $\con \inl ()$ and
+\texttt{Cons(x, y)} is $\con \inr (x, y)$, and \texttt{match} is written with $\kw{open}$, $\kw{case}$
+and $\kw{let}\ (x,y)$.
+
+\textbf{Built-in functions.} $p$ is one of the functions on strings in this table, where $|s|$ is the
+length of $s$.
+
+\begin{center}\small
+\begin{tabular}{@{}l>{$}l<{$}l@{}}
+\toprule
+Function & \text{Type} & Answer \\
+\midrule
+\rl{Prim}{len}   & \Str \to \Int & $|s|$ \\
+\rl{Prim}{index} & \Str \times \Int \to \Int & byte number $i$ from 0, or $-1$ if $i$ is outside the string \\
+\rl{Prim}{slice} & \Str \times (\Int \times \Int) \to \Str & the bytes from $a$ up to but not including $b$ (*) \\
+\rl{Prim}{cat}   & \Str \times \Str \to \Str & the first followed by the second \\
+\rl{Prim}{chr}   & \Int \to \Str & the single byte $n \bmod 256$ \\
+\rl{Prim}{scmp}  & \Str \times \Str \to \Bool & any comparison of two strings \\
+\bottomrule
+\end{tabular}
+\end{center}
+(*) If $a$ or $b$ is outside the string, it is moved to the nearest end.
+
+\subsection{Typing}
+
+$\Gamma \vdash e : t$ says that $e$ has type $t$ when the variables have the types in $\Gamma$.
+
+\begin{mathpar}
+\R{Expr}{litInt}{ }{\Gamma \vdash n : \Int}
+\and\R{Expr}{litFlt}{ }{\Gamma \vdash \fn{float} : \ty{Float}}
+\and\R{Expr}{litBool}{ }{\Gamma \vdash \fn{true}, \fn{false} : \Bool}
+\and\R{Expr}{litStr}{ }{\Gamma \vdash s : \Str}
+\and\R{Expr}{unit}{ }{\Gamma \vdash () : \ty{Unit}}
+\and\R{Expr}{var}{(x : t) \in \Gamma}{\Gamma \vdash x : t}
+\and\R{Expr}{lam}{\Gamma, x : a \vdash e : b}{\Gamma \vdash \lam{x}{e} : a \to b}
+\and\R{Expr}{recfn}{\Gamma, f : a \to b, x : a \vdash e : b}{\Gamma \vdash \rec{f}{x}{e} : a \to b}
+\and\R{Expr}{app}{\Gamma \vdash e : a \to b \\ \Gamma \vdash e' : a}{\Gamma \vdash e\ e' : b}
+\end{mathpar}
+\begin{mathpar}
+\R{Expr}{letE}{\Gamma \vdash e : a \\ \Gamma, x : a \vdash e' : b}{\Gamma \vdash \letin{x}{e}{e'} : b}
+\and\R{Expr}{ite}{\Gamma \vdash e : \Bool \\ \Gamma \vdash e_1 : t \\ \Gamma \vdash e_2 : t}
+  {\Gamma \vdash \ifte{e}{e_1}{e_2} : t}
+\and\R{Expr}{arith}{\Gamma \vdash e : \Int \\ \Gamma \vdash e' : \Int}{\Gamma \vdash e \oplus e' : \Int}
+\and\R{Expr}{cmp}{\Gamma \vdash e : \Int \\ \Gamma \vdash e' : \Int}{\Gamma \vdash e \bowtie e' : \Bool}
+\and\R{Expr}{prim}{p : a \to b \\ \Gamma \vdash e : a}{\Gamma \vdash p(e) : b}
+\end{mathpar}
+\begin{mathpar}
+\R{Expr}{pair}{\Gamma \vdash e : a \\ \Gamma \vdash e' : b}{\Gamma \vdash (e, e') : a \times b}
+\and\R{Expr}{split}{\Gamma \vdash e : a \times b \\ \Gamma, x : a, y : b \vdash e' : t}
+  {\Gamma \vdash \letin{(x,y)}{e}{e'} : t}
+\and\R{Expr}{inl}{\Gamma \vdash e : a}{\Gamma \vdash \inl e : a + b}
+\and\R{Expr}{inr}{\Gamma \vdash e : b}{\Gamma \vdash \inr e : a + b}
+\and\R{Expr}{case}{\Gamma \vdash e : a + b \\ \Gamma, x : a \vdash e_1 : t \\ \Gamma, y : b \vdash e_2 : t}
+  {\Gamma \vdash \caseof{e}{x}{e_1}{y}{e_2} : t}
+\and\R{Expr}{con}{\Gamma \vdash e : \fn{body}(d)}{\Gamma \vdash \con e : d}
+\and\R{Expr}{open}{\Gamma \vdash e : d \\ \Gamma, x : \fn{body}(d) \vdash e' : t}
+  {\Gamma \vdash \openexp{x}{e}{e'} : t}
+\end{mathpar}
+
+In Lean an expression cannot be written down without its type, so every expression there is well typed.
+
+\subsection{Evaluation}
+
+A \emph{program} is an expression without free variables. The answers are the \emph{values}:
+\[
+v, w ::= n \mid \fn{float} \mid \fn{true} \mid \fn{false} \mid s \mid () \mid \lam{x}{e} \mid \rec{f}{x}{e}
+  \mid (v, w) \mid \inl v \mid \inr v \mid \con v
+\]
+In the rules $v$ and $w$ always stand for values. An argument is therefore evaluated before the call,
+and evaluation goes from left to right.
+
+\textbf{Steps that compute.}
+\begin{mathpar}
+\R{Step}{beta}{ }{(\lam{x}{e})\ v \step e[v/x]}
+\and\R{Step}{betaRec}{ }{(\rec{f}{x}{e})\ v \step e[v/x,\ \rec{f}{x}{e}/f]}
+\and\R{Step}{letV}{ }{\letin{x}{v}{e} \step e[v/x]}
+\and\R{Step}{iteT}{ }{\ifte{\fn{true}}{e_1}{e_2} \step e_1}
+\and\R{Step}{iteF}{ }{\ifte{\fn{false}}{e_1}{e_2} \step e_2}
+\end{mathpar}
+\begin{mathpar}
+\R{Step}{arithV}{ }{m \oplus n \step \text{the number } m \oplus n}
+\and\R{Step}{cmpV}{ }{m \bowtie n \step \text{the truth value of } m \bowtie n}
+\and\R{Step}{primV}{ }{p(v) \step \text{the answer of } p \text{ for } v}
+\and\R{Step}{splitV}{ }{\letin{(x,y)}{(v,w)}{e} \step e[v/x, w/y]}
+\and\R{Step}{caseL}{ }{\caseof{\inl v}{x}{e_1}{y}{e_2} \step e_1[v/x]}
+\and\R{Step}{caseR}{ }{\caseof{\inr v}{x}{e_1}{y}{e_2} \step e_2[v/y]}
+\and\R{Step}{openV}{ }{\openexp{x}{\con v}{e} \step e[v/x]}
+\end{mathpar}
+
+\pagebreak[3]\textbf{Steps inside an expression.} All of these have the premise $e \step e'$.
+\begin{center}\small
+\begin{tabular}{@{}l>{$}l<{$}@{\hspace{10mm}}l>{$}l<{$}@{}}
+\toprule
+\rl{Step}{app₁}   & e\ e_2 \step e'\ e_2 & \rl{Step}{app₂} & v\ e \step v\ e' \\
+\rl{Step}{arith₁} & e \oplus e_2 \step e' \oplus e_2 & \rl{Step}{arith₂} & v \oplus e \step v \oplus e' \\
+\rl{Step}{cmp₁}   & e \bowtie e_2 \step e' \bowtie e_2 & \rl{Step}{cmp₂} & v \bowtie e \step v \bowtie e' \\
+\rl{Step}{pair₁}  & (e, e_2) \step (e', e_2) & \rl{Step}{pair₂} & (v, e) \step (v, e') \\
+\rl{Step}{inl}    & \inl e \step \inl e' & \rl{Step}{inr} & \inr e \step \inr e' \\
+\rl{Step}{con}    & \con e \step \con e' & \rl{Step}{prim} & p(e) \step p(e') \\
+\rl{Step}{letE} & \multicolumn{3}{@{}l@{}}{$\letin{x}{e}{e_2} \step \letin{x}{e'}{e_2}$} \\
+\rl{Step}{split} & \multicolumn{3}{@{}l@{}}{$\letin{(x,y)}{e}{e_2} \step \letin{(x,y)}{e'}{e_2}$} \\
+\rl{Step}{open} & \multicolumn{3}{@{}l@{}}{$\openexp{x}{e}{e_2} \step \openexp{x}{e'}{e_2}$} \\
+\rl{Step}{ite} & \multicolumn{3}{@{}l@{}}{$\ifte{e}{e_1}{e_2} \step \ifte{e'}{e_1}{e_2}$} \\
+\rl{Step}{case}   & \multicolumn{3}{@{}l@{}}{$\caseof{e}{x}{e_1}{y}{e_2} \step \caseof{e'}{x}{e_1}{y}{e_2}$} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{theorem} In Lark:
+\begin{enumerate}
+  \item A program is a value or takes a step, so it never gets stuck. \hfill(\lean{Lark.progress})
+  \item A value takes no step. \hfill(\lean{Lark.IsVal.no\_step})
+  \item If $e \step e_1$ and $e \step e_2$, then $e_1 = e_2$. \hfill(\lean{Lark.Step.det})
+\end{enumerate}
+\end{theorem}
+
+Lark is therefore a language in the sense of Section~\ref{sec:language}.
+
+\subsection{Refinements}
+
+A \emph{refinement} $R$ of a type $t$ says something about the values of type $t$. What it can mention
+is \emph{numbers}. Every variable has numbers: for an integer it is the integer itself, for a string its
+length, and for a value in a datatype its \emph{measures}, such as the length of a list. All other values
+have the number 0. A refinement that mentions $x$ mentions the numbers of $x$.
+\[
+\begin{array}{r@{\ }c@{\ }l@{\qquad}l}
+R, A, B & ::= & \such{v : \Int}{p} & \text{integers for which $p$ holds} \\
+  & \mid & \Bool \\
+  & \mid & \such{v : \Str}{p} & \text{strings for which $p$ holds; $p$ is about the length $|v|$} \\
+  & \mid & (x : A) \to B & \text{$B$ may mention the argument $x$} \\
+  & \mid & (x : A) \times B & \text{$B$ may mention the first component $x$} \\
+  & \mid & A + B \\
+  & \mid & d_q(i) & \text{refinement number $q$ of the datatype $d$, with the numbers $i$} \\
+  & \mid & \forall n.\ R & \text{for every integer $n$, which the program does not see} \\
+  & \mid & \top & \text{nothing beyond the type} \\
+  & \mid & \such{v : R}{p} & \text{the values in $R$ whose numbers satisfy $p$}
+\end{array}
+\]
+We write $\Int$ and $\Str$ when $p$ is always true. For example, \texttt{max} has the refinement
+$(x : \Int) \to (y : \Int) \to \such{v : \Int}{x \le v \wedge y \le v}$.
+
+\textbf{What a datatype declares.} For each $d$ and $q$, a refinement $\pay_{d,q}(i)$ of
+$\fn{body}(d)$ says what holds for the contents. It may mention $d_q$ itself. With
+$\pay_{\ty{List},\mathit{sorted}}(n) = \ty{Unit} + ((x : \such{v : \Int}{n \le v}) \times
+\ty{List}_{\mathit{sorted}}(x))$, the refinement $\ty{List}_{\mathit{sorted}}(n)$ is the sorted lists where
+all elements are at least $n$. A program may also declare
+\begin{itemize}
+  \item \emph{measures} $\meas_d$, which give the numbers of $\con v$ from the shape of $v$;
+  \item \emph{weakenings} $d_q(i) \preceq d_{q'}(j)$, saying that the first may be used as the second;
+  \item \emph{invariants} $\fn{inv}_d$, which hold for the measures of every value, for example that a length is
+    not negative.
+\end{itemize}
+The \emph{shape} of a value shows its pairs, $\kw{inl}$ and $\kw{inr}$, and the numbers of the rest. What lies
+in an inner datatype is seen only through its measures.
+
+The theorems require these declarations to be right (\lean{Lark.RDecls.Sound}): if
+$d_q(i) \preceq d_{q'}(j)$, then $\pay_{d,q}(i) \sub \pay_{d,q'}(j)$, and $\fn{inv}_d$ holds for the
+measures of every value in $d$.
+
+\textbf{Facts.} $\Phi$ is what is known about the numbers of the variables. $\Phi, x : R$ is $\Phi$ together
+with what $R$ says about the numbers of $x$:
+\begin{center}\small
+\begin{tabular}{@{}ll@{\hspace{12mm}}ll@{}}
+\toprule
+$R$ & Fact about $x$ & $R$ & Fact about $x$ \\
+\midrule
+$\such{v : \Int}{p}$ & $p[x/v]$ & $d_q(i)$ & $\fn{inv}_d$ for the measures of $x$ \\
+$\such{v : \Str}{p}$ & $p[x/v]$ and $0 \le |x|$ & $\such{v : R'}{p}$ & the fact for $R'$, and $p[x/v]$ \\
+& & the rest & nothing \\
+\bottomrule
+\end{tabular}
+\end{center}
+A premise $\Phi \Rightarrow p$ says that $p$ holds for all numbers that satisfy $\Phi$.
+
+\subsection{When one refinement may be used as another}
+
+$\Phi \vdash R \sub R'$ says that a value in $R$ is also in $R'$.
+
+\begin{mathpar}
+\R{Sub}{base}{\Phi \wedge p \Rightarrow q}{\Phi \vdash \such{v : \Int}{p} \sub \such{v : \Int}{q}}
+\and\R{Sub}{str}{\Phi \wedge 0 \le |v| \wedge p \Rightarrow q}{\Phi \vdash \such{v : \Str}{p} \sub \such{v : \Str}{q}}
+\and\R{Sub}{bool}{ }{\Phi \vdash \Bool \sub \Bool}
+\and\R{Sub}{fn}{\Phi \vdash A' \sub A \\ \Phi, x : A' \vdash B \sub B'}
+  {\Phi \vdash (x : A) \to B \sub (x : A') \to B'}
+\end{mathpar}
+\begin{mathpar}
+\R{Sub}{prod}{\Phi \vdash A \sub A' \\ \Phi, x : A \vdash B \sub B'}
+  {\Phi \vdash (x : A) \times B \sub (x : A') \times B'}
+\and\R{Sub}{sum}{\Phi \vdash A \sub A' \\ \Phi \vdash B \sub B'}{\Phi \vdash A + B \sub A' + B'}
+\and\R{Sub}{data}{\Phi \Rightarrow i = j}{\Phi \vdash d_q(i) \sub d_q(j)}
+\and\R{Sub}{weak}{\Phi \Rightarrow d_q(i) \preceq d_{q'}(j)}{\Phi \vdash d_q(i) \sub d_{q'}(j)}
+\end{mathpar}
+\begin{mathpar}
+\R{Sub}{inst}{i \text{ is computed from the numbers in the context}}{\Phi \vdash \forall n.\ R \sub R[i/n]}
+\and\R{Sub}{all}{\Phi \vdash R \sub R' \\ n \text{ not in } \Phi}{\Phi \vdash \forall n.\ R \sub \forall n.\ R'}
+\and\R{Sub}{drop}{\Phi \vdash R \sub R'}{\Phi \vdash \such{v : R}{p} \sub R'}
+\and\R{Sub}{such}{\Phi \vdash R \sub R' \\ \Phi, v : R \Rightarrow p}{\Phi \vdash R \sub \such{v : R'}{p}}
+\and\R{Sub}{top}{ }{\Phi \vdash R \sub \top}
+\end{mathpar}
+
+At each type, $\top$ may also be used as the refinement of that form that says the least:
+
+\begin{center}\small
+\begin{tabular}{@{}l>{$}l<{$}@{\hspace{9mm}}l>{$}l<{$}@{\hspace{9mm}}l>{$}l<{$}@{}}
+\toprule
+\rl{Sub}{topInt} & \top \sub \Int & \rl{Sub}{topBool} & \top \sub \Bool & \rl{Sub}{topStr} & \top \sub \Str \\
+\rl{Sub}{topFn} & \top \sub \top \to \top & \rl{Sub}{topProd} & \top \sub \top \times \top
+  & \rl{Sub}{topSum} & \top \sub \top + \top \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Typing with refinements}
+
+$\F \vdash e : R$ says that $e$ has the refinement $R$, when $\Gamma$ gives the refinements of the variables and
+$\Phi$ is known about their numbers. Wherever a variable is added to $\Gamma$ it is also added to $\Phi$, so
+$\F, x : A$ is short for $(\Phi, x : A);(\Gamma, x : A)$. A bound variable may not occur in the refinement of
+the conclusion.
+
+Some rules need to know the numbers of an expression before it has been evaluated. $e \hasnum i$ says that
+$e$ is made of variables, constants, lengths and arithmetic only, and has the numbers $i$:
+\begin{mathpar}
+\R{Den}{lit}{ }{n \hasnum n}
+\and\R{Den}{str}{ }{s \hasnum |s|}
+\and\R{Den}{var}{ }{x \hasnum \text{the numbers of } x}
+\and\R{Den}{len}{e \hasnum i}{\fn{len}(e) \hasnum i}
+\and\R{Den}{arith}{e \hasnum i \\ e' \hasnum j}{e \oplus e' \hasnum i \oplus j}
+\end{mathpar}
+
+\textbf{Constants, variables and calculation.}
+\begin{mathpar}
+\R{HasR}{den}{e \hasnum i}{\F \vdash e : \such{v : \Int}{v = i}}
+\and\R{HasR}{denStr}{e \hasnum i}{\F \vdash e : \such{v : \Str}{|v| = i}}
+\and\R{HasR}{bool}{ }{\F \vdash \fn{true}, \fn{false} : \Bool}
+\and\R{HasR}{var}{(x : R) \in \Gamma}{\F \vdash x : R}
+\and\R{HasR}{arith}{\F \vdash e : \such{v : \Int}{p} \\ \F \vdash e' : \such{v : \Int}{q} \\
+  \Phi \wedge p(m) \wedge q(n) \Rightarrow r(m \oplus n)}{\F \vdash e \oplus e' : \such{v : \Int}{r}}
+\and\R{HasR}{cmp}{\F \vdash e : \top \\ \F \vdash e' : \top}{\F \vdash e \bowtie e' : \Bool}
+\and\R{HasR}{len}{\F \vdash e : \such{v : \Str}{p(|v|)}}{\F \vdash \fn{len}(e) : \such{v : \Int}{0 \le v \wedge p(v)}}
+\and\R{HasR}{index}{\F \vdash e : (s : \Str) \times \such{v : \Int}{0 \le v < |s|}}
+  {\F \vdash \fn{index}(e) : \such{v : \Int}{0 \le v < 256}}
+\end{mathpar}
+
+\textbf{Functions.} In \rl{HasR}{recAll}, $R$ is $\forall n_1 \ldots n_k.\ (x : A) \to B$, where $k$ may be 0.
+The body is checked for all integers $m_1, \ldots, m_k$, but may call $f$ with the whole of $R$, and so with
+other numbers. The rule does not require that the recursion ends.
+\begin{mathpar}
+\R{HasR}{lam}{\F, x : A \vdash e : B}{\F \vdash \lam{x}{e} : (x : A) \to B}
+\and\R{HasR}{recAll}{\F, f : R, x : A[\vec m/\vec n] \vdash e : B[\vec m/\vec n] \text{ for all } \vec m}
+  {\F \vdash \rec{f}{x}{e} : R}
+\and\R{HasR}{app}{\F \vdash e : (x : A) \to B \\ \F \vdash e' : A \\ x \text{ not in } B}{\F \vdash e\ e' : B}
+\and\R{HasR}{appDen}{\F \vdash e : (x : A) \to B \\ \F \vdash e' : A \\ e' \hasnum i}{\F \vdash e\ e' : B[i/x]}
+\and\R{HasR}{letE}{\F \vdash e : A \\ \F, x : A \vdash e' : R}{\F \vdash \letin{x}{e}{e'} : R}
+\end{mathpar}
+
+\textbf{Choice.} When the condition compares two numbers, each branch knows how the comparison went.
+\begin{mathpar}
+\R{HasR}{ite}{\F \vdash e : \Bool \\ \F \vdash e_1 : R \\ \F \vdash e_2 : R}{\F \vdash \ifte{e}{e_1}{e_2} : R}
+\and\R{HasR}{iteCmp}{e \hasnum i \\ e' \hasnum j \\ (\Phi \wedge i \bowtie j);\Gamma \vdash e_1 : R \\
+  (\Phi \wedge \neg(i \bowtie j));\Gamma \vdash e_2 : R}{\F \vdash \ifte{e \bowtie e'}{e_1}{e_2} : R}
+\end{mathpar}
+
+\textbf{Pairs, alternatives and datatypes.}
+\begin{mathpar}
+\R{HasR}{pair}{\F \vdash e : A \\ \F \vdash e' : B \\ x \text{ not in } B}{\F \vdash (e, e') : (x : A) \times B}
+\and\R{HasR}{pairDen}{\F \vdash e : A \\ \F \vdash e' : B[i/x] \\ e \hasnum i}{\F \vdash (e, e') : (x : A) \times B}
+\and\R{HasR}{split}{\F \vdash e : (x : A) \times B \\ \F, x : A, y : B \vdash e' : R}
+  {\F \vdash \letin{(x,y)}{e}{e'} : R}
+\and\R{HasR}{inl}{\F \vdash e : A}{\F \vdash \inl e : A + B}
+\and\R{HasR}{inr}{\F \vdash e : B}{\F \vdash \inr e : A + B}
+\and\R{HasR}{case}{\F \vdash e : A + B \\ \F, x : A \vdash e_1 : R \\ \F, y : B \vdash e_2 : R}
+  {\F \vdash \caseof{e}{x}{e_1}{y}{e_2} : R}
+\and\R{HasR}{con}{\F \vdash e : \pay_{d,q}(i)}{\F \vdash \con e : d_q(i)}
+\and\R{HasR}{open}{\F \vdash e : d_q(i) \\ \F, x : \pay_{d,q}(i) \vdash e' : R}{\F \vdash \openexp{x}{e}{e'} : R}
+\and\R{HasR}{openTop}{\F, x : \top \vdash e' : R}{\F \vdash \openexp{x}{e}{e'} : R}
+\and\R{HasR}{openIs}{\F \vdash e : d_q(i) \\ e \hasnum o \\ \learn{\meas_d(w) = o}{\pay_{d,q}(i)}{A} \\
+  \F, x : A \vdash e' : R}{\F \vdash \openexp{x}{e}{e'} : R}
+\end{mathpar}
+
+\textbf{General rules.}
+\begin{mathpar}
+\R{HasR}{sub}{\F \vdash e : R \\ \Phi \vdash R \sub R'}{\F \vdash e : R'}
+\and\R{HasR}{top}{ }{\F \vdash e : \top}
+\and\R{HasR}{gen}{\F \vdash e : R[m/n] \text{ for all } m}{\F \vdash e : \forall n.\ R}
+\and\R{HasR}{look}{\F \vdash e : R \\ e \text{ has shape } W \\ W(w) \Rightarrow p(\text{the numbers of } w)}
+  {\F \vdash e : \such{v : R}{p}}
+\end{mathpar}
+
+\textbf{Shapes.} \rl{HasR}{look} and \rl{HasR}{openIs} connect a value with its measures. ``$e$ has shape
+$W$'' says that when $e$ is a value, $W$ holds for its shape $w$:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+& Expression & What $W(w)$ says \\
+\midrule
+\rl{Vis}{any}  & any & nothing \\
+\rl{Vis}{den}  & $e$ with $e \hasnum i$ & the numbers of $w$ are $i$ \\
+\rl{Vis}{pair} & $(e, e')$ & $w$ is a pair, of a shape for $e$ and a shape for $e'$ \\
+\rl{Vis}{inl}, \rl{Vis}{inr} & $\inl e$, $\inr e$ & $w$ is $\kw{inl}$ or $\kw{inr}$ of a shape for $e$ \\
+\rl{Vis}{con}  & $\con e$ & the numbers of $w$ are $\meas_d$ of a shape for $e$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$\learn{W}{A}{A'}$ says that a value in $A$ whose shape satisfies $W$ is also in $A'$:
+\begin{mathpar}
+\R{Learn}{none}{ }{\learn{W}{A}{A}}
+\and\R{Learn}{leaf}{W(w) \Rightarrow p(\text{the numbers of } w)}{\learn{W}{A}{\such{v : A}{p}}}
+\and\R{Learn}{prod}{\learn{W'}{B}{B'}}{\learn{W}{(x : A) \times B}{(x : A) \times B'}}
+\and\R{Learn}{sum}{\learn{W(\inl \cdot)}{A}{A'} \\ \learn{W(\inr \cdot)}{B}{B'}}{\learn{W}{A + B}{A' + B'}}
+\end{mathpar}
+In \rl{Learn}{prod}, $W'(w)$ says that $W(u, w)$ holds for some shape $u$ with the numbers of $x$.
+
+\subsection{What a refinement promises}
+
+$\V{k}{R}$ is the set of values that are good for $k$ steps for $R$, and $\E{k}{R}$ is the set of programs that
+are good for $k$ steps for the sets $\V{j}{R}$, in the sense of \lean{SemE}. The numbers of the variables that
+$R$ mentions are given.
+\[
+\begin{array}{@{}r@{\ }c@{\ }l@{}}
+\V{k}{\such{v : \Int}{p}} &=& \text{the integers $n$ with $p(n)$} \\
+\V{k}{\such{v : \Str}{p}} &=& \text{the strings $s$ with $p(|s|)$} \\
+\V{k}{\Bool} &=& \{\fn{true}, \fn{false}\} \\
+\V{k}{(x : A) \to B} &=& \text{the $v$ such that $v\ w \in \E{j}{B[w/x]}$ for all $j \le k$ and $w \in \V{j}{A}$} \\
+\V{k}{(x : A) \times B} &=& \text{the $(v, w)$ with $v \in \V{k}{A}$ and $w \in \V{k}{B[v/x]}$} \\
+\V{k}{A + B} &=& \text{the $\inl v$ with $v \in \V{k}{A}$ and the $\inr v$ with $v \in \V{k}{B}$} \\
+\V{k}{d_q(i)} &=& \text{the $\con v$ with $v \in \V{j}{\pay_{d,q}(i)}$ for all $j < k$} \\
+\V{k}{\forall n.\ R} &=& \text{the $v$ that are in $\V{k}{R[m/n]}$ for every integer $m$} \\
+\V{k}{\top} &=& \text{all values} \\
+\V{k}{\such{v : R}{p}} &=& \text{the $v \in \V{k}{R}$ whose numbers satisfy $p$}
+\end{array}
+\]
+A datatype can mention itself. The definition is still in order, since the contents only have to be good for
+fewer steps than the whole. In Lean this is \lean{Lark.SemR}, with \lean{Lark.Dom.fix} for the datatypes.
+
+\begin{theorem}\label{thm:safety} Let the declarations of the datatypes be right, and let $e$ be a program with
+$\vdash e : R$.
+\begin{enumerate}
+  \item If $e \reach e'$, then either $e'$ is a value in $\V{k}{R}$ for every $k$, or $e'$ takes a step.
+    \hfill(\lean{Lark.safety})
+  \item If $R$ is $\such{v : \Int}{p}$ and $e \reach n$, then $p(n)$ holds. \hfill(\lean{Lark.int\_sound})
+\end{enumerate}
+\end{theorem}
+
+The theorem does not say that there is an answer. The program $(\rec{f}{x}{f\ x})\ 0$ even has the refinement
+$\such{v : \Int}{\fn{false}}$ (\lean{Lark.loop\_typed}), and it runs for ever. The claim that
+every program with a refinement has an answer is therefore false (\lean{Lark.exists\_form\_fails}).
+
+\subsection{The machine}
+
+Substitution is a good way to say what a program means, but a slow way to run it. The interpreter is a machine
+that keeps the values of the variables in an \emph{environment} $\rho$, and what remains to be done in a
+\emph{continuation} $\kappa$. Its values are those of the programs, except that a function carries the
+environment it was made in: $\langle \rho, \lam{x}{e}\rangle$ and $\langle \rho, \rec{f}{x}{e}\rangle$.
+
+There are two kinds of state. $\ee{e}{\rho}{\kappa}$ evaluates $e$ (\lean{Lark.State.eval}), and
+$\rr{v}{\kappa}$ gives the value $v$ to the continuation (\lean{Lark.State.ret}). The empty continuation is
+$\bullet$ (\lean{Lark.Kont.nil}). A frame $F$ in front of $\kappa$ is written $F :: \kappa$, and $\square$ in it marks where the value
+goes. The machine starts in $\ee{e}{\emptyset}{\bullet}$, and its answers are the states $\rr{v}{\bullet}$.
+
+\textbf{Evaluating.} A constant $c$, a variable and a function give a value at once:
+\begin{align*}
+\ee{c}{\rho}{\kappa} &\step \rr{c}{\kappa} &
+\ee{\lam{x}{e}}{\rho}{\kappa} &\step \rr{\langle \rho, \lam{x}{e}\rangle}{\kappa} \\
+\ee{x}{\rho}{\kappa} &\step \rr{\rho(x)}{\kappa} &
+\ee{\rec{f}{x}{e}}{\rho}{\kappa} &\step \rr{\langle \rho, \rec{f}{x}{e}\rangle}{\kappa}
+\end{align*}
+Every other expression starts with its first part $e$ and leaves a frame, $\ee{\ldots e \ldots}{\rho}{\kappa} \step
+\ee{e}{\rho}{F :: \kappa}$. The second column says what happens when the frame gets its value.
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{@{}l>{$}l<{$}>{$}l<{$}@{}}
+\toprule
+& \text{Frame } F & \text{State after } \rr{v}{F :: \kappa} \\
+\midrule
+\rl{Kont}{appFn}  & (\square\ e', \rho) & \ee{e'}{\rho}{(v\ \square) :: \kappa} \\
+\rl{Kont}{appArg} & (\langle \rho, \lam{x}{e}\rangle\ \square) & \ee{e}{\rho[x \mapsto v]}{\kappa} \\
+                  & (g\ \square),\ g = \langle \rho, \rec{f}{x}{e}\rangle & \ee{e}{\rho[f \mapsto g, x \mapsto v]}{\kappa} \\
+\rl{Kont}{letK}   & (\letin{x}{\square}{e'}, \rho) & \ee{e'}{\rho[x \mapsto v]}{\kappa} \\
+\rl{Kont}{iteK}   & (\ifte{\square}{e_1}{e_2}, \rho) & \ee{e_1}{\rho}{\kappa} \text{ if $v$ is $\fn{true}$, else } \ee{e_2}{\rho}{\kappa} \\
+\rl{Kont}{arithL} & (\square \oplus e', \rho) & \ee{e'}{\rho}{(v \oplus \square) :: \kappa} \\
+\rl{Kont}{arithR} & (m \oplus \square) & \rr{m \oplus v}{\kappa} \\
+\rl{Kont}{cmpL}   & (\square \bowtie e', \rho) & \ee{e'}{\rho}{(v \bowtie \square) :: \kappa} \\
+\rl{Kont}{cmpR}   & (m \bowtie \square) & \rr{m \bowtie v}{\kappa} \\
+\rl{Kont}{primK}  & p(\square) & \rr{p(v)}{\kappa} \\
+\rl{Kont}{pairL}  & ((\square, e'), \rho) & \ee{e'}{\rho}{(v, \square) :: \kappa} \\
+\rl{Kont}{pairR}  & (u, \square) & \rr{(u, v)}{\kappa} \\
+\rl{Kont}{inlK}, \rl{Kont}{inrK}, \rl{Kont}{conK} & \inl \square,\ \inr \square,\ \con \square
+  & \rr{\inl v}{\kappa},\ \rr{\inr v}{\kappa},\ \rr{\con v}{\kappa} \\
+\rl{Kont}{splitK} & (\letin{(x,y)}{\square}{e'}, \rho) & \ee{e'}{\rho[x \mapsto u, y \mapsto w]}{\kappa} \text{ where } v = (u, w) \\
+\rl{Kont}{caseK}  & (\caseof{\square}{x}{e_1}{y}{e_2}, \rho) & \ee{e_1}{\rho[x \mapsto u]}{\kappa} \text{ if } v = \inl u, \\
+                  & & \ee{e_2}{\rho[y \mapsto u]}{\kappa} \text{ if } v = \inr u \\
+\rl{Kont}{openK}  & (\openexp{x}{\square}{e'}, \rho) & \ee{e'}{\rho[x \mapsto u]}{\kappa} \text{ where } v = \con u \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The machine is also a language in the sense of Section~\ref{sec:language}. Each state can be read back as the
+program it is evaluating, by putting the values of $\rho$ in the place of the variables and the expression in the
+place of $\square$ (\lean{Lark.State.unload}).
+
+\begin{theorem} For the machine:
+\begin{enumerate}
+  \item A state that takes no step is an answer, so it never gets stuck.
+    \hspace*{\fill}(\lean{Lark.State.stuck\_iff\_done})
+  \item ``$m$ is read back as $e$'' is a simulation. \hfill(\lean{Lark.State.simulates})
+  \item Started on $e$ it gives an answer read back as $w$ exactly when $e \ev w$.
+    \hspace*{\fill}(\lean{Lark.cek\_iff\_step})
+  \item Theorem~\ref{thm:safety}(2) holds for the answers of the machine too. \hfill(\lean{Lark.cek\_int\_sound})
+\end{enumerate}
+\end{theorem}
+
+\section{While}\label{sec:while}
+
+\emph{In Lean:} \texttt{Proof/While.lean} and \texttt{Proof/WhileChecker.lean}.
+
+While is a language with assignment and loops. A program has no value; it changes a store. Programs are
+written with conditions on where they start and end, and a checker decides whether the program keeps them.
+
+\subsection{Programs}
+
+\begin{definition}[\lean{While.Exp}, \lean{While.Cond}, \lean{While.Com}]
+Let $n$ be an integer and $x$ a name. Expressions $a$, conditions $b$ and commands $c$ are
+\[
+\begin{array}{r@{\ }c@{\ }l}
+a & ::= & n \mid x \mid a + a \mid a - a \mid a \cdot a \\
+b, p, q, I & ::= & \fn{true} \mid a \le a \mid a = a \mid \lnot b \mid b \land b \mid b \lor b \\
+c, d & ::= & \kw{skip} \mid x := a \mid c; d \mid \ifte{b}{c}{d} \mid \while{b}{c}
+\end{array}
+\]
+\end{definition}
+
+$a < a'$ is written $\lnot(a' \le a)$. All variables have integers as values, of any size. A loop also carries
+an \emph{invariant} $I$, and may carry a \emph{measure} $m$, which is an expression. They are for the checker,
+and do not affect how the program runs.
+
+A \emph{store} $\sigma$ gives every name an integer, $\sigma[x \mapsto n]$ is $\sigma$ with $x$ changed to
+$n$, and $\sigma(a)$ is the value of $a$. $\sigma \models b$ says that $b$ is true in $\sigma$.
+
+\subsection{Evaluation}
+
+A state $\st{c}{\sigma}$ is a command and a store, and it is an answer if $c$ is $\kw{skip}$.
+
+\begin{mathpar}
+\R{While.Step}{assign}{ }{\st{x := a}{\sigma} \step \st{\kw{skip}}{\sigma[x \mapsto \sigma(a)]}}
+
+\R{While.Step}{seq}{\st{c}{\sigma} \step \st{c'}{\sigma'}}{\st{c; d}{\sigma} \step \st{c'; d}{\sigma'}}
+
+\R{While.Step}{done}{ }{\st{\kw{skip}; d}{\sigma} \step \st{d}{\sigma}}
+
+\R{While.Step}{yes}{\sigma \models b}{\st{\ifte{b}{c}{d}}{\sigma} \step \st{c}{\sigma}}
+
+\R{While.Step}{no}{\sigma \not\models b}{\st{\ifte{b}{c}{d}}{\sigma} \step \st{d}{\sigma}}
+
+\R{While.Step}{again}{\sigma \models b}{\st{\while{b}{c}}{\sigma} \step \st{c; \while{b}{c}}{\sigma}}
+
+\R{While.Step}{leave}{\sigma \not\models b}{\st{\while{b}{c}}{\sigma} \step \st{\kw{skip}}{\sigma}}
+\end{mathpar}
+
+Let $\sets(c)$ be the variables that $c$ assigns to (\lean{While.Com.sets}).
+
+\begin{theorem} For every command $c$ and store $\sigma$:
+\begin{enumerate}
+  \item $c$ is $\kw{skip}$, or $\st{c}{\sigma}$ takes a step, so no program gets stuck.
+    \hfill(\lean{While.progress})
+  \item If $\st{c}{\sigma} \reach \st{c'}{\sigma'}$, then $\sigma'(x) = \sigma(x)$ for every $x$ not in
+    $\sets(c)$. \hfill(\lean{While.Reach.agree})
+\end{enumerate}
+\end{theorem}
+
+\subsection{What has to be true}
+
+A program is given as $\{p\}\ c\ \{q\}$ (\lean{While.Spec}): it may assume $p$ and promises $q$. The checker
+goes backwards from $q$ and collects \emph{needs}.
+
+\begin{definition}[\lean{While.Need}]
+A need $\need{h}{g}$ has two conditions. In them a variable can be $x$, its value now; $x_0$, its value at the
+start of the round of the loop; or $x_1, x_2, \ldots$, about which nothing is known. The need is \emph{true}
+in $\sigma$ and $\sigma_0$ if $h$ gives $g$ whatever $x_1, x_2, \ldots$ are (\lean{While.Need.Holds}).
+\end{definition}
+
+\begin{definition}[\lean{While.Com.needs}]
+$\needs(c, N)$ is what must be true before $c$ for the needs $N$ to be true after it. The operations below are
+done on every need in $N$. $b \triangleright N$ adds $b$ to what is known, so that $\need{h}{g}$ becomes
+$\need{b \land h}{g}$. $N[a/x]$ puts $a$ in the place of $x$. $N{\uparrow}X$ forgets the variables $X$: every
+$x$ in $X$ becomes $x_1$, and $x_1$ becomes $x_2$ and so on.
+\begin{align*}
+\needs(\kw{skip}, N) &= N \\
+\needs(x := a, N) &= N[a/x] \\
+\needs(c; d, N) &= \needs(c, \needs(d, N)) \\
+\needs(\ifte{b}{c}{d}, N) &= b \triangleright \needs(c, N)\ \cup\ \lnot b \triangleright \needs(d, N) \\
+\needs(\while{b}{c}, N) &= \{\need{\fn{true}}{I}\}\ \cup\
+  \bigl(I \land b \triangleright R\bigr){\uparrow}\sets(c)\ \cup\
+  \bigl(I \land \lnot b \triangleright N\bigr){\uparrow}\sets(c)
+\end{align*}
+Here $R$ is what a round of the loop needs. Without a measure it is $\needs(c, \{\need{\fn{true}}{I}\})$ with
+$x$ for each $x_0$. With a measure $m$ it is
+$\needs(c, \{\need{\fn{true}}{I},\ \need{\fn{true}}{m < m_0}\})$ with $x$ for each $x_0$, together with
+$\need{\fn{true}}{0 \le m}$, where $m_0$ is $m$ with $x_0$ for each $x$.
+\end{definition}
+
+After a loop three things are thus known: the invariant, that $b$ is false, and that variables outside
+$\sets(c)$ are as before. The invariant need not repeat the last.
+
+\subsection{The checker}
+
+The needs of $\{p\}\ c\ \{q\}$ are $p \triangleright \needs(c, \{\need{\fn{true}}{q}\})$
+(\lean{While.Spec.needs}). The checker tries each with $\fn{entail}$ from Section~\ref{sec:conditions}, where
+the variables $V$ are products of variables (\lean{While.Mono}). All products are first multiplied out, so
+$(i + 1) \cdot b$ and $i \cdot b + b$ are the same (\lean{While.Exp.linear}). If the answer is no, variables
+that must be equal according to $h$ are replaced by one of them, and $\fn{entail}$ is asked again
+(\lean{While.Need.met}). $\fn{check}$ is yes if every need passes (\lean{While.Spec.check}).
+
+\begin{theorem}\label{thm:while} Suppose that $\sigma \models p$.
+\begin{enumerate}
+  \item If $\fn{check}$ is yes and $\st{c}{\sigma} \ev \st{c'}{\sigma'}$, then $\sigma' \models q$.
+    \hfill(\lean{While.check\_sound})
+  \item If also every loop in $c$ has a measure, then there is such an answer.
+    \hfill(\lean{While.check\_total})
+\end{enumerate}
+\end{theorem}
+
+\subsection{Proofs by hand}
+
+What the checker could not show is put as \emph{questions} (\lean{While.Spec.questions}). The goal of a need is
+split at each $\land$, and what is known likewise. The parts of the goal that the checker can show are left out.
+A question is \emph{true} if its goal holds in every store where all that is known holds
+(\lean{While.Question.Holds}).
+
+\begin{theorem} Suppose that $\sigma \models p$, and that every question of $\{p\}\ c\ \{q\}$ is true. Then both
+parts of Theorem~\ref{thm:while} hold without the assumption that $\fn{check}$ is yes.
+\hfill(\lean{While.answered\_sound}, \lean{While.answered\_total})
+\end{theorem}
+
+The command \texttt{whilecheck} writes each question as a type in lcore, with one $\Pi$ for each variable and for
+each thing known, and accepts the program if there is a term of that type. The proved checker for lcore decides
+whether there is. That the type says the same as the question is not proved, nor that the file with the program is
+read correctly.
+
+A loop without a measure may run for ever, and then the first part promises nothing. A no means only that the
+checker did not find a proof. By itself it knows nothing about the sign of $x \cdot x$, and it misses what is true only
+because the numbers are integers. Conditions have no quantifiers and no division.
+
+\section{The stack machine}\label{sec:stack}
+
+\emph{In Lean:} \texttt{Proof/Stack.lean} and \texttt{Proof/Compile.lean}.
+
+The third language is a machine with a stack of integers. While programs are translated into code for it.
+
+\subsection{Instructions and steps}
+
+\begin{definition}[\lean{Stack.Instr}, \lean{Stack.State}]
+Let $n$ be an integer, $x$ a name and $j$ a position, that is, a natural number. The instructions are
+\[
+\begin{array}{r@{\ }c@{\ }l}
+\iota & ::= & \kw{push}\ n \mid \kw{load}\ x \mid \kw{store}\ x \mid \oplus \mid \kw{jump}\ j \mid \kw{jumpz}\ j \\
+\oplus & ::= & \kw{add} \mid \kw{sub} \mid \kw{mul} \mid \kw{le} \mid \kw{eq}
+\end{array}
+\]
+The code $C$ is a list of instructions, and $C_i$ is the one at position $i$, counted from 0. A state
+$\ms{i}{s}{\sigma}$ is a position, a stack and a store. It is an answer if $i$ is the length of $C$. In
+$n :: s$ the number $n$ is on top of the stack $s$.
+\end{definition}
+
+$a \oplus b$ is the sum, the difference or the product, and for $\kw{le}$ and $\kw{eq}$ it is 1 if $a \le b$ or
+$a = b$ and otherwise 0 (\lean{Stack.Op.eval}).
+
+\begin{mathpar}
+\R{Stack.Step}{push}{C_i = \kw{push}\ n}{\ms{i}{s}{\sigma} \step \ms{i + 1}{n :: s}{\sigma}}
+
+\R{Stack.Step}{load}{C_i = \kw{load}\ x}{\ms{i}{s}{\sigma} \step \ms{i + 1}{\sigma(x) :: s}{\sigma}}
+
+\R{Stack.Step}{store}{C_i = \kw{store}\ x}{\ms{i}{n :: s}{\sigma} \step \ms{i + 1}{s}{\sigma[x \mapsto n]}}
+
+\R{Stack.Step}{op}{C_i = \oplus}{\ms{i}{b :: a :: s}{\sigma} \step \ms{i + 1}{(a \oplus b) :: s}{\sigma}}
+
+\R{Stack.Step}{jump}{C_i = \kw{jump}\ j}{\ms{i}{s}{\sigma} \step \ms{j}{s}{\sigma}}
+
+\R{Stack.Step}{zero}{C_i = \kw{jumpz}\ j}{\ms{i}{0 :: s}{\sigma} \step \ms{j}{s}{\sigma}}
+
+\R{Stack.Step}{other}{C_i = \kw{jumpz}\ j \\ n \ne 0}{\ms{i}{n :: s}{\sigma} \step \ms{i + 1}{s}{\sigma}}
+\end{mathpar}
+
+The machine is stuck if the stack has too few numbers, or if a jump has left the code.
+
+\subsection{From While to the machine}
+
+\begin{definition}[\lean{While.Exp.code}, \lean{While.Cond.code}, \lean{While.Com.code}]
+$\code{a}$ is code that puts the value of $a$ on the stack, and $\code{b}$ puts 1 there if $b$ is true and
+otherwise 0. $\code{c}_i$ is code for $c$ that is to stand at position $i$. A comma joins pieces of code.
+\begin{align*}
+\code{n} &= \kw{push}\ n &
+\code{x} &= \kw{load}\ x \\
+\code{a + a'} &= \code{a}, \code{a'}, \kw{add} \quad\text{(likewise $-$ and $\cdot$)} &
+\code{\fn{true}} &= \kw{push}\ 1 \\
+\code{a \le a'} &= \code{a}, \code{a'}, \kw{le} \quad\text{(likewise $=$)} &
+\code{\lnot b} &= \kw{push}\ 1, \code{b}, \kw{sub} \\
+\code{b \land b'} &= \code{b}, \code{b'}, \kw{mul} &
+\code{b \lor b'} &= \text{as } 1 - (1 - b) \cdot (1 - b')
+\end{align*}
+\begin{align*}
+\code{\kw{skip}}_i &= \text{nothing} \\
+\code{x := a}_i &= \code{a}, \kw{store}\ x \\
+\code{c; d}_i &= \code{c}_i, \code{d}_j && j \text{ just after } \code{c}_i \\
+\code{\ifte{b}{c}{d}}_i &= \code{b}, \kw{jumpz}\ k, \code{c}_j, \kw{jump}\ l, \code{d}_k
+  && l \text{ just after } \code{d}_k \\
+\code{\while{b}{c}}_i &= \code{b}, \kw{jumpz}\ l, \code{c}_j, \kw{jump}\ i
+  && l \text{ just after } \kw{jump}\ i
+\end{align*}
+In the last two $j$ is the position after $\kw{jumpz}$, and $k$ is the one after $\kw{jump}\ l$. The code of
+a whole program is $\code{c}_0$ (\lean{While.Com.compile}).
+\end{definition}
+
+Let $\fn{start}(\sigma) = \ms{0}{[\,]}{\sigma}$ and $\fn{stop}(\sigma) = \ms{l}{[\,]}{\sigma}$, where $l$ is
+the length of $\code{c}_0$ (\lean{While.Com.start}, \lean{While.Com.stop}).
+
+\begin{theorem} For every command $c$, with the code $\code{c}_0$:
+\begin{enumerate}
+  \item $\st{c}{\sigma} \ev \st{\kw{skip}}{\sigma'}$ exactly when $\fn{start}(\sigma) \ev \fn{stop}(\sigma')$.
+    \hfill(\lean{While.compile\_iff})
+  \item If $\fn{start}(\sigma) \ev m$, then there is a store $\sigma'$ such that $m = \fn{stop}(\sigma')$ and
+    $\st{c}{\sigma} \ev \st{\kw{skip}}{\sigma'}$. \hfill(\lean{While.compile\_answer})
+  \item If $\fn{start}(\sigma) \reach m$, then $m$ is an answer or takes a step.
+    \hfill(\lean{While.compile\_progress})
+\end{enumerate}
+\end{theorem}
+
+They follow from one statement, by induction on $n$ and then on $c$: either $c$ and its code both come to the
+end with the same store, or both can take at least $n$ steps (\lean{While.follow}).
+
+This is not a simulation in the sense of Section~\ref{sec:language}, since $\st{\kw{skip}; d}{\sigma} \step \st{d}{\sigma}$
+is a step in While with no instruction for it.
+
+\begin{theorem} Suppose that $\sigma \models p$, and that every question of $\{p\}\ c\ \{q\}$ is true.
+\begin{enumerate}
+  \item If $\fn{start}(\sigma) \ev \ms{i}{s}{\sigma'}$, then $\sigma' \models q$.
+    \hfill(\lean{While.compiled\_sound})
+  \item If also every loop in $c$ has a measure, then there is such an answer.
+    \hfill(\lean{While.compiled\_total})
+\end{enumerate}
+\end{theorem}
+
+So what is shown about a program holds for its code too.
+
+\end{document}

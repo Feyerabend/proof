@@ -1,0 +1,5 @@
+-- need1 is rejected
+-- The third power can be negative. The proof looks like the one for squares.
+ensures 0 <= r
+
+r := x * x * x

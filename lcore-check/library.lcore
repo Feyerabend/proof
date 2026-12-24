@@ -66,3 +66,63 @@
 :let allequal = (\A x y. squash A x y : Π(A : Type). Π(x : trunc A). Π(y : trunc A). Id (trunc A) x y)
 :let truncmap = (\A B f t. truncrec A (trunc B) (squash B) (\a. trint B (f a) : A → trunc B) t : Π(A : Type). Π(B : Type). (A → B) → trunc A → trunc B)
 :let notnotfun = (funext Bool (\_. Bool : Bool → Type) (\b. not (not b)) (\b. b) notnot : Id (Bool → Bool) (\b. not (not b)) (\b. b))
+
+-- ── Declared types ───────────────────────────────────────────────────────────
+
+data Colour where red : Colour ; green : Colour ; blue : Colour
+data Paint where matt : Paint ; satin : Paint ; gloss : Paint
+data Void where
+data List (A : Type) where nil : List A ; cons : A → List A → List A
+data Ord where ozero : Ord ; olim : (Nat → Ord) → Ord
+data Vec (A : Type) : Nat → Type where vnil : Vec A zero ; vcons : Π(n : Nat). A → Vec A n → Vec A (succ n)
+data Le : Nat → Nat → Type where lezero : Π(n : Nat). Le zero n ; lesucc : Π(m : Nat). Π(n : Nat). Le m n → Le (succ m) (succ n)
+data Even : Nat → Type where evenzero : Even zero ; evensum : Π(m : Nat). Π(n : Nat). Even m → Even n → Even (succ (succ (add m n)))
+data Acc (A : Type, R : A → A → Type) : A → Type where acc : Π(x : A). (Π(y : A). R y x → Acc A R y) → Acc A R x
+:let turn = (\c. indrec Colour (\_. Colour : Colour → Type) green blue red c : Colour → Colour)
+:let turnthrice = (\c. indrec Colour (\c. Id Colour (turn (turn (turn c))) c : Colour → Type) (refl red) (refl green) (refl blue) c : Π(c : Colour). Id Colour (turn (turn (turn c))) c)
+:let redgreen = (\h. J Colour red (\c _. indrec Colour (\_. Type : Colour → Type_1) Unit Empty Empty c : Π(c : Colour). Id Colour red c → Type) star green h : Id Colour red green → Empty)
+:let ofvoid = (\A v. indrec Void (\_. A : Void → Type) v : Π(A : Type). Void → A)
+:let append = (\A xs ys. indrec List (\_. List A : List A → Type) ys (\x _ r. cons A x r : A → List A → List A → List A) xs : Π(A : Type). List A → List A → List A)
+:let appendnil = (\A xs. indrec List (\l. Id (List A) (append A l (nil A)) l : List A → Type) (refl (nil A)) (\x l h. ap (List A) (List A) (\r. cons A x r) (append A l (nil A)) l h : Π(x : A). Π(l : List A). Id (List A) (append A l (nil A)) l → Id (List A) (append A (cons A x l) (nil A)) (cons A x l)) xs : Π(A : Type). Π(xs : List A). Id (List A) (append A xs (nil A)) xs)
+:let appendappend = (\A xs ys zs. indrec List (\l. Id (List A) (append A (append A l ys) zs) (append A l (append A ys zs)) : List A → Type) (refl (append A ys zs)) (\x l h. ap (List A) (List A) (\r. cons A x r) (append A (append A l ys) zs) (append A l (append A ys zs)) h : Π(x : A). Π(l : List A). Id (List A) (append A (append A l ys) zs) (append A l (append A ys zs)) → Id (List A) (append A (append A (cons A x l) ys) zs) (append A (cons A x l) (append A ys zs))) xs : Π(A : Type). Π(xs : List A). Π(ys : List A). Π(zs : List A). Id (List A) (append A (append A xs ys) zs) (append A xs (append A ys zs)))
+:let vlength = (\A n v. indrec Vec (\_ _. Nat : Π(n : Nat). Vec A n → Type) zero (\_ _ _ k. succ k : Π(n : Nat). A → Vec A n → Nat → Nat) v : Π(A : Type). Π(n : Nat). Vec A n → Nat)
+:let vlengthis = (\A n v. indrec Vec (\n v. Id Nat (vlength A n v) n : Π(n : Nat). Vec A n → Type) (refl zero) (\n _ v h. succeq (vlength A n v) n h : Π(n : Nat). Π(a : A). Π(v : Vec A n). Id Nat (vlength A n v) n → Id Nat (vlength A (succ n) (vcons A n a v)) (succ n)) v : Π(A : Type). Π(n : Nat). Π(v : Vec A n). Id Nat (vlength A n v) n)
+:let lerefl = (\n. natrec (\k. Le k k : Nat → Type) (lezero zero) (\k h. lesucc k k h : Π(k : Nat). Le k k → Le (succ k) (succ k)) n : Π(n : Nat). Le n n)
+:let Leq = (\m k. natrec (\_. Type : Nat → Type_1) Unit (\_ _. natrec (\_. Type : Nat → Type_1) Empty (\_ _. Unit : Nat → Type → Type) k : Nat → Type → Type) m : Nat → Nat → Type)
+:let nole = (\n h. indrec Le (\m k _. Leq m k : Π(m : Nat). Π(k : Nat). Le m k → Type) (\_. star : Π(n : Nat). Leq zero n) (\_ _ _ _. star : Π(m : Nat). Π(n : Nat). Le m n → Leq m n → Leq (succ m) (succ n)) h : Π(n : Nat). Le (succ n) zero → Empty)
+
+-- ── Levels ───────────────────────────────────────────────────────────────────
+
+:let leveltwo = (lsuc (lsuc lzero) : Level)
+:let sameuniverse = (refl Type_1 : Id Type_2 Type_1 Type_(lsuc lzero))
+:let lid = (\l A x. x : Π(l : Level). Π(A : Type_l). A → A)
+:let lidnat = (refl two : Id Nat (lid lzero Nat two) two)
+:let lidtype = (lid (lsuc lzero) Type Nat : Type)
+:let larrow = (\l A B. A → B : Π(l : Level). Π(A : Type_l). Π(B : Type_l). Type_l)
+:let lsigma = (\l A B. Σ(_ : A). Sum B Nat : Π(l : Level). Π(A : Type_l). Π(B : Type_l). Type_l)
+:let lpath = (\l A. Π(x : A). Id A x x : Π(l : Level). Type_l → Type_l)
+:let lfamily = (\l A. Type_l → A : Π(l : Level). Type_l → Type_(lsuc l))
+:let labove = (\l A B. Type → A : Π(l : Level). Π(A : Type_(lsuc l)). Π(B : Type_l). Type_(lsuc l))
+:let next = (\l. lsuc (lsuc l) : Level → Level)
+:let nextuniverse = (\l. Type_(next l) : Π(l : Level). Type_(lsuc (next l)))
+:let universe = (\l. Type_l : Π(l : Level). Type_(lsuc l))
+:let universeone = (refl Type_1 : Id Type_2 (universe (lsuc lzero)) Type_1)
+:let level = (\n. natrec (\_. Level : Nat → Type) lzero (\_ l. lsuc l : Nat → Level → Level) n : Nat → Level)
+:let leveltwice = (refl leveltwo : Id Level (level two) leveltwo)
+:let Identity = Π(l : Level). Π(A : Type_l). A → A
+:let identity = (\l A x. x : Identity)
+:let sameidentity = (refl identity : Id Identity identity lid)
+:let applied = (\f. f lzero Nat zero : Identity → Nat)
+:let lsym = (\l A x y p. J A x (\b _. Id A b x : Π(b : A). Id A x b → Type_l) (refl x) y p : Π(l : Level). Π(A : Type_l). Π(x : A). Π(y : A). Id A x y → Id A y x)
+:let ltrans = (\l A x y z p q. J A y (\b _. Id A x b : Π(b : A). Id A y b → Type_l) p z q : Π(l : Level). Π(A : Type_l). Π(x : A). Π(y : A). Π(z : A). Id A x y → Id A y z → Id A x z)
+:let ltr = (\l m A P x y p. J A x (\b _. P x → P b : Π(b : A). Id A x b → Type_m) (\u. u) y p : Π(l : Level). Π(m : Level). Π(A : Type_l). Π(P : A → Type_m). Π(x : A). Π(y : A). Id A x y → P x → P y)
+:let lap = (\l m A B f x y p. J A x (\b _. Id B (f x) (f b) : Π(b : A). Id A x b → Type_m) (refl (f x)) y p : Π(l : Level). Π(m : Level). Π(A : Type_l). Π(B : Type_m). Π(f : A → B). Π(x : A). Π(y : A). Id A x y → Id B (f x) (f y))
+:let lind = (\l P z s n. natrec P z s n : Π(l : Level). Π(P : Nat → Type_l). P zero → (Π(n : Nat). P n → P (succ n)) → Π(n : Nat). P n)
+:let addagain = (\m n. lind lzero (\_. Nat : Nat → Type) n (\_ k. succ k) m : Nat → Nat → Nat)
+:let sevenagain = (refl (add two two) : Id Nat (addagain two two) (add two two))
+:let lcase = (\l P u v w. case P u v w : Π(l : Level). Π(P : Sum Nat Bool → Type_l). (Π(n : Nat). P (inl n)) → (Π(b : Bool). P (inr b)) → Π(w : Sum Nat Bool). P w)
+:let ltree = (\l P s t. wrec P s t : Π(l : Level). Π(P : Tree → Type_l). (Π(b : Bool). Π(f : Branch b → Tree). (Π(e : Branch b). P (f e)) → P (sup b f)) → Π(t : Tree). P t)
+:let llist = (\l A P n c xs. indrec List P n c xs : Π(l : Level). Π(A : Type). Π(P : List A → Type_l). P (nil A) → (Π(x : A). Π(xs : List A). P xs → P (cons A x xs)) → Π(xs : List A). P xs)
+:let coerce = (\l A B p x. J Type_l A (\C _. C : Π(C : Type_l). Id Type_l A C → Type_l) x B p : Π(l : Level). Π(A : Type_l). Π(B : Type_l). Id Type_l A B → A → B)
+data Tagged (l : Level) where tagged : Nat → Tagged l
+data Choice where choice : Level → Choice

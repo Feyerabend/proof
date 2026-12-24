@@ -1,0 +1,173 @@
+-- True theorems. run.sh requires that each of them is accepted, by lcorecheck and by the C kernel.
+
+import int
+import sort
+
+-- A parameter that changes on the way: ys is bound again in the induction
+
+def onto {A : Type} (xs ys : List A) : List A :=
+  match xs with | nil => ys | cons x xs => onto xs (cons x ys) end
+
+theorem onto_reverse {A : Type} (xs ys : List A) : onto xs ys = append (reverse xs) ys
+  by induction xs with
+  | nil => compute
+  | cons x xs => rewrite onto_reverse xs (cons x ys), rewrite append_assoc
+  end
+
+-- Arithmetic
+
+theorem arith_equal (a b c : Nat) : a + b * 2 + c = c + (b + a) + b := by arith
+
+theorem arith_facts (a b c : Nat) (p : (a + 2 <= b) = true) (q : b + b = c) : (a * 2 + 4 <= c) = true
+  by arith
+
+theorem arith_absurd (a b : Nat) (p : (a <= b) = false) (q : (a <= b + 0) = true) : 0 = 1 := by arith
+
+theorem arith_not (a b : Nat) (p : (a + 1 <= b) = true) : false = (b <= a) := by arith
+
+theorem arith_apart (x y : Nat) (p : same x y = false) (q : (x <= y) = true) : (x + 1 <= y) = true
+  by arith
+
+theorem arith_integers (x y : Int) : int_sub (int_add x y) y = x := by arith
+
+theorem arith_negative (x y : Int) (p : int_leq x y = false) (q : int_leq y (inr 0) = false) :
+  int_leq x (inl 0) = false := by arith
+
+theorem arith_by_three (x y : Int) (p : int_mul x (inl 3) = int_mul (inl 2) y)
+  (q : int_leq y (inl 2) = true) (r : int_leq (inl 4) y = true) : Empty by arith
+
+theorem arith_integers_apart (x y z : Int) (p : int_same x y = false) (q : int_leq x y = true)
+  (r : int_leq y z = true) : int_leq (int_add x (inl 1)) z = true := by arith
+
+theorem negative_product : int_mul (inr 2) (inr 3) = inl 12 by compute
+
+def triangle (n : Nat) : Nat := match n with | zero => 0 | succ n => succ n + triangle n end
+
+theorem gauss (n : Nat) : triangle n * 2 = n * (n + 1)
+  by induction n with
+  | zero => compute
+  | succ n =>
+    have h := gauss n,
+    rewrite mul_succ n (n + 1),
+    rewrite add_mul,
+    arith
+  end
+
+def down (n : Nat) : Nat := match n with | zero => 0 | succ n => n end
+
+theorem down_up (xs : List Nat) : map down (map (\n. n + 1) xs) = xs
+  by induction xs with
+  | nil => compute
+  | cons x xs => rewrite down_up xs, have h : down (x + 1) = x := (by rewrite add_comm x 1), rewrite h
+  end
+
+-- Trees and pairs
+
+data Tree (A : Type) where
+  | leaf : Tree A
+  | node : Tree A → A → Tree A → Tree A
+
+def mirror {A : Type} (t : Tree A) : Tree A :=
+  match t with | leaf => leaf | node l x r => node (mirror r) x (mirror l) end
+
+theorem mirror_mirror {A : Type} (t : Tree A) : mirror (mirror t) = t
+  by induction t with
+  | leaf => compute
+  | node l _ r => rewrite mirror_mirror l, rewrite mirror_mirror r
+  end
+
+def swap {A B : Type} (p : Σ(_ : A). B) : Σ(_ : B). A := match p with | (x, y) => (y, x) end
+
+theorem swap_swap {A B : Type} (p : Σ(_ : A). B) : swap (swap p) = p
+  by cases p with | (x, y) => compute end
+
+theorem even_or_odd (n : Nat) : Sum (Σ(k : Nat). n = k + k) (Σ(k : Nat). n = succ (k + k))
+  by induction n with
+  | zero => exact inl (0, refl 0)
+  | succ n => cases even_or_odd n with
+    | inl p => cases p with | (k, h) => rewrite h, exact inr (k, refl _) end
+    | inr p => cases p with | (k, h) => rewrite h, exact inl (succ k, by arith) end
+    end
+  end
+
+-- Types with an index
+
+data Vec (A : Type) : Nat → Type where
+  | vnil : Vec A 0
+  | vcons : {n : Nat} → A → Vec A n → Vec A (succ n)
+
+def vappend {A : Type} {m n : Nat} (v : Vec A m) (w : Vec A n) : Vec A (m + n) :=
+  match v with | vnil => w | vcons x v => vcons x (vappend v w) end
+
+def list {A : Type} {n : Nat} (v : Vec A n) : List A :=
+  match v with | vnil => nil | vcons x v => cons x (list v) end
+
+theorem list_length {A : Type} {n : Nat} (v : Vec A n) : length (list v) = n
+  by induction v with | vnil => compute | vcons x v => rewrite list_length v end
+
+theorem list_append {A : Type} {m n : Nat} (v : Vec A m) (w : Vec A n) :
+    list (vappend v w) = append (list v) (list w)
+  by induction v with | vnil => compute | vcons x v => rewrite list_append v w end
+
+data Le : Nat → Nat → Type where
+  | le_zero : {n : Nat} → Le 0 n
+  | le_succ : {m n : Nat} → Le m n → Le (succ m) (succ n)
+
+theorem le_leq {m n : Nat} (p : Le m n) : (m <= n) = true
+  by induction p with | le_zero => compute | le_succ p => exact le_leq p end
+
+theorem leq_le (m n : Nat) (p : (m <= n) = true) : Le m n
+  by induction m with
+  | zero => exact le_zero
+  | succ m => cases n with | zero => absurd p | succ n => exact le_succ (leq_le m n p) end
+  end
+
+-- A constructor that takes a function
+
+data Ord where
+  | ozero : Ord
+  | olim : (Nat → Ord) → Ord
+
+def first (a : Ord) : Ord := match a with | ozero => ozero | olim f => f 0 end
+
+theorem first_olim (a : Ord) : first (olim (\n. a)) = a by compute
+
+-- Induction on a size. The elements are taken from the two lists in turn: neither list gets shorter in
+-- every call, but the two together do.
+
+def Lists : Type := Σ(xs : List Nat). List Nat
+
+def both_lengths (p : Lists) : Nat := length (fst p) + length (snd p)
+
+def in_turn_step (p : Lists) (rest : (q : Lists) → (succ (both_lengths q) <= both_lengths p) = true → List Nat) :
+    List Nat
+  := by cases p with | (xs, ys) => cases xs with
+    | nil => exact ys
+    | cons x xs => exact cons x (rest (ys, xs) (by arith))
+    end end
+
+def in_turn (xs ys : List Nat) : List Nat :=
+  size_induction both_lengths (\_. List Nat) in_turn_step (xs, ys)
+
+theorem in_turn_cons (x : Nat) (xs ys : List Nat) : in_turn (cons x xs) ys = cons x (in_turn ys xs)
+  := size_step both_lengths (\_. List Nat) in_turn_step ((cons x xs, ys) : Lists)
+
+theorem in_turn_length (xs ys : List Nat) : length (in_turn xs ys) = length xs + length ys
+  := size_induction both_lengths (\p. length (in_turn (fst p) (snd p)) = both_lengths p)
+    (\p. by cases p with | (as, bs) => cases as with
+      | nil => intro smaller, compute
+      | cons a as =>
+        intro smaller,
+        have h := smaller (bs, as) (by arith),
+        exact trans (cong length (in_turn_cons a as bs)) (by arith)
+      end end) ((xs, ys) : Lists)
+
+-- Universes
+
+def id {l : Level} {A : Type_l} (x : A) : A := x
+
+theorem id_type : id Nat = Nat by compute
+
+theorem coerce {A B : Type} (p : A = B) (x : A) : B by rewrite <- p, exact x
+
+theorem absurd_types (p : 0 = 1) : Nat = Bool by absurd p

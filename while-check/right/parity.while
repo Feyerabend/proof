@@ -1,0 +1,5 @@
+-- The arithmetic counts with fractions, and then 2 * x = 2 * y + 1 can be true. For integers it cannot,
+-- so the answer is always 0.
+ensures r = 0
+
+if 2 * x = 2 * y + 1 then r := 1 else r := 0 end

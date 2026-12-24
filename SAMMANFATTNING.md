@@ -1,14 +1,24 @@
 # Sammanfattning på svenska
 
-Arkivet innehåller maskinkontrollerade bevis om två små språk: **Lark**, ett funktionellt språk
-med förfiningstyper, och **lcore**, en beviskärna för Martin-Löfs typteori (MLTT) och
-homotopitypteori (HoTT). Språken hör till koden i arkivet `stack`. Allt annat här är skrivet på
-brittisk engelska; [README.md](README.md) har detaljerna.
+Arkivet innehåller maskinkontrollerade bevis om tre små språk: **Lark**, ett funktionellt språk
+med förfiningstyper, **While**, ett språk med tilldelning och slingor, och **lcore**, en beviskärna
+för Martin-Löfs typteori (MLTT) och homotopitypteori (HoTT). Lark och lcore hör till koden i arkivet
+`stack`. Allt annat här är skrivet på brittisk engelska; [README.md](README.md) har detaljerna.
+Reglerna och satserna för språken står i vanlig matematisk notation i
+[spec/languages.pdf](spec/languages.pdf).
 
 Bevisen är skrivna i Lean, som alltså är metaspråket. Lean kan inte självt vara kärna för HoTT,
 eftersom identitetsbevis är unika där.
 
 ## Vad som är bevisat
+
+**Alla programspråk här**
+
+- Vad ett språk är sägs en gång, i `Proof/Language.lean`: tillstånd, steg och svar. Av det följer
+  att ett program har högst ett svar, och när två språk ger samma svar. Lark, CEK-maskinen,
+  While och en stackmaskin är de språk som finns. Hur man lägger till ett nytt står i `README.md`.
+- Villkor på heltal, och frågan om ett villkor följer av ett annat, ligger i `Proof/Predicate.lean`.
+  Ett ja är bevisat rätt, vad variablerna än står för. Kontrollerna för Lark och While använder det.
 
 **Lark**
 
@@ -20,8 +30,20 @@ eftersom identitetsbevis är unika där.
   godkänner är sann när programmet körs i modellen, och funktionerna i den ger alltid ett svar.
   I `lark-check/theorems.lark` står bland annat att `reverse(reverse(xs)) = xs` och att
   insättningssorteringen ger en sorterad lista med samma element.
-- De satser som klarar sig utan aritmetik och villkor kan skrivas ut som termer för lcore, som
-  prövar dem på nytt. Det gäller bland annat `reverse(reverse(xs)) = xs`, men inte sorteringen.
+- Satserna kan också skrivas ut som termer för lcore, som prövar dem på nytt. Det gäller alla i
+  `theorems.lark`, även sorteringen. Division och decimaltal har ingen motsvarighet där.
+
+**While**
+
+- Ett program skrivs med villkor för start och slut, och varje slinga har en invariant.
+- Ett program som kontrollen godkänner uppfyller sitt slutvillkor om det stannar. Har varje slinga
+  också ett mått som minskar, stannar det alltid.
+- Bland de godkända programmen finns division med rest, kvadratrot och en slinga i en slinga.
+  Felaktiga varianter underkänns.
+- Programmet `whilecheck` läser While-program från filer. Det som kontrollen inte klarar skrivs ut som
+  satser om heltal i lcore. De kan bevisas för hand i en fil bredvid, och då godkänns programmet.
+- While-program kan översättas till kod för stackmaskinen. Koden ger samma svar som programmet, stannar
+  precis när programmet gör det och fastnar aldrig. Det som är visat om programmet gäller alltså koden.
 
 **lcore**
 
@@ -30,22 +52,35 @@ eftersom identitetsbevis är unika där.
 - Univalens följer inte av reglerna.
 - Det finns en typkontroll för lcore där varje ja har ett bevis: termen har sin typ i modellen. Ett
   godkänt bevis kan alltså aldrig vara ett bevis för `Empty`. Programmet heter `lcorecheck`.
+- Bevis kan skrivas i ett kortare språk, med underförstådda argument, `rewrite`, `induction` och
+  `arith`. Programmet `lcoreprove` gör dem till termer som samma kontroll prövar, så språket behöver
+  inte vara pålitligt. Det beskrivs i `lcore-prove/LANGUAGE.md`.
+- Till språket hör ett litet bibliotek i `lcore-prove/library/`, om likhet, naturliga tal, heltal,
+  ordning, listor och sortering. Där står bland annat att insättningssortering ger en sorterad lista med samma element.
 - Slingorna på cirkeln är heltalen. Det är bevisat två gånger: med univalens som axiom i
   `lcore-hott`, och i den kubiska kärnan `lcore-cubical`, där univalensvägen `ua` är en definition
   som går att räkna med.
 
 ## Vad som inte är bevisat
 
+- Att ett While-program som underkänns är fel. Kontrollen vet till exempel inte att en kvadrat aldrig
+  är negativ. Sådant får bevisas för hand.
+- Att While-filer läses rätt, och att frågan som skrivs ut till lcore är den rätta. Det som är bevisat
+  är att beviset svarar på den fråga som ställdes. Likadant är det med Larks satser.
+- Att koden för stackmaskinen skrivs ut rätt som text. Det är bara prövat.
 - Att koden i Larks kompilator och i lcores C-kärna gör som modellerna här.
 - Att hela översättningen från en Lark-fil till modellen bevarar betydelsen. Den är prövad, bland
   annat mot Larks egen kontroll på 302 filer.
+- Att reglerna i `spec/languages.pdf` säger samma sak som de i Lean. Bara namnen jämförs, och att
+  ingen regel saknas.
 - Att en sats läses rätt ur filen. Det är prövat, bland annat med 18 satser som ska underkännas och
   som alla gör det.
 - Att den kubiska kärnan bara godtar riktiga bevis. Den är prövad med 208 falska satser, som alla
   underkänns.
 - Att `lcorecheck` läser filen rätt, eller att den hittar alla riktiga bevis. Ett nej kan vara fel.
-  Den är jämförd med C-kärnan på 41 riktiga definitioner, 35 falska och omkring 1 700 ändrade. `ua`,
-  cirkeln och egna datatyper ligger utanför.
+  Den är jämförd med C-kärnan på 95 riktiga definitioner, 86 falska och omkring 3 900 ändrade.
+  Definitioner för alla universumnivåer ingår. `ua` och cirkeln ligger utanför. Egna datatyper
+  (`data`) översätts till W-typer, och översättningen går genom samma kontroll.
 - Hela univalensen, alltså att `ua` själv är en ekvivalens.
 
 ## Köra
@@ -54,8 +89,10 @@ eftersom identitetsbevis är unika där.
 lake build               # kontrollerar alla Lean-bevis
 ./lcore-hott/run.sh      # kärnan med univalens som axiom
 ./lcore-check/run.sh     # den bevisade kontrollen, jämförd med C-kärnan
+./lcore-prove/run.sh     # bevisspråket och dess bibliotek, prövade av båda
 ./lcore-cubical/run.sh   # den kubiska kärnan
 ./lark-check/run.sh      # prövar Lark-filer
+./spec/run.sh            # bygger specifikationen, kräver också tectonic
 ```
 
 Det kräver Lean 4.37.1, en C-kompilator och Python 3. `lcore-probes/run.sh`,

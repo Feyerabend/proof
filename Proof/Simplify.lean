@@ -44,7 +44,7 @@ theorem funOf_ok {Γ g : Ctx} {t : Ty} (m : Emb Γ g) (k : Option Nat) (e : A Γ
     have hv : v.1 = _ := hv.unique (.val .lam)
     have := D.ap_ev v x
     rw [hv] at this
-    have := this.after (.beta x.2.1)
+    have := this.after (Step.beta x.2.1)
     rwa [subst_inst] at this
   case case2 ih => exact ih hm h hv
   case case3 ih => exact ih hm h hv

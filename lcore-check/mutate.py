@@ -11,30 +11,35 @@ step = int(sys.argv[4]) if len(sys.argv) > 4 else 1
 lines = [l for l in open(library).read().splitlines() if l.strip() and not l.startswith("--")]
 swaps = {"true": "false", "false": "true", "zero": "(succ zero)", "Nat": "Bool", "Bool": "Nat",
          "Unit": "Empty", "Empty": "Unit", "inl": "inr", "inr": "inl", "fst": "snd", "snd": "fst",
-         "Type": "Type_1", "Type_1": "Type", "star": "zero", "Π": "Σ", "Σ": "Π"}
+         "Type": "Type_1", "Type_1": "Type", "star": "zero", "Π": "Σ", "Σ": "Π", "Level": "Nat",
+         "lzero": "(lsuc lzero)", "lsuc": "succ"}
 word = re.compile(r"[A-Za-z_][A-Za-z0-9_']*|Π|Σ")
 
 def damaged():
     for i, line in enumerate(lines):
-        name, body = line.split(" = ", 1)
+        sign = " = " if line.startswith(":let") else " "
+        head, body = (line.split(" = ", 1) if sign == " = " else ("data", line.split(" ", 1)[1]))
         found = list(word.finditer(body))
-        bound = sorted({m.group(1) for m in re.finditer(r"\((\w+) :", body)} |
+        bound = sorted({m.group(1) for m in re.finditer(r"[(,] ?(\w+) :", body)} |
                        {x for m in re.finditer(r"\\([^.]*)\.", body) for x in m.group(1).split()} - {"_"})
         for m in found:
             w = m.group()
-            others = [swaps[w]] if w in swaps else [b for b in bound if b != w][:3] if w in bound else []
+            if w.startswith("Type_") and w[5:] in bound:
+                others = ["Type", f"Type_(lsuc {w[5:]})"] + [f"Type_{b}" for b in bound if b != w[5:]][:2]
+            else:
+                others = [swaps[w]] if w in swaps else [b for b in bound if b != w][:3] if w in bound else []
             for o in others:
-                yield i, body[:m.start()] + o + body[m.end():]
+                yield i, (":let it" if sign == " = " else head) + sign + body[:m.start()] + o + body[m.end():]
 
 def judge(case):
-    i, term = case
-    text = "\n".join(lines[:i] + [":let it = " + term]) + "\n"
+    i, command = case
+    text = "\n".join(lines[:i] + [command]) + "\n"
     with tempfile.NamedTemporaryFile("w", suffix=".lcore", delete=False) as f:
         f.write(text)
     a = subprocess.run([checker, f.name], capture_output=True, text=True, timeout=60)
     b = subprocess.run([kernel], input=text, capture_output=True, text=True, timeout=60)
     os.unlink(f.name)
-    return a.returncode, b.returncode, lines[i].split()[1], term
+    return a.returncode, b.returncode, lines[i].split()[1], command.removeprefix(":let it = ")
 
 cases = list(damaged())[::step]
 with ThreadPoolExecutor(8) as pool:

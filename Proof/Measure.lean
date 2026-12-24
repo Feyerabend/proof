@@ -14,53 +14,7 @@ length is not negative. `MD.all` checks such a consequence by structural inducti
 -/
 
 namespace Proof.Lark.Checker
-
-/-! ## Predicates without bound numbers -/
-
-/-- `t` with all bound numbers set to 0. -/
-def Tm.ground : Tm V → Tm V
-  | .lit n   => .lit n
-  | .gh _    => .lit 0
-  | .var v   => .var v
-  | .add s t => .add s.ground t.ground
-  | .sub s t => .sub s.ground t.ground
-  | .mul n t => .mul n t.ground
-
-def P.ground : P V → P V
-  | .tt      => .tt
-  | .le s t  => .le s.ground t.ground
-  | .eq s t  => .eq s.ground t.ground
-  | .ne s t  => .ne s.ground t.ground
-  | .and p q => .and p.ground q.ground
-  | .or p q  => .or p.ground q.ground
-
-theorem Tm.eval_ground (ρ ρ' : Nat → Int) (η : V → Int) :
-    ∀ t : Tm V, t.ground.eval ρ η = t.ground.eval ρ' η
-  | .lit _ | .gh _ | .var _ => rfl
-  | .add s t | .sub s t => by simp only [ground, eval, s.eval_ground ρ ρ', t.eval_ground ρ ρ']
-  | .mul _ t => by simp only [ground, eval, t.eval_ground ρ ρ']
-
-theorem P.holds_ground (ρ ρ' : Nat → Int) (η : V → Int) :
-    ∀ p : P V, p.ground.holds ρ η = p.ground.holds ρ' η
-  | .tt => rfl
-  | .le s t | .eq s t | .ne s t => by
-    simp only [ground, holds, Tm.eval_ground ρ ρ']
-  | .and p q | .or p q => by simp only [ground, holds, p.holds_ground ρ ρ', q.holds_ground ρ ρ']
-
-/-- Compute whether `p` holds. -/
-def P.test (ρ : Nat → Int) (η : V → Int) : P V → Bool
-  | .tt      => true
-  | .le s t  => decide (s.eval ρ η ≤ t.eval ρ η)
-  | .eq s t  => decide (s.eval ρ η = t.eval ρ η)
-  | .ne s t  => decide (s.eval ρ η ≠ t.eval ρ η)
-  | .and p q => p.test ρ η && q.test ρ η
-  | .or p q  => p.test ρ η || q.test ρ η
-
-theorem P.test_ok (ρ : Nat → Int) (η : V → Int) :
-    ∀ p : P V, p.test ρ η = true ↔ p.holds ρ η
-  | .tt => by simp [test, holds]
-  | .le s t | .eq s t | .ne s t => by simp [test, holds]
-  | .and p q | .or p q => by simp [test, holds, p.test_ok, q.test_ok]
+open Predicate
 
 /-! ## The trees -/
 
@@ -174,7 +128,7 @@ theorem leaf_ok {inv : Nat → P Nat} {q : P Nat} {es : List (ML (Atom (t :: c))
     q.ground.holds ρ ((leaf es).eval η w) := by
   have hf := facts_ok ρ (leaf es) η w
   generalize (leaf es).eval η w = o at hf ⊢
-  have := entail_sound h (ρ := ρ) (η := IEnv.cons o (η.cons w.obs)) (by
+  have := entail_sound h (ρ := ρ) (η := (IEnv.cons o (η.cons w.obs)).num) (by
     refine ⟨?_, ?_⟩
     · rw [holds_wk]
       refine ⟨by rw [holds_wk]; exact hc, ?_⟩

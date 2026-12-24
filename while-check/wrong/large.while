@@ -1,0 +1,4 @@
+-- the number 101 is too large
+ensures 101 * r >= 0
+
+r := x * x

@@ -1,0 +1,5 @@
+import logic
+
+def int_leq (x y : Sum Nat Nat) : Bool := true
+
+theorem need1 (x : Int) : int_leq (inl 0) (int_mul (int_mul x x) x) = true := refl true

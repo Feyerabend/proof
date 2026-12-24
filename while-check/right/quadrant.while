@@ -1,0 +1,8 @@
+-- Two questions about the sign of a product, one on each path
+requires x >= 0 and y >= 0 or x <= 0 and y <= 0
+ensures r >= 0 and (z = r or z = -r)
+
+if x < 0 then
+  r := -x * -y; z := -r
+else if y != 0 then r := x * y; z := r else r := 0; z := 0 end
+end

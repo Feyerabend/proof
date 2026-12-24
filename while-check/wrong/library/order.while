@@ -1,0 +1,5 @@
+-- int.prove: Int is rejected
+-- There is another int.prove beside the program, which does not take the place of the library's.
+ensures 0 <= r
+
+r := x * x * x

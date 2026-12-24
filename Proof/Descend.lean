@@ -17,100 +17,21 @@ variable [Decls]
 
 /-! ## Programs that are good for `k` steps -/
 
-/-- After at most `k` steps the program is either a good value or can take another step. -/
-def SemE (V : Nat → Expr [] t → Prop) (k : Nat) (e : Expr [] t) : Prop :=
-  ∀ j e', j ≤ k → Steps j e e' → (IsVal e' ∧ V (k - j) e') ∨ ∃ e'', Step e' e''
-
-section SemE
-variable {V : Nat → Expr [] t → Prop}
-
-theorem SemE.now (h : SemE V k e) : (IsVal e ∧ V k e) ∨ ∃ e', Step e e' :=
-  h 0 e (Nat.zero_le _) .refl
-
-theorem SemE.step (h : SemE V (k + 1) e) (s : Step e e') : SemE V k e' := by
-  intro j e'' hj hs
-  have := h (j + 1) e'' (Nat.succ_le_succ hj) (.cons s hs)
-  rwa [Nat.add_sub_add_right] at this
-
-theorem SemE.ofVal (hv : IsVal e) (h : V k e) : SemE V k e := by
-  intro j e' _ hs
-  cases hs with
-  | refl => exact .inl ⟨hv, h⟩
-  | cons s _ => exact (hv.no_step s).elim
-
-theorem SemE.ofStep (hs : ∃ e', Step e e')
-    (h : ∀ i e', k = i + 1 → Step e e' → SemE V i e') : SemE V k e := by
-  intro j e' hj hr
-  cases hr with
-  | refl => exact .inr hs
-  | @cons _ _ m _ s hr =>
-    obtain ⟨i, rfl⟩ : ∃ i, k = i + 1 := ⟨k - 1, by omega⟩
-    have := h i _ rfl s m e' (by omega) hr
-    rwa [Nat.add_sub_add_right]
-
-theorem SemE.imp {W : Nat → Expr [] t → Prop}
-    (h : SemE V k e) (f : ∀ j v, j ≤ k → V j v → W j v) : SemE W k e := by
-  intro j e' hj hs
-  rcases h j e' hj hs with ⟨hv, h⟩ | h
-  · exact .inl ⟨hv, f _ _ (Nat.sub_le _ _) h⟩
-  · exact .inr h
-
-/-- Like `imp`, when the value may be used. -/
-theorem SemE.bindVal {W : Nat → Expr [] t → Prop}
-    (h : SemE V k e) (f : ∀ j v, j ≤ k → IsVal v → V j v → W j v) : SemE W k e := by
-  intro j e' hj hs
-  rcases h j e' hj hs with ⟨hv, h⟩ | h
-  · exact .inl ⟨hv, f _ _ (Nat.sub_le _ _) hv h⟩
-  · exact .inr h
-
-/-- Bind over an evaluation context `C`. The hypothesis `inv` is the positive inversion that
-lcore could not express. -/
-theorem SemE.bind {W : Nat → Expr [] s → Prop} (C : Expr [] t → Expr [] s)
-    (cong : ∀ {e e'}, Step e e' → Step (C e) (C e'))
-    (inv : ∀ {e x}, ¬ IsVal e → Step (C e) x → ∃ e', Step e e' ∧ x = C e')
-    (h : SemE V k e)
-    (hC : ∀ j v, j ≤ k → IsVal v → V j v → SemE W j (C v)) : SemE W k (C e) := by
-  induction k generalizing e with
-  | zero =>
-    rcases h.now with ⟨hv, h⟩ | ⟨e', s⟩
-    · exact hC _ _ (Nat.le_refl _) hv h
-    · exact .ofStep ⟨_, cong s⟩ (fun _ _ h => nomatch h)
-  | succ k ih =>
-    rcases h.now with ⟨hv, h⟩ | ⟨e', s⟩
-    · exact hC _ _ (Nat.le_refl _) hv h
-    · refine .ofStep ⟨_, cong s⟩ ?_
-      intro i x hi sx
-      cases hi
-      obtain ⟨e₁, s₁, rfl⟩ := inv (fun hv => hv.no_step s) sx
-      exact ih (h.step s₁) (fun j v hj => hC j v (Nat.le_succ_of_le hj))
-
-theorem SemE.head (s : Step e e₁) (h : ∀ i, k = i + 1 → SemE V i e₁) : SemE V k e :=
-  .ofStep ⟨_, s⟩ fun i _ hi s' => s.det s' ▸ h i hi
-
-theorem SemE.and {W : Nat → Expr [] t → Prop} (h : SemE V k e) (h' : SemE W k e) :
-    SemE (fun i v => V i v ∧ W i v) k e := by
-  intro j e' hj hs
-  rcases h j e' hj hs with ⟨hv, h⟩ | h
-  · rcases h' j e' hj hs with ⟨_, h'⟩ | ⟨_, s⟩
-    · exact .inl ⟨hv, h, h'⟩
-    · exact (hv.no_step s).elim
-  · exact .inr h
+/-- After at most `k` steps the program is either a good value or can take another step. The
+rules for it are in `Proof.Language`, except those for Lark's own constructions. -/
+abbrev SemE (V : Nat → Expr [] t → Prop) (k : Nat) (e : Expr [] t) : Prop := Proof.SemE V k e
 
 /-- Without promises, progress is enough: a typed program never gets stuck. -/
-theorem SemE.all {V : Int → Nat → Expr [] t → Prop} (h : ∀ n, SemE (V n) k e) :
-    SemE (fun j v => IsVal v ∧ ∀ n, V n j v) k e := by
-  intro j e' hj hs
-  rcases h 0 j e' hj hs with ⟨hv, _⟩ | h'
-  · refine .inl ⟨hv, hv, fun n => ?_⟩
-    rcases h n j e' hj hs with ⟨_, h⟩ | ⟨_, s⟩
-    · exact h
-    · exact (hv.no_step s).elim
-  · exact .inr h'
-
 theorem SemE.ofTyped (e : Expr [] t) : SemE (fun _ => IsVal) k e :=
   fun _ e' _ _ => (progress e').imp (fun h => ⟨h, h⟩) id
 
-end SemE
+/-- `SemE.inside` for a construction `C` in Lark. The hypothesis `inv` is the positive inversion
+that lcore could not express. -/
+theorem _root_.Proof.SemE.bind {V : Nat → Expr [] t → Prop} {W : Nat → Expr [] s → Prop}
+    (C : Expr [] t → Expr [] s) (cong : ∀ {e e'}, Step e e' → Step (C e) (C e'))
+    (inv : ∀ {e x}, ¬ IsVal e → Step (C e) x → ∃ e', Step e e' ∧ x = C e')
+    (h : SemE V k e) (hC : ∀ j v, j ≤ k → IsVal v → V j v → SemE W j (C v)) : SemE W k (C e) :=
+  h.inside C cong inv hC
 
 /-! ## Inversion per context -/
 

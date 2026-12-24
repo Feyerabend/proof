@@ -1,4 +1,5 @@
 import Theorems
+import ProveWrite
 
 /-!
 # Theorems as terms for lcore
@@ -13,15 +14,19 @@ with the types and functions they use. lcore then checks them without any help f
 | `induction`, `cases` | `indrec` or `boolrec`, with a theorem as the result |
 | `compute` | `refl` |
 | `rewrite` | `tr`, which is `J` |
+| `+ - *` and comparisons of integers | `int_add`, `int_leq` and so on, from the library of `lcoreprove` |
+| `arith` | theorems of its own about any integers, proved by the `arith` of `lcoreprove` |
+| a condition in front | an argument, which is a proof that the condition is `true` |
 
-There is no counterpart to `arith`, and none to arithmetic and comparisons. Theorems that need
-them, or a condition, are left out with a comment that says why.
+There is no counterpart to division, and none to decimal numbers and texts. Theorems that need them,
+or a step that is not found here, are left out with a comment that says why.
 
 Nothing here is proved, and nothing has to be: a proof that is written wrongly is turned down by
 lcore. What must be read is the types, the functions and what the theorems say.
 -/
 
 namespace LarkCheck.Lcore
+open Prove.Write
 
 deriving instance BEq for Typ, Ex
 
@@ -35,6 +40,8 @@ inductive Tm
   | con (t : Typ) (c : Nat) (as : List Tm)
   /-- The function with this number. -/
   | fn (i : Nat)
+  /-- A function in the library of `lcoreprove`. -/
+  | lib (f : String)
   | app (f : Tm) (as : List Tm)
   /-- `r` is the type of the answer. -/
   | ite (r : Typ) (c a b : Tm)
@@ -63,6 +70,8 @@ structure Thm where
   src  : String
   name : String
   ps   : List (String × Typ)
+  /-- What must be `true` for the two sides to be equal. -/
+  cond : Option Tm
   ty   : Typ
   l    : Tm
   r    : Tm
@@ -76,28 +85,22 @@ structure St where
   /-- The variables in the definition being written, and in all definitions. -/
   vars  : List String := []
   all   : List String := []
+  /-- The words that cannot be names. -/
+  taken : List String := []
+  library : Thunk (Except String Library)
+  /-- What `arith` has shown: the text for `lcoreprove`, and the name. -/
+  lemmas : List (String × String) := []
 
 abbrev W := StateT St (Except String)
 
-def reserved : List String :=
-  ["ua", "uabeta", "funext", "Nat", "zero", "succ", "natrec", "Bool", "true", "false", "boolrec",
-   "Id", "refl", "J", "fst", "snd", "Type", "W", "sup", "wrec", "Empty", "abort", "Unit", "star",
-   "unitrec", "Sum", "inl", "inr", "case", "trunc", "trint", "squash", "truncrec", "S1", "base",
-   "loop", "S1rec", "S1ind", "S1indloop", "S1recloop", "indrec", "data", "where", "Pi", "fn",
-   "lzero", "lsuc", "lmax", "Level", "Int", "sym", "tr"]
-
 /-! ## Names -/
 
-partial def pick (used : List String) (x : String) (n : Nat := 0) : String :=
-  let y := if n == 0 then x else s!"{x}{n}"
-  if used.contains y || y.startsWith "Type_" then pick used x (n + 1) else y
-
 def newVar (x : String) : W String := modifyGet fun s =>
-  let y := pick (reserved ++ s.globs ++ s.vars) (if x == "_" then "x" else x)
+  let y := fresh (s.taken ++ s.globs ++ s.vars) (if x == "_" then "x" else x)
   (y, { s with vars := y :: s.vars, all := y :: s.all })
 
 def newGlob (x : String) : W String := modifyGet fun s =>
-  let y := pick (reserved ++ s.globs ++ s.all) x
+  let y := fresh (s.taken ++ s.globs ++ s.all) x
   (y, { s with globs := y :: s.globs })
 
 /-- The variables of `m` are its own. -/
@@ -118,8 +121,6 @@ partial def tag : Typ → String
   | .fn a b => s!"to_{tag a}_{tag b}"
   | .unit => "Unit"
   | _ => "T"
-
-def noArith (what : String) : W α := throw s!"{what} has no counterpart in lcore"
 
 mutual
 /-- A type in lcore. Types that are met for the first time are defined. -/
@@ -156,12 +157,6 @@ partial def dataOf (E : Env) (t : Typ) : W Data := do
   return d
 end
 
-def pis (ps : List (String × String)) (r : String) : String :=
-  ps.foldr (fun (x, t) r => s!"Π({x} : {t}). {r}") r
-
-def lams (xs : List String) (b : String) : String :=
-  if xs.isEmpty then b else s!"\\{" ".intercalate xs}. {b}"
-
 /-! ## Printing -/
 
 /-- How calls to the function being defined are written: its number, which argument it takes
@@ -171,35 +166,25 @@ structure Self where
   arg : Nat
   ih  : List (String × String)
 
-def paren (xs : List String) : String :=
-  match xs with
-  | [x] => x
-  | xs => s!"({" ".intercalate xs})"
-
-partial def nat : Nat → String
-  | 0 => "zero"
-  | n + 1 => s!"(succ {nat n})"
-
 partial def show' (E : Env) (self : Option Self) : Tm → W String
   | .var x => return x
   | .unit => return "star"
   | .bool b => return toString b
-  | .int n => do
-    if n.natAbs > 100 then throw s!"the number {n} is too large"
-    return if n < 0 then s!"(inr {nat (n.natAbs - 1)} : Int)" else s!"(inl {nat n.natAbs} : Int)"
+  | .int n => int true n
   | .con t c as => do
     let d ← dataOf E t
-    return paren ((d.cons.getD c default).1 :: (← as.mapM (show' E self)))
+    return joined ((d.cons.getD c default).1 :: (← as.mapM (show' E self)))
   | .fn i => do
     if self.any (·.num == i) then throw "a function that uses itself without calling itself"
     return (← get).fns[i]!.name
+  | .lib f => return f
   | .app (.fn i) as => do
     if let some s := self then if s.num == i then
       let some (.var x) := as[s.arg]? | throw "a recursive call for something that is not a part"
       let some h := s.ih.lookup x | throw "a recursive call for something that is not a part"
-      return paren (h :: (← (as.eraseIdx s.arg).mapM (show' E self)))
-    return paren ((← get).fns[i]!.name :: (← as.mapM (show' E self)))
-  | .app f as => do return paren ((← show' E self f) :: (← as.mapM (show' E self)))
+      return joined (h :: (← (as.eraseIdx s.arg).mapM (show' E self)))
+    return joined ((← get).fns[i]!.name :: (← as.mapM (show' E self)))
+  | .app f as => do return joined ((← show' E self f) :: (← as.mapM (show' E self)))
   | .ite r c a b => do
     return s!"(boolrec (\\_. {← ty E r} : Π(_ : Bool). Type) {← show' E self a} {← show' E self b} {← show' E self c})"
   | .split t r e arms => do
@@ -286,7 +271,26 @@ partial def term (E : Env) (ds : List Decl) (S : Scope) (t : Typ) (e : Ex) : W T
         | .tup ps => return ← fields S ps ts a
         | _ => throw "a pattern inside a pattern"
       throw "a case is missing")
-  | .bin .. | .neg _ => noArith "arithmetic"
+  | .neg a => return .app (.lib "int_minus") [← term E ds S (.con "Int" []) a]
+  | .bin o a b =>
+    let int := Typ.con "Int" []
+    let u ← known (typeOf E S.types a <|> typeOf E S.types b)
+    unless u == int do throw s!"arithmetic or a comparison for {u.dump}"
+    let x ← term E ds S int a
+    let y ← term E ds S int b
+    let call (f : String) (x y : Tm) : Tm := .app (.lib f) [x, y]
+    let less (x y : Tm) := call "int_leq" (call "int_add" x (.int 1)) y
+    match o with
+    | .add => return call "int_add" x y
+    | .sub => return call "int_sub" x y
+    | .mul => return call "int_mul" x y
+    | .le => return call "int_leq" x y
+    | .ge => return call "int_leq" y x
+    | .lt => return less x y
+    | .gt => return less y x
+    | .eq => return call "int_same" x y
+    | .ne => return .ite (.con "Bool" []) (call "int_same" x y) (.bool false) (.bool true)
+    | _ => throw "division has no counterpart in lcore"
   | .flt _ | .str _ => throw "a decimal number or a text"
   | .lam .. => throw "a function without a name"
   | .app .. => throw "a call to something without a name"
@@ -429,6 +433,14 @@ where
         | some e => if as.length == n then e else match e with
           | .app g bs => apply g (bs ++ as.drop n)
           | g => apply g (as.drop n)
+    | true, .lib f => match f, as with
+      | "int_minus", [.int a] => .int (-a)
+      | "int_add", [.int a, .int b] => .int (a + b)
+      | "int_sub", [.int a, .int b] => .int (a - b)
+      | "int_mul", [.int a, .int b] => .int (a * b)
+      | "int_leq", [.int a, .int b] => .bool (a ≤ b)
+      | "int_same", [.int a, .int b] => .bool (a == b)
+      | _, _ => stay
     | _, _ => stay
 
 def put (run : Bool) (env : List (String × Tm)) (e : Tm) : W Tm := do
@@ -448,7 +460,28 @@ partial def Tm.swap (e a b : Tm) : Tm := if e == a then b else match e with
   | .ite r c x y => .ite r (c.swap a b) (x.swap a b) (y.swap a b)
   | e => e
 
+def Tm.has (e a : Tm) : Bool := e.any (· == a)
+
+def Tm.literal : Tm → Bool
+  | .unit | .bool _ | .int _ | .con .. => true
+  | _ => false
+
+/-- A condition in `e` that has no condition inside. -/
+partial def Tm.choice (e : Tm) : Option Tm := match e with
+  | .ite _ c _ _ => c.choice <|> some c
+  | .con _ _ as => as.findSome? choice
+  | .app f as => f.choice <|> as.findSome? choice
+  | _ => none
+
 /-! ## Proofs -/
+
+/-- `proof` shows that `l = r`, or with a condition that `l = r` if it is `true`. -/
+structure Known where
+  cond  : Option Tm := none
+  ty    : Typ
+  l     : Tm
+  r     : Tm
+  proof : String
 
 /-- The goal `l = r` in the type `ty`, and what can be used. -/
 structure Goal where
@@ -456,6 +489,7 @@ structure Goal where
   ty    : Typ
   l     : Tm
   r     : Tm
+  known : List Known := []
   /-- The theorem being proved by induction, which parameter, and for each part the name of the
   theorem for that part. -/
   self  : Option (Thm × Nat × List (Tm × String)) := none
@@ -466,17 +500,175 @@ variable (E : Env) (ds : List Decl)
 def idS (t : Typ) (l r : Tm) : W String := do
   return s!"Id {← ty E t} {← show' E none l} {← show' E none r}"
 
+def isTrue (c : Tm) : W String := idS E (.con "Bool" []) c (.bool true)
+
+/-- `l = r`, after the condition if there is one. -/
+def says (cond : Option Tm) (t : Typ) (l r : Tm) : W String := do
+  let s ← idS E t l r
+  match cond with
+  | some c => return pis [("_", ← isTrue E c)] s
+  | none => return s
+
+def Known.says (f : Known) : W String := Lcore.says E f.cond f.ty f.l f.r
+def Goal.says (G : Goal) : W String := idS E G.ty G.l G.r
+
+def Known.map (g : Tm → W Tm) (f : Known) : W Known := do
+  return { f with cond := ← f.cond.mapM g, l := ← g f.l, r := ← g f.r }
+
 def Goal.set (G : Goal) (run : Bool) (env : List (String × Tm)) : W Goal := do
   return { G with
     l := ← put run env G.l, r := ← put run env G.r
     scope := ← G.scope.mapM fun (x, e, t) => return (x, ← put false env e, t)
+    known := ← G.known.mapM (·.map fun e => try put run env e catch _ => put false env e)
     self := ← G.self.mapM fun (T, k, ih) => return (T, k, ← ih.mapM fun (e, h) => return (← put false env e, h)) }
+
+def Goal.swap (G : Goal) (a b : Tm) : Goal := { G with l := G.l.swap a b, r := G.r.swap a b }
+def Known.swap (f : Known) (a b : Tm) : Known :=
+  { f with cond := f.cond.map (·.swap a b), l := f.l.swap a b, r := f.r.swap a b }
+
+def Goal.has (G : Goal) (a : Tm) : Bool := G.l.swap a (.var "") != G.l || G.r.swap a (.var "") != G.r
+def Known.has (f : Known) (a : Tm) : Bool := ([f.l, f.r] ++ f.cond.toList).any fun e => e.swap a (.var "") != e
 
 /-- The theorem `T` with `e` for parameter `k`, for all values of the others. -/
 def part (T : Thm) (k : Nat) (e : Tm) : W String := do
   let env := [((T.ps.getD k default).1, e)]
   let others ← (T.ps.eraseIdx k).mapM fun (x, t) => return (x, ← ty E t)
-  return pis others (← idS E T.ty (← put false env T.l) (← put false env T.r))
+  return pis others (← says E (← T.cond.mapM (put false env)) T.ty (← put false env T.l) (← put false env T.r))
+
+/-- From `eq : a = b` and `rest`, which is a proof for `b`, a proof for `a`. `goal` is given what
+stands in the place. -/
+def replace (t : Typ) (a b : Tm) (eq : String) (goal : Tm → W String) (rest : String) : W String := do
+  let us ← ty E t
+  let z ← newVar "z"
+  let (o, n) := (← show' E none a, ← show' E none b)
+  return s!"(tr {us} (\\{z}. {← goal (.var z)} : Π(_ : {us}). Type) {n} {o} {eq} {rest})"
+
+def turned (t : Typ) (a b : Tm) (eq : String) : W String := do
+  return s!"(turn {← ty E t} {← show' E none a} {← show' E none b} {eq})"
+
+/-- Compute the goal and what is known, use what is known in both, and go on with `k`. -/
+partial def simp (G : Goal) (k : Goal → W String) (fuel : Nat := 100) : W String := do
+  let G ← G.set true []
+  let settled := G.known.filterMap fun f => match f.cond with
+    | some (.bool false) => none
+    | some (.bool true) => some { f with cond := none, proof := s!"({f.proof} (refl true))" }
+    | none => if f.l == f.r then none else some f
+    | _ => some f
+  let G := { G with known := settled }
+  for f in G.known do
+    if let (none, Tm.bool a, Tm.bool _) := (f.cond, f.l, f.r) then
+      let p ← if a then pure f.proof else turned E f.ty f.l f.r f.proof
+      return s!"(abort ({← G.says E}) (true_not_false {p}))"
+  if fuel == 0 then return ← k G
+  for (f, i) in G.known.zipIdx do
+    if f.cond.isNone && !f.l.literal && !f.r.has f.l then
+      if G.has f.l then
+        let rest ← simp (G.swap f.l f.r) k (fuel - 1)
+        return ← replace E f.ty f.l f.r (← turned E f.ty f.l f.r f.proof)
+          (fun z => (G.swap f.l z).says E) rest
+      for (g, j) in G.known.zipIdx do
+        if i != j && g.has f.l then
+          let p ← replace E f.ty f.r f.l f.proof (fun z => (g.swap f.l z).says E) g.proof
+          return ← simp { G with known := G.known.set j { g.swap f.l f.r with proof := p } } k (fuel - 1)
+  k G
+
+/-- Cases on the truth value `e`, which is not a name. Each arm knows what `e` is. -/
+def onBool (G : Goal) (e : Tm) (arm : Bool → Goal → W String) : W String := do
+  let t := Typ.con "Bool" []
+  let goal ← G.says E
+  let h ← newVar "known"
+  let one (b : Bool) : W String := do
+    let p ← arm b { G with known := G.known ++ [{ ty := t, l := e, r := .bool b, proof := h }] }
+    return s!"(\\{h}. {p} : {pis [(h, ← idS E t e (.bool b))] goal})"
+  let z ← newVar "z"
+  let e' ← show' E none e
+  return s!"(boolrec (\\{z}. {pis [("_", ← idS E t e (.var z))] goal} : Π(_ : Bool). Type) {← one true} {← one false} {e'} (refl {e'}))"
+
+/-! ## Arithmetic -/
+
+/-- `e` as an integer for `lcoreprove`. What is not a sum becomes a variable. -/
+partial def number (e : Tm) : StateT (List Tm) W String := do
+  match e with
+  | .int n => int false n
+  | .app (.lib f) as => return s!"({" ".intercalate (f :: (← as.mapM number))})"
+  | e =>
+    let as ← get
+    if let some i := as.findIdx? (· == e) then return s!"x{i}"
+    set (as ++ [e])
+    return s!"x{as.length}"
+
+/-- `l = r` for `lcoreprove`, if it is about integers. -/
+def claim (t : Typ) (l r : Tm) : StateT (List Tm) W (Option String) := do
+  match t, l, r with
+  | .con "Int" [], l, r => return s!"{← number l} = {← number r}"
+  | _, .app (.lib f) as, .bool b => return s!"{← number (.app (.lib f) as)} = {b}"
+  | _, .bool b, .app (.lib f) as => return s!"{b} = {← number (.app (.lib f) as)}"
+  | _, _, _ => return none
+
+/-- The goal by arithmetic from what is known, or else from a contradiction in what is known. -/
+def linear (G : Goal) : W String := do
+  let work : StateT (List Tm) W (List (String × String) × Option String) := do
+    let hs ← G.known.filterMapM fun f => do
+      if f.cond.isSome then return none
+      return (← claim f.ty f.l f.r).map (·, f.proof)
+    return (hs, ← claim G.ty G.l G.r)
+  let ((hs, goal), atoms) ← work.run []
+  if goal.isNone && hs.isEmpty then throw "arith does not show the goal"
+  let xs := atoms.zipIdx.map fun (_, i) => s!"(x{i} : Int)"
+  let ps := hs.zipIdx.map fun ((h, _), i) => s!"(h{i} : {h})"
+  let text := s!"{" ".intercalate (xs ++ ps)} : {goal.getD "Empty"} by arith"
+  let name ← match (← get).lemmas.lookup text with
+    | some name => pure name
+    | none => do
+      let (st, defs) ← liftM (← get).library.get
+      let name ← newGlob "arith"
+      let (r, st) ← match do
+          let file ← Prove.Parse.file s!"theorem {name} {text}"
+          let some (_, c) := file.commands.head? | throw "no theorem"
+          c.run.run st with
+        | .ok r => pure r
+        | .error _ => throw "arith does not show the goal"
+      emit r.line
+      modify fun s => { s with library := .pure (.ok (st, defs)), lemmas := (text, name) :: s.lemmas }
+      pure name
+  let use := joined (name :: (← atoms.mapM (show' E none)) ++ hs.map (·.2))
+  if goal.isSome then return use
+  return s!"(abort ({← G.says E}) {use})"
+
+/-- `arith`: cases on the conditions, then the parts of the two sides, then `linear`. -/
+partial def arith (G : Goal) (fuel : Nat := 12) : W String := simp E G fun G => do
+  if G.l == G.r then return s!"(refl {← show' E none G.l})"
+  let known := G.known.filterMap fun f => if f.cond.isNone then f.l.choice <|> f.r.choice else none
+  let whole := if G.ty == .con "Bool" [] && !G.l.literal && !G.r.literal then some G.l else none
+  if let some c := G.l.choice <|> G.r.choice <|> known.head? <|> whole then
+    if fuel == 0 then throw "arith meets too many conditions"
+    return ← onBool E G c fun _ G => arith G (fuel - 1)
+  match G.l, G.r with
+  | .con t c as, .con _ c' bs =>
+    if c != c' then linear E G else
+    let ts := ((← dataOf E t).cons.getD c default).2
+    sides G (.con t c) ts as bs
+  | .app (.fn f) as, .app (.fn g) bs =>
+    try linear E G catch e =>
+      if f != g || as.length != bs.length then throw e
+      let ts := (← get).fns[f]!.ps.map (·.2)
+      if as.length > ts.length then throw e
+      sides G (.app (.fn f)) ts as bs
+  | _, _ => linear E G
+where
+  /-- One argument after the other is made the same. -/
+  sides (G : Goal) (f : List Tm → Tm) (ts : List Typ) (as bs : List Tm) : W String := do
+    let rec go : Nat → List Tm → W String
+      | 0, as => do return s!"(refl {← show' E none (f as)})"
+      | n + 1, as => do
+        let i := bs.length - (n + 1)
+        let (a, b, t) := (as.getD i default, bs.getD i default, ts.getD i default)
+        if a == b then return ← go n as
+        let p ← arith { G with ty := t, l := a, r := b } 12
+        replace E t a b (← turned E t a b p) (fun z => idS E G.ty (f (as.set i z)) (f bs)) (← go n (as.set i b))
+    go bs.length as
+
+/-! ## The steps -/
 
 /-- Names for the fields of each constructor of `d`, with the proof for that case. -/
 def caseArms (t : Typ) (d : Data) (as : List (Pat × Pf)) :
@@ -501,8 +693,8 @@ def caseArms (t : Typ) (d : Data) (as : List (Pat × Pf)) :
     return (i, xs, p)
 
 partial def proof (G : Goal) : Pf → W String
-  | .compute _ => return s!"(refl {← show' E none G.l})"
-  | .arith _ => noArith "arith"
+  | .compute _ => simp E G fun G => return s!"(refl {← show' E none G.l})"
+  | .arith _ => arith E G
   | .induction .. => throw "induction must be the first step"
   | .rewrite _ back name as p => do
     -- the theorem, with its two sides for these arguments
@@ -514,63 +706,71 @@ partial def proof (G : Goal) : Pf → W String
     let env := (T.ps.map (·.1)).zip as
     let strs ← as.mapM (show' E none)
     let use ← match me with
-      | none => pure (paren (T.name :: strs))
+      | none => pure (joined (T.name :: strs))
       | some (_, k, ih) => do
         let some h := as[k]?.bind fun a => ih.lookup a | throw s!"{name} is used for something that is not a part"
-        pure (paren (h :: strs.eraseIdx k))
+        pure (joined (h :: strs.eraseIdx k))
     let (l, r) := (← put false env T.l, ← put false env T.r)
-    let z ← newVar "z"
-    let has (e : Tm) := (G.l.swap e (.var z), G.r.swap e (.var z)) != (G.l, G.r)
-    let pickSide (e : Tm) : W Tm := do
-      if has e then return e
-      put true [] e
-    let us ← ty E T.ty
-    let old ← pickSide (if back then r else l)
-    let new := if back then l else r
-    let motive := s!"(\\{z}. {← idS E G.ty (G.l.swap old (.var z)) (G.r.swap old (.var z))} : Π(_ : {us}). Type)"
-    let (o, n) := (← show' E none old, ← show' E none new)
-    let eq := if back then use else s!"(sym {us} {o} {n} {use})"
-    let rest ← proof { G with l := G.l.swap old new, r := G.r.swap old new } p
-    return s!"(tr {us} {motive} {n} {o} {eq} {rest})"
+    let (old, new) := if back then (r, l) else (l, r)
+    if let some c := T.cond then
+      let c ← put false env c
+      let eq ← if back then do
+          let h ← newVar "known"
+          let is ← isTrue E c
+          pure s!"(\\{h}. {← turned E T.ty l r s!"({use} {h})"} : {pis [(h, is)] (← idS E T.ty r l)})"
+        else pure use
+      return ← simp E { G with known := G.known ++ [⟨some c, T.ty, old, new, eq⟩] } (proof · p)
+    let eq ← if back then turned E T.ty l r use else pure use
+    let old' ← if G.has old then pure old else try put true [] old catch _ => pure old
+    if G.has old' then
+      let there ← if back then pure use else turned E T.ty l r use
+      return ← replace E T.ty old' new there (fun z => (G.swap old' z).says E) (← proof (G.swap old' new) p)
+    -- it may be of use later, or for something else that is known
+    simp E { G with known := G.known ++ [⟨none, T.ty, old, new, eq⟩] } (proof · p)
   | .cases _ e as => do
-    let t ← known (typeOf E G.scope.types e)
+    let t ← Lcore.known (typeOf E G.scope.types e)
     let e ← term E ds G.scope t e
-    if t == .con "Bool" [] then
-      let z ← newVar "z"
-      let motive := s!"(\\{z}. {← idS E G.ty (G.l.swap e (.var z)) (G.r.swap e (.var z))} : Π(_ : Bool). Type)"
-      let arm (b : Bool) : W String := do
-        let some (_, p) := as.find? (·.1 == .bool b) | throw s!"the case {b} is missing"
-        let H ← match e with
-          | .var x => G.set false [(x, .bool b)]
-          | _ => pure { G with l := G.l.swap e (.bool b), r := G.r.swap e (.bool b) }
-        proof (← H.set true []) p
-      return s!"(boolrec {motive} {← arm true} {← arm false} {← show' E none e})"
-    let .var x := e | throw "cases on something that is not a name"
+    let arm (b : Bool) (G : Goal) : W String := do
+      let some (_, p) := as.find? (·.1 == .bool b) | throw s!"the case {b} is missing"
+      simp E G (proof · p)
+    let bool := t == .con "Bool" []
+    let .var x := e
+      | if bool then return ← onBool E G e arm else throw "cases on something that is not a name"
+    -- what is known about `x` is needed in each case about that case
+    let ihs : List (Thm × Nat × Tm × String) := match G.self with
+      | some (T, k, ih) => (ih.filter (·.1.has e)).map fun h => (T, k, h)
+      | none => []
+    let (about, rest) := G.known.partition fun f => ([f.l, f.r] ++ f.cond.toList).any (·.has e)
+    let about : List (String × Known) ← about.mapM fun f => do
+      return (f.proof, { f with proof := ← newVar "known" })
+    let known : List Known := rest ++ about.map (·.2)
+    let G := { G with known }
+    let hs : List String := ihs.map (·.2.2.2) ++ about.map (·.2.proof)
+    let goal (c : Tm) : W String := do
+      let env := [(x, c)]
+      let a ← ihs.mapM fun (T, k, a, h) => return (h, ← part E T k (← put false env a))
+      let b ← about.mapM fun (_, f) => return (f.proof, ← (← f.map (put false env)).says E)
+      return pis (a ++ b) (← idS E G.ty (← put false env G.l) (← put false env G.r))
+    let args := " ".intercalate (x :: (ihs.map (·.2.2.2) ++ about.map (·.1)))
+    if bool then
+      let one (b : Bool) : W String := do
+        return s!"({lams hs (← arm b (← G.set false [(x, .bool b)]))} : {← goal (.bool b)})"
+      return s!"(boolrec (\\{x}. {← goal e} : Π(_ : Bool). Type) {← one true} {← one false} {args})"
     let d ← dataOf E t
-    -- what is known about `x` by induction is needed in each case about that case
-    let ih := (G.self.bind fun (T, k, ih) => (ih.lookup e).map ((T, k, ·)))
-    let goal (e : Tm) (G : Goal) : W String := do
-      let g ← idS E G.ty G.l G.r
-      match ih with
-      | some (T, k, h) => return pis [(h, ← part E T k e)] g
-      | none => return g
-    let motive := s!"(\\{x}. {← goal e G} : Π(_ : {d.name}). Type)"
-    let hs := match ih with | some (_, _, h) => [h] | none => []
     let arms ← (← caseArms E t d as).mapM fun (i, xs, p) => do
       let c := Tm.con t i (xs.map fun (_, y, _) => Tm.var y)
       let H ← G.set false [(x, c)]
       let H := { H with scope := (xs.map fun ((x, y, u) : String × String × Typ) => (x, Tm.var y, u)).reverse ++ H.scope }
       let ps ← xs.mapM fun (_, y, u) => do
         let here := (y, ← ty E u)
-        if u == t then return [here, ("_", ← goal (.var y) (← G.set false [(x, .var y)]))]
+        if u == t then return [here, ("_", ← goal (.var y))]
         else return [here]
       let ps := ps.flatten
-      return s!"({lams (ps.map (·.1) ++ hs) (← proof (← H.set true []) p)} : {pis ps (← goal c H)})"
-    return s!"(indrec {d.name} {motive} {" ".intercalate (arms ++ x :: hs)})"
+      return s!"({lams (ps.map (·.1) ++ hs) (← simp E H (proof · p))} : {pis ps (← goal c)})"
+    return s!"(indrec {d.name} (\\{x}. {← goal e} : Π(_ : {d.name}). Type) {" ".intercalate arms} {args})"
 
 def theorem' (T : ThmD) : W Unit := do
   if (← get).thms.any (·.src == T.name) then throw "there is already a theorem with that name"
-  if T.cond.isSome then throw "a condition"
   let ps ← T.ps.mapM fun (x, t) => do
     let some t := t | throw s!"the parameter {x} has no type"
     if t.hasVar then throw s!"the type of {x} has a type variable"
@@ -581,13 +781,17 @@ def theorem' (T : ThmD) : W Unit := do
     | a, b => a <|> b)
   let l ← put false [] (← term E ds scope t T.l)
   let r ← put false [] (← term E ds scope t T.r)
+  let cond ← T.cond.mapM fun c => do put false [] (← term E ds scope (.con "Bool" []) c)
   let ps := ps.map (·.2)
   let name ← newGlob T.name
-  let me : Thm := ⟨T.name, name, ps, t, l, r⟩
+  let me : Thm := ⟨T.name, name, ps, cond, t, l, r⟩
   let qs ← ps.mapM fun (x, t) => return (x, ← ty E t)
   let xs := ps.map (·.1)
-  let says ← idS E t l r
-  let G : Goal := { scope, ty := t, l, r }
+  let says ← says E cond t l r
+  let h ← newVar "known"
+  let hs := if cond.isSome then [h] else []
+  let known := cond.toList.map fun c => { ty := .con "Bool" [], l := c, r := .bool true, proof := h }
+  let G : Goal := { scope, ty := t, l, r, known }
   let body ← match T.pf with
     | .induction _ x as => do
       let some k := T.ps.findIdx? (·.1 == x) | throw s!"{x} is not a parameter"
@@ -607,12 +811,12 @@ def theorem' (T : ThmD) : W Unit := do
         let H := { H with
           self := some (me, k, ih)
           scope := (zs.map fun ((x, y, u) : String × String × Typ) => (x, Tm.var y, u)).reverse ++ H.scope }
-        let concl := pis others (← idS E t H.l H.r)
-        let b ← proof E ds (← H.set true []) p
-        return s!"({lams (fs.reverse.map (·.1) ++ others.map (·.1)) b} : {pis fs.reverse concl})"
-      pure s!"indrec {d.name} (\\{y}. {pis others says} : Π(_ : {d.name}). Type) {" ".intercalate arms} {" ".intercalate (y :: others.map (·.1))}"
+        let concl ← part E me k (.con u i (zs.map fun (_, z, _) => Tm.var z))
+        let b ← simp E H (proof E ds · p)
+        return s!"({lams (fs.reverse.map (·.1) ++ others.map (·.1) ++ hs) b} : {pis fs.reverse concl})"
+      pure s!"indrec {d.name} (\\{y}. {pis others says} : Π(_ : {d.name}). Type) {" ".intercalate arms} {" ".intercalate (y :: others.map (·.1) ++ hs)}"
     | p => proof E ds G p
-  emit s!":let {name} = ({lams xs body} : {pis qs says})"
+  emit s!":let {name} = ({lams (xs ++ hs) body} : {pis qs says})"
   modify fun s => { s with thms := me :: s.thms }
 
 end
@@ -621,19 +825,28 @@ def prelude : List String := [
   "-- Int: inl n is n, and inr n is -(n+1)",
   ":let Int = (Sum Nat Nat : Type)",
   "-- rewriting: from x = y and P x follows P y",
-  ":let sym = (\\A x y p. J A x (\\w _. Id A w x : Π(w : A). Π(_ : Id A x w). Type) (refl x) y p : Π(A : Type). Π(x : A). Π(y : A). Π(_ : Id A x y). Id A y x)",
+  ":let turn = (\\A x y p. J A x (\\w _. Id A w x : Π(w : A). Π(_ : Id A x w). Type) (refl x) y p : Π(A : Type). Π(x : A). Π(y : A). Π(_ : Id A x y). Id A y x)",
   ":let tr = (\\A P x y p u. J A x (\\w _. P w : Π(w : A). Π(_ : Id A x w). Type) u y p : Π(A : Type). Π(P : Π(_ : A). Type). Π(x : A). Π(y : A). Π(_ : Id A x y). Π(_ : P x). P y)"]
 
 /-- The file for lcore, one definition on each line. -/
-def file (E : Env) (ds : List Decl) (ts : List ThmD) : List String := Id.run do
-  let mut st : St := {}
-  let mut out := prelude
+def file (E : Env) (ds : List Decl) (ts : List ThmD) : Except String (List String) := do
+  let cs ← Prove.commandsFor "int"
+  let names := cs.flatMap (·.introduces)
+  let library := Thunk.mk fun _ => Prove.runAll cs
+  let mut st : St := { taken := reserved ++ names, library }
+  let mut out := []
   for T in ts do
     match (ownVars (theorem' E ds T)).run { st with out := #[] } with
     | .ok (_, s) =>
       out := out ++ ["", s!"-- theorem {T.name}"] ++ s.out.toList
       st := s
     | .error e => out := out ++ ["", s!"-- theorem {T.name}: left out: {e}"]
-  return out
+  let used : Std.HashSet String := .ofList ((out.filter (!·.startsWith "--")).flatMap words)
+  let lines ← if names.any fun x => x != "Int" && used.contains x then
+      let (_, defs) ← st.library.get
+      pure (["", "-- from the library of lcoreprove"] ++
+        needed (defs.filter (·.1 != ["Int"])) (out.filter (!·.startsWith "--")))
+    else pure []
+  return prelude ++ lines ++ out
 
 end LarkCheck.Lcore

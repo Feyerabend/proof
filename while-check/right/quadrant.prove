@@ -1,0 +1,28 @@
+import signs
+
+theorem either_true (a b : Bool) (p : or a b = true) : Sum (a = true) (b = true)
+  by cases a with
+  | true => exact inl (refl true)
+  | false => exact inr p
+  end
+
+theorem need1 (x y : Int)
+  (h1 : or (and (int_leq (inl 0) x) (int_leq (inl 0) y)) (and (int_leq x (inl 0)) (int_leq y (inl 0))) = true)
+  (h2 : int_leq (inl 0) x = false) :
+  int_leq (inl 0) (int_mul (int_sub (inl 0) x) (int_sub (inl 0) y)) = true
+  by cases either_true (and (int_leq (inl 0) x) (int_leq (inl 0) y)) (and (int_leq x (inl 0)) (int_leq y (inl 0))) h1 with
+  | inl p => have q := and_left (int_leq (inl 0) x) (int_leq (inl 0) y) p, arith
+  | inr p => have q := and_right (int_leq x (inl 0)) (int_leq y (inl 0)) p,
+             exact product_not_negative (int_sub (inl 0) x) (int_sub (inl 0) y) (by arith) (by arith)
+  end
+
+theorem need2 (x y : Int)
+  (h1 : or (and (int_leq (inl 0) x) (int_leq (inl 0) y)) (and (int_leq x (inl 0)) (int_leq y (inl 0))) = true)
+  (h2 : int_leq (inl 0) x = true) (h3 : int_same y (inl 0) = false) :
+  int_leq (inl 0) (int_mul x y) = true
+  by cases either_true (and (int_leq (inl 0) x) (int_leq (inl 0) y)) (and (int_leq x (inl 0)) (int_leq y (inl 0))) h1 with
+  | inl p => exact product_not_negative x y h2 (and_right (int_leq (inl 0) x) (int_leq (inl 0) y) p)
+  | inr p => have a := and_left (int_leq x (inl 0)) (int_leq y (inl 0)) p,
+             have e : x = inl 0 := (by arith),
+             rewrite e, compute
+  end

@@ -1,0 +1,234 @@
+-- What lcoreprove knows from the start. Each definition is checked by lcorecheck like any other.
+
+def sym {l : Level} {A : Type_l} {a b : A} (p : a = b) : b = a := by rewrite <- p
+
+def trans {l : Level} {A : Type_l} {a b c : A} (p : a = b) (q : b = c) : a = c := by rewrite p, exact q
+
+def cong {l m : Level} {A : Type_l} {B : Type_m} (f : A → B) {a b : A} (p : a = b) : f a = f b :=
+  by rewrite p
+
+-- Numbers
+
+def add (m n : Nat) : Nat := match m with | zero => n | succ m => succ (add m n) end
+
+def mul (m n : Nat) : Nat := match m with | zero => zero | succ m => n + mul m n end
+
+def leq (m n : Nat) : Bool :=
+  match m with
+  | zero => true
+  | succ m => match n with | zero => false | succ n => leq m n end
+  end
+
+theorem add_zero (n : Nat) : n + 0 = n
+  by induction n with | zero => compute | succ n => rewrite add_zero n end
+
+theorem add_succ (m n : Nat) : m + succ n = succ (m + n)
+  by induction m with | zero => compute | succ m => rewrite add_succ m n end
+
+theorem add_comm (m n : Nat) : m + n = n + m
+  by induction m with
+  | zero => rewrite add_zero n
+  | succ m => rewrite add_succ n m, rewrite add_comm m n
+  end
+
+theorem add_assoc (a b c : Nat) : (a + b) + c = a + (b + c)
+  by induction a with | zero => compute | succ a => rewrite add_assoc a b c end
+
+theorem add_swap (a b c d : Nat) : (a + b) + (c + d) = (a + c) + (b + d)
+  by rewrite add_assoc a b (c + d), rewrite <- add_assoc b c d, rewrite add_comm b c,
+     rewrite add_assoc c b d, rewrite add_assoc a c (b + d)
+
+theorem mul_zero (n : Nat) : n * 0 = 0
+  by induction n with | zero => compute | succ n => exact mul_zero n end
+
+theorem mul_succ (m n : Nat) : m * succ n = m + m * n
+  by induction m with
+  | zero => compute
+  | succ m => rewrite mul_succ m n, rewrite <- add_assoc n m (m * n), rewrite add_comm n m,
+      rewrite add_assoc m n (m * n)
+  end
+
+theorem add_mul (a b c : Nat) : (a + b) * c = a * c + b * c
+  by induction a with
+  | zero => compute
+  | succ a => rewrite add_mul a b c, rewrite add_assoc c (a * c) (b * c)
+  end
+
+theorem mul_assoc (a b c : Nat) : (a * b) * c = a * (b * c)
+  by induction a with
+  | zero => compute
+  | succ a => rewrite add_mul b (a * b) c, rewrite mul_assoc a b c
+  end
+
+-- Order
+
+theorem leq_refl (n : Nat) : (n <= n) = true
+  by induction n with | zero => compute | succ n => exact leq_refl n end
+
+theorem leq_of_eq (a b : Nat) (p : a = b) : (a <= b) = true := by rewrite p, exact leq_refl b
+
+theorem leq_succ (a b : Nat) (p : (a <= b) = true) : (a <= succ b) = true
+  by induction a with
+  | zero => compute
+  | succ a => cases b with | zero => absurd p | succ b => exact leq_succ a b p end
+  end
+
+theorem leq_add_left (a c d : Nat) (q : (c <= d) = true) : (c <= a + d) = true
+  by induction a with
+  | zero => exact q
+  | succ a => exact leq_succ c (a + d) (leq_add_left a c d q)
+  end
+
+theorem leq_add (a b c d : Nat) (p : (a <= b) = true) (q : (c <= d) = true) :
+    (a + c <= b + d) = true
+  by induction a with
+  | zero => exact leq_add_left b c d q
+  | succ a => cases b with | zero => absurd p | succ b => exact leq_add a b c d p q end
+  end
+
+theorem leq_antisym (a b : Nat) (p : (a <= b) = true) (q : (b <= a) = true) : a = b
+  by induction a with
+  | zero => cases b with | zero => compute | succ b => absurd q end
+  | succ a => cases b with | zero => absurd p | succ b => rewrite leq_antisym a b p q end
+  end
+
+theorem lt_of_not_leq (a b : Nat) (p : (a <= b) = false) : (succ b <= a) = true
+  by induction a with
+  | zero => absurd p
+  | succ a => cases b with | zero => compute | succ b => exact lt_of_not_leq a b p end
+  end
+
+theorem not_leq (a b : Nat) (f : (a <= b) = true → Empty) : (a <= b) = false
+  by cases h : a <= b with | true => absurd f h | false => compute end
+
+theorem leq_by_contradiction (a b : Nat) (f : (succ b <= a) = true → Empty) : (a <= b) = true
+  by cases h : a <= b with | true => compute | false => absurd f (lt_of_not_leq a b h) end
+
+theorem not_succ_add_leq (k n : Nat) (p : (succ k + n <= n) = true) : Empty
+  by induction n with
+  | zero => absurd p
+  | succ n =>
+    rewrite add_succ k n at p,
+    exact not_succ_add_leq k n p
+  end
+
+-- Sums of atoms, for 'arith'. Such a sum is a list of coefficients, first that of 1, and then those
+-- of the atoms. Two sums with the same coefficients have the same value.
+
+data ArithList where
+  | arith_nil : ArithList
+  | arith_cons : Nat → ArithList → ArithList
+
+data ArithTerm where
+  | arith_zero : ArithTerm
+  | arith_succ : ArithTerm → ArithTerm
+  | arith_atom : Nat → ArithTerm
+  | arith_plus : ArithTerm → ArithTerm → ArithTerm
+  | arith_times : ArithTerm → Nat → ArithTerm
+
+def arith_get (e : ArithList) (i : Nat) : Nat :=
+  match e with
+  | arith_nil => 0
+  | arith_cons a e => match i with | zero => a | succ i => arith_get e i end
+  end
+
+def arith_value (e : ArithList) (t : ArithTerm) : Nat :=
+  match t with
+  | arith_zero => 0
+  | arith_succ t => succ (arith_value e t)
+  | arith_atom i => arith_get e i
+  | arith_plus t u => arith_value e t + arith_value e u
+  | arith_times t k => arith_value e t * k
+  end
+
+def arith_sum (v w : ArithList) : ArithList :=
+  match v with
+  | arith_nil => w
+  | arith_cons a v => match w with
+    | arith_nil => arith_cons a v
+    | arith_cons b w => arith_cons (a + b) (arith_sum v w)
+    end
+  end
+
+def arith_scale (v : ArithList) (k : Nat) : ArithList :=
+  match k with | zero => arith_nil | succ k => arith_sum v (arith_scale v k) end
+
+def arith_one (i : Nat) : ArithList :=
+  match i with | zero => arith_cons 1 arith_nil | succ i => arith_cons 0 (arith_one i) end
+
+def arith_vector (t : ArithTerm) : ArithList :=
+  match t with
+  | arith_zero => arith_nil
+  | arith_succ t => arith_sum (arith_one 0) (arith_vector t)
+  | arith_atom i => arith_one (succ i)
+  | arith_plus t u => arith_sum (arith_vector t) (arith_vector u)
+  | arith_times t k => arith_scale (arith_vector t) k
+  end
+
+def arith_dot (v e : ArithList) : Nat :=
+  match v with
+  | arith_nil => 0
+  | arith_cons a v => match e with | arith_nil => 0 | arith_cons b e => a * b + arith_dot v e end
+  end
+
+def arith_number (k : Nat) : ArithTerm :=
+  match k with | zero => arith_zero | succ k => arith_succ (arith_number k) end
+
+theorem arith_dot_sum (v w e : ArithList) :
+    arith_dot (arith_sum v w) e = arith_dot v e + arith_dot w e
+  by induction v with
+  | arith_nil => compute
+  | arith_cons a v => cases w with
+    | arith_nil => rewrite add_zero (arith_dot (arith_cons a v) e)
+    | arith_cons b w => cases e with
+      | arith_nil => compute
+      | arith_cons c e =>
+        rewrite arith_dot_sum v w e, rewrite add_mul a b c,
+        rewrite add_swap (a * c) (b * c) (arith_dot v e) (arith_dot w e)
+      end
+    end
+  end
+
+theorem arith_dot_scale (v : ArithList) (k : Nat) (e : ArithList) :
+    arith_dot (arith_scale v k) e = arith_dot v e * k
+  by induction k with
+  | zero => rewrite mul_zero (arith_dot v e)
+  | succ k =>
+    rewrite arith_dot_sum v (arith_scale v k) e, rewrite arith_dot_scale v k e,
+    rewrite mul_succ (arith_dot v e) k
+  end
+
+theorem arith_dot_one (i : Nat) (e : ArithList) : arith_dot (arith_one i) e = arith_get e i
+  by induction i with
+  | zero => cases e with
+    | arith_nil => compute
+    | arith_cons a e => rewrite add_zero (a + 0), rewrite add_zero a
+    end
+  | succ i => cases e with | arith_nil => compute | arith_cons a e => exact arith_dot_one i e end
+  end
+
+theorem arith_sound (e : ArithList) (t : ArithTerm) :
+    arith_value e t = arith_dot (arith_vector t) (arith_cons 1 e)
+  by induction t with
+  | arith_zero => compute
+  | arith_succ t =>
+    rewrite arith_dot_sum (arith_one 0) (arith_vector t) (arith_cons 1 e), rewrite arith_sound e t
+  | arith_atom i => rewrite arith_dot_one i e
+  | arith_plus t u =>
+    rewrite arith_dot_sum (arith_vector t) (arith_vector u) (arith_cons 1 e),
+    rewrite arith_sound e t, rewrite arith_sound e u
+  | arith_times t k =>
+    rewrite arith_dot_scale (arith_vector t) k (arith_cons 1 e), rewrite arith_sound e t
+  end
+
+theorem arith_value_number (e : ArithList) (k : Nat) : arith_value e (arith_number k) = k
+  by induction k with | zero => compute | succ k => rewrite arith_value_number e k end
+
+theorem arith_contradiction (e : ArithList) (t u : ArithTerm) (k : Nat)
+    (p : arith_vector t = arith_vector (arith_plus (arith_number (succ k)) u))
+    (q : (arith_value e t <= arith_value e u) = true) : Empty
+  by rewrite arith_sound e t at q, rewrite p at q,
+     rewrite <- arith_sound e (arith_plus (arith_number (succ k)) u) at q,
+     have r : (succ k + arith_value e u <= arith_value e u) = true :=
+       (by rewrite <- arith_value_number e k, exact q),
+     exact not_succ_add_leq k (arith_value e u) r

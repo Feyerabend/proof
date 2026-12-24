@@ -1,0 +1,3 @@
+import int
+
+theorem helper (n : Nat) : int_leq (inl 0) (int_mul (inl n) (inl n)) = true by arith

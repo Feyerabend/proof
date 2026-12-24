@@ -1,0 +1,172 @@
+-- Integers. inl n is n, and inr n is -(n + 1), so each integer is written in one way only. 'arith' knows
+-- int_add, int_sub, int_minus, int_leq, int_same, and int_mul by a number.
+
+import nat
+
+def Int : Type := Sum Nat Nat
+
+-- An integer is the difference between its two parts, of which one is always 0
+
+def int_pos (x : Int) : Nat := match x with | inl n => n | inr n => 0 end
+
+def int_neg (x : Int) : Nat := match x with | inl n => 0 | inr n => succ n end
+
+def int_diff (a b : Nat) : Int :=
+  match a with
+  | zero => match b with | zero => inl 0 | succ b => inr b end
+  | succ a => match b with | zero => inl (succ a) | succ b => int_diff a b end
+  end
+
+def int_add (x y : Int) : Int := int_diff (int_pos x + int_pos y) (int_neg x + int_neg y)
+
+def int_minus (x : Int) : Int := int_diff (int_neg x) (int_pos x)
+
+def int_sub (x y : Int) : Int := int_diff (int_pos x + int_neg y) (int_neg x + int_pos y)
+
+def int_mul (x y : Int) : Int :=
+  int_diff (int_pos x * int_pos y + int_neg x * int_neg y)
+    (int_pos x * int_neg y + int_neg x * int_pos y)
+
+def int_leq (x y : Int) : Bool := int_pos x + int_neg y <= int_pos y + int_neg x
+
+def int_same (x y : Int) : Bool := same (int_pos x + int_neg y) (int_pos y + int_neg x)
+
+-- What 'arith' is built on
+
+theorem int_diff_parts (a b : Nat) : int_pos (int_diff a b) + b = a + int_neg (int_diff a b)
+  by induction a with
+  | zero => cases b with | zero => compute | succ b => compute end
+  | succ a => cases b with
+    | zero => compute
+    | succ b => have h := int_diff_parts a b, rewrite add_succ, rewrite h
+    end
+  end
+
+theorem int_parts_eq (x y : Int) (p : x = y) : int_pos x + int_neg y = int_pos y + int_neg x
+  by rewrite p
+
+theorem int_ext (x y : Int) (p : int_pos x + int_neg y = int_pos y + int_neg x) : x = y
+  by cases x with
+  | inl m => cases y with
+    | inl n => have q : m = n := (by arith), rewrite q
+    | inr n => have q : Empty := (by arith), absurd q
+    end
+  | inr m => cases y with
+    | inl n => have q : Empty := (by arith), absurd q
+    | inr n => have q : m = n := (by arith), rewrite q
+    end
+  end
+
+-- Addition and subtraction
+
+theorem int_add_comm (x y : Int) : int_add x y = int_add y x by arith
+
+theorem int_add_assoc (x y z : Int) : int_add (int_add x y) z = int_add x (int_add y z) by arith
+
+theorem int_add_zero (x : Int) : int_add x (inl 0) = x by arith
+
+theorem int_add_minus (x : Int) : int_add x (int_minus x) = inl 0 by arith
+
+theorem int_minus_minus (x : Int) : int_minus (int_minus x) = x by arith
+
+theorem int_sub_add (x y : Int) : int_add (int_sub x y) y = x by arith
+
+theorem int_add_nat (m n : Nat) : int_add (inl m) (inl n) = inl (m + n) by arith
+
+-- Order
+
+theorem int_leq_refl (x : Int) : int_leq x x = true by arith
+
+theorem int_leq_trans (x y z : Int) (p : int_leq x y = true) (q : int_leq y z = true) :
+    int_leq x z = true
+  by arith
+
+theorem int_leq_antisym (x y : Int) (p : int_leq x y = true) (q : int_leq y x = true) : x = y by arith
+
+theorem int_leq_total (x y : Int) (p : int_leq x y = false) : int_leq y x = true by arith
+
+theorem int_same_eq (x y : Int) (p : int_same x y = true) : x = y by arith
+
+theorem int_same_of_eq (x y : Int) (p : x = y) : int_same x y = true by arith
+
+theorem int_leq_or_less (x y : Int) (p : int_same x y = false) (q : int_leq x y = true) :
+    int_leq (int_add x (inl 1)) y = true
+  by arith
+
+-- Multiplication. The product of two differences can be computed without the parts of the differences
+
+theorem int_diff_eq (a b c d : Nat) (p : a + d = c + b) : int_diff a b = int_diff c d by arith
+
+theorem int_diff_self (x : Int) : int_diff (int_pos x) (int_neg x) = x by arith
+
+theorem int_mul_parts (a b c d p n r s : Nat) (h : p + b = a + n) (k : r + d = c + s) :
+    (p * r + n * s) + (a * d + b * c) = (a * c + b * d) + (p * s + n * r)
+  by have hr : p * r + b * r = a * r + n * r :=
+       trans (sym (add_mul p b r)) (trans (cong (\t. t * r) h) (add_mul a n r)),
+     have hs : p * s + b * s = a * s + n * s :=
+       trans (sym (add_mul p b s)) (trans (cong (\t. t * s) h) (add_mul a n s)),
+     have ka : a * r + a * d = a * c + a * s :=
+       trans (sym (mul_add a r d)) (trans (cong (\t. a * t) k) (mul_add a c s)),
+     have kb : b * r + b * d = b * c + b * s :=
+       trans (sym (mul_add b r d)) (trans (cong (\t. b * t) k) (mul_add b c s)),
+     arith
+
+theorem int_mul_diff (a b c d : Nat) :
+    int_mul (int_diff a b) (int_diff c d) = int_diff (a * c + b * d) (a * d + b * c)
+  := int_diff_eq _ _ _ _ (int_mul_parts a b c d _ _ _ _ (int_diff_parts a b) (int_diff_parts c d))
+
+theorem int_mul_left (a b : Nat) (z : Int) :
+    int_mul (int_diff a b) z =
+      int_diff (a * int_pos z + b * int_neg z) (a * int_neg z + b * int_pos z)
+  := trans (cong (int_mul (int_diff a b)) (sym (int_diff_self z)))
+    (int_mul_diff a b (int_pos z) (int_neg z))
+
+theorem int_mul_comm (x y : Int) : int_mul x y = int_mul y x
+  by have a := mul_comm (int_pos x) (int_pos y), have b := mul_comm (int_neg x) (int_neg y),
+     have c := mul_comm (int_pos x) (int_neg y), have d := mul_comm (int_neg x) (int_pos y),
+     arith
+
+theorem int_mul_one (x : Int) : int_mul x (inl 1) = x by arith
+
+theorem int_mul_zero (x : Int) : int_mul x (inl 0) = inl 0 by arith
+
+theorem int_mul_minus (x y : Int) : int_mul (int_minus x) y = int_minus (int_mul x y)
+  := trans (int_mul_left (int_neg x) (int_pos x) y) (by arith)
+
+theorem int_add_mul (x y z : Int) : int_mul (int_add x y) z = int_add (int_mul x z) (int_mul y z)
+  := trans (int_mul_left (int_pos x + int_pos y) (int_neg x + int_neg y) z)
+    (by have a := add_mul (int_pos x) (int_pos y) (int_pos z),
+        have b := add_mul (int_pos x) (int_pos y) (int_neg z),
+        have c := add_mul (int_neg x) (int_neg y) (int_pos z),
+        have d := add_mul (int_neg x) (int_neg y) (int_neg z),
+        arith)
+
+theorem int_mul_add (x y z : Int) : int_mul x (int_add y z) = int_add (int_mul x y) (int_mul x z)
+  by rewrite int_mul_comm x (int_add y z), rewrite int_add_mul y z x,
+     rewrite int_mul_comm y x, rewrite int_mul_comm z x
+
+theorem int_mul_four (a b c d p n : Nat) :
+    (a * c + b * d) * p + (a * d + b * c) * n = a * (c * p + d * n) + b * (c * n + d * p)
+  by rewrite add_mul (a * c) (b * d) p, rewrite add_mul (a * d) (b * c) n,
+     rewrite mul_assoc a c p, rewrite mul_assoc b d p, rewrite mul_assoc a d n, rewrite mul_assoc b c n,
+     rewrite mul_add a (c * p) (d * n), rewrite mul_add b (c * n) (d * p),
+     arith
+
+theorem int_mul_right (x : Int) (a b : Nat) :
+    int_mul x (int_diff a b) =
+      int_diff (int_pos x * a + int_neg x * b) (int_pos x * b + int_neg x * a)
+  := trans (cong (\t. int_mul t (int_diff a b)) (sym (int_diff_self x)))
+    (int_mul_diff (int_pos x) (int_neg x) a b)
+
+theorem int_mul_sides (a b c d p n : Nat) :
+    ((a * c + b * d) * p + (a * d + b * c) * n) + (a * (c * n + d * p) + b * (c * p + d * n)) =
+      (a * (c * p + d * n) + b * (c * n + d * p)) + ((a * c + b * d) * n + (a * d + b * c) * p)
+  by have h := int_mul_four a b c d p n, have k := int_mul_four a b c d n p, arith
+
+theorem int_mul_assoc (x y z : Int) : int_mul (int_mul x y) z = int_mul x (int_mul y z)
+  := trans (int_mul_left (int_pos x * int_pos y + int_neg x * int_neg y)
+      (int_pos x * int_neg y + int_neg x * int_pos y) z)
+    (trans (int_diff_eq _ _ _ _
+        (int_mul_sides (int_pos x) (int_neg x) (int_pos y) (int_neg y) (int_pos z) (int_neg z)))
+      (sym (int_mul_right x (int_pos y * int_pos z + int_neg y * int_neg z)
+        (int_pos y * int_neg z + int_neg y * int_pos z))))

@@ -18,22 +18,8 @@ namespace Proof.Lark.Checker
 
 variable [Decls]
 
-/-- `e` computes to the value `v`. -/
-def Ev (e v : Expr [] t) : Prop := IsVal v ∧ Reach e v
-
-theorem Ev.val {v : Expr [] t} (h : IsVal v) : Ev v v := ⟨h, .refl⟩
-
-theorem Ev.step {e e' v : Expr [] t} (s : Step e e') (h : Ev e' v) : Ev e v := ⟨h.1, .step s h.2⟩
-
-theorem Ev.unique {e v w : Expr [] t} (h : Ev e v) (h' : Ev e w) : v = w :=
-  h.2.unique h.1 h'.2 h'.1
-
-/-- What `e` computes to, the next step also computes to. -/
-theorem Ev.after {e e' v : Expr [] t} (s : Step e e') : Ev e v → Ev e' v := by
-  rintro ⟨hv, _, h⟩
-  cases h with
-  | refl => exact (hv.no_step s).elim
-  | cons s' h => cases s.det s'; exact ⟨hv, _, h⟩
+/-- `e` computes to the value `v`. The name makes room for one rule per construction below. -/
+abbrev Ev (e v : Expr [] t) : Prop := Proof.Ev e v
 
 namespace Ev
 

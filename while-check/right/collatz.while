@@ -1,0 +1,11 @@
+-- There is no measure here, so nothing is promised about whether it halts
+requires 0 < n
+ensures x = 1
+
+x := n; steps := 0;
+while x != 1 invariant 0 < x do
+  h := 0;
+  while 2 * h + 1 < x invariant 2 * h <= x measure x - 2 * h do h := h + 1 end;
+  if 2 * h = x then x := h else x := 3 * x + 1 end;
+  steps := steps + 1
+end

@@ -1,0 +1,141 @@
+-- Lists. The type of the elements is found, and need not be written.
+
+import nat
+
+data List (A : Type) where
+  | nil : List A
+  | cons : A → List A → List A
+
+def append {A : Type} (xs ys : List A) : List A :=
+  match xs with | nil => ys | cons x xs => cons x (append xs ys) end
+
+def length {A : Type} (xs : List A) : Nat :=
+  match xs with | nil => 0 | cons _ xs => succ (length xs) end
+
+def reverse {A : Type} (xs : List A) : List A :=
+  match xs with | nil => nil | cons x xs => append (reverse xs) (cons x nil) end
+
+def map {A B : Type} (f : A → B) (xs : List A) : List B :=
+  match xs with | nil => nil | cons x xs => cons (f x) (map f xs) end
+
+def fold {A B : Type} (f : A → B → B) (b : B) (xs : List A) : B :=
+  match xs with | nil => b | cons x xs => f x (fold f b xs) end
+
+def filter {A : Type} (p : A → Bool) (xs : List A) : List A :=
+  match xs with | nil => nil | cons x xs => if p x then cons x (filter p xs) else filter p xs end
+
+def all {A : Type} (p : A → Bool) (xs : List A) : Bool :=
+  match xs with | nil => true | cons x xs => and (p x) (all p xs) end
+
+theorem nil_not_cons {A : Type} (x : A) (xs : List A) (p : nil = cons x xs) : Empty by absurd p
+
+theorem cons_head {A : Type} (x y : A) (xs ys : List A) (p : cons x xs = cons y ys) : x = y
+  := cong (\zs. match zs with | nil => x | cons z _ => z end) p
+
+theorem cons_tail {A : Type} (x y : A) (xs ys : List A) (p : cons x xs = cons y ys) : xs = ys
+  := cong (\zs. match zs with | nil => nil | cons _ zs => zs end) p
+
+-- append
+
+theorem append_nil {A : Type} (xs : List A) : append xs nil = xs
+  by induction xs with | nil => compute | cons x xs => rewrite append_nil xs end
+
+theorem append_assoc {A : Type} (xs ys zs : List A) :
+    append (append xs ys) zs = append xs (append ys zs)
+  by induction xs with | nil => compute | cons x xs => rewrite append_assoc xs ys zs end
+
+theorem append_cancel {A : Type} (xs ys zs : List A) (p : append xs ys = append xs zs) : ys = zs
+  by induction xs with
+  | nil => exact p
+  | cons x xs => exact append_cancel xs ys zs (cons_tail x x (append xs ys) (append xs zs) p)
+  end
+
+-- length
+
+theorem length_append {A : Type} (xs ys : List A) : length (append xs ys) = length xs + length ys
+  by induction xs with | nil => compute | cons x xs => rewrite length_append xs ys end
+
+theorem length_reverse {A : Type} (xs : List A) : length (reverse xs) = length xs
+  by induction xs with
+  | nil => compute
+  | cons x xs => rewrite length_append, rewrite length_reverse xs, arith
+  end
+
+theorem length_map {A B : Type} (f : A → B) (xs : List A) : length (map f xs) = length xs
+  by induction xs with | nil => compute | cons x xs => rewrite length_map f xs end
+
+theorem length_filter {A : Type} (p : A → Bool) (xs : List A) :
+    (length (filter p xs) <= length xs) = true
+  by induction xs with
+  | nil => compute
+  | cons x xs => have h := length_filter p xs, cases p x with | true => arith | false => arith end
+  end
+
+theorem length_zero {A : Type} (xs : List A) (p : length xs = 0) : xs = nil
+  by cases xs with | nil => compute | cons x xs => absurd p end
+
+-- reverse
+
+theorem reverse_append {A : Type} (xs ys : List A) :
+    reverse (append xs ys) = append (reverse ys) (reverse xs)
+  by induction xs with
+  | nil => rewrite append_nil
+  | cons x xs => rewrite reverse_append xs ys, rewrite append_assoc
+  end
+
+theorem reverse_reverse {A : Type} (xs : List A) : reverse (reverse xs) = xs
+  by induction xs with
+  | nil => compute
+  | cons x xs => rewrite reverse_append, rewrite reverse_reverse xs
+  end
+
+-- map and fold
+
+theorem map_id {A : Type} (xs : List A) : map (\x. x) xs = xs
+  by induction xs with | nil => compute | cons x xs => rewrite map_id xs end
+
+theorem map_map {A B C : Type} (f : A → B) (g : B → C) (xs : List A) :
+    map g (map f xs) = map (\x. g (f x)) xs
+  by induction xs with | nil => compute | cons x xs => rewrite map_map f g xs end
+
+theorem map_append {A B : Type} (f : A → B) (xs ys : List A) :
+    map f (append xs ys) = append (map f xs) (map f ys)
+  by induction xs with | nil => compute | cons x xs => rewrite map_append f xs ys end
+
+theorem map_reverse {A B : Type} (f : A → B) (xs : List A) : map f (reverse xs) = reverse (map f xs)
+  by induction xs with
+  | nil => compute
+  | cons x xs => rewrite map_append, rewrite map_reverse f xs
+  end
+
+theorem map_same {A B : Type} (f g : A → B) (h : (x : A) → f x = g x) (xs : List A) : map f xs = map g xs
+  by induction xs with | nil => compute | cons x xs => rewrite map_same f g h xs, rewrite h x end
+
+theorem fold_append {A B : Type} (f : A → B → B) (b : B) (xs ys : List A) :
+    fold f b (append xs ys) = fold f (fold f b ys) xs
+  by induction xs with | nil => compute | cons x xs => rewrite fold_append f b xs ys end
+
+-- filter and all
+
+theorem all_append {A : Type} (p : A → Bool) (xs ys : List A) :
+    all p (append xs ys) = and (all p xs) (all p ys)
+  by induction xs with
+  | nil => compute
+  | cons x xs => rewrite all_append p xs ys, rewrite and_assoc
+  end
+
+theorem filter_append {A : Type} (p : A → Bool) (xs ys : List A) :
+    filter p (append xs ys) = append (filter p xs) (filter p ys)
+  by induction xs with
+  | nil => compute
+  | cons x xs => rewrite filter_append p xs ys, cases p x with | true => compute | false => compute end
+  end
+
+theorem all_filter {A : Type} (p : A → Bool) (xs : List A) : all p (filter p xs) = true
+  by induction xs with
+  | nil => compute
+  | cons x xs => cases h : p x with
+    | true => rewrite h, exact all_filter p xs
+    | false => exact all_filter p xs
+    end
+  end

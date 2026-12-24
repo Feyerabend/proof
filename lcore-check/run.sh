@@ -26,7 +26,8 @@ while IFS= read -r line; do
     echo "FAIL: rejected for the wrong reason  $line"; tail -4 "$tmp/out"; exit 1
   fi
   "$tmp/lcore" < "$tmp/in" > "$tmp/out" 2>&1 || true
-  grep -q 'type error' "$tmp/out" || { echo "FAIL: no type error from the C kernel  $line"; exit 1; }
+  grep -q 'type error\|(negative position)\|return type is not' "$tmp/out" \
+    || { echo "FAIL: no type error from the C kernel  $line"; exit 1; }
   n=$((n + 1))
 done < "$tmp/false"
 echo "false.lcore: $n false claims rejected by both"
@@ -35,9 +36,30 @@ echo "false.lcore: $n false claims rejected by both"
 [ "$(count rejected "$tmp/out")" = 0 ] || { grep -A3 '^rejected' "$tmp/out"; exit 1; }
 echo "hott.lcore: $(count accepted "$tmp/out") accepted, $(count outside "$tmp/out") outside, 0 rejected"
 
+# the theorems about Lark programs that larkcheck writes for lcore: FILE CODE ACCEPTED REJECTED
+lark() {
+  "$PWD/../.lake/build/bin/larkcheck" --lcore "../lark-check/$1" > "$tmp/terms" || true
+  grep '^:let\|^data' "$tmp/terms" > "$tmp/in"
+  code=0; "$check" "$tmp/in" > "$tmp/out" || code=$?
+  yes=0; no=0
+  for t in $(sed -n 's/^-- theorem \([a-z_]*\)$/\1/p' "$tmp/terms"); do
+    if grep -q "^accepted  $t :" "$tmp/out"; then yes=$((yes + 1)); fi
+    if grep -q "^rejected  $t\$" "$tmp/out"; then no=$((no + 1)); fi
+  done
+  [ "$code $yes $no" = "$2 $3 $4" ] || { echo "FAIL: $1: code $code, $yes accepted, $no rejected"; exit 1; }
+  echo "$1: $yes theorems accepted, $no rejected"
+}
+lark theorems.lark 0 12 0
+lark lcore.lark 0 14 0
+lark false.lark 1 0 3
+
 echo "library.lcore with one word changed at a time:"
 python3 mutate.py "$check" "$tmp/lcore" library.lcore > "$tmp/out"
 grep '^ ' "$tmp/out"
-# the only difference allowed: trunc of a type above Type_0
-if grep '^lcorecheck' "$tmp/out" | grep -v '^lcorecheck accepted, C rejected: [a-z]* = .*Type_1.*' \
-  | grep -v '^lcorecheck code 2, C rejected'; then echo "FAIL: the verdicts differ"; exit 1; fi
+# The differences allowed: what lcorecheck does not cover, trunc of a type above Type_0, and terms that
+# are equal because every element of Unit is star (unique) or because Empty has no elements (leaves).
+if grep '^lcorecheck' "$tmp/out" | grep -v '^lcorecheck code 2, ' \
+  | grep -v '^lcorecheck accepted, C rejected: [a-z]* = .*Type_1.*trunc' \
+  | grep -vF 'lcorecheck accepted, C rejected: unique = (\u. unitrec (\v. Id Unit u star ' \
+  | grep -v '^lcorecheck accepted, C rejected: leaves = .*(Branch false → Bool) → Nat'
+then echo "FAIL: the verdicts differ"; exit 1; fi

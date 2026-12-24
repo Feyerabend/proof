@@ -1,0 +1,3 @@
+def Int : Type := Unit
+def int_leq (x y : Int) : Bool := true
+def int_mul (x y : Int) : Int := x
