@@ -36,6 +36,14 @@ fn size(xs : List(Int)) : Int =
   | Cons(_, t) => 1 + size(t)
   end
 
+fn map(f : Int -> Int, xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Nil
+  | Cons(h, t) => Cons(f(h), map(f, t))
+  end
+
+fn twice(f : Int -> Int, n : Int) : Int = f(f(n))
+
 (* Never gives an answer. *)
 fn grow(n : Int) : Int = 1 + grow(n)
 
@@ -144,4 +152,16 @@ theorem inductive_number(n : Int) : n * 0 = n
   | true => compute
   | false => compute
   end
+|*)
+
+(* True for some functions, but not for all. *)
+(*|
+theorem map_same(f : Int -> Int, xs : List(Int)) : map(f, xs) = xs
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) => compute, rewrite map_same(f, t)
+  end
+
+theorem twice_once(f : Int -> Int, n : Int) : twice(f, n) = f(n)
+  by compute
 |*)

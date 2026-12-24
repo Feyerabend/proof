@@ -56,6 +56,13 @@ fn halves(xs : List(Int)) : List(Int) =
   | Cons(h, t) => Cons(half(h), halves(t))
   end
 
+fn fold(f : a -> b -> b, z : b, xs : List(a)) : b =
+  match xs with
+  | Nil => z
+  | Cons(h, t) => f(h, fold(f, z, t))
+  end
+fn same(n : Int) : Int = n
+
 (*|
 theorem flip_flip(b : Bool) : flip(flip(b)) = b
   by cases b with | true => compute | false => compute end
@@ -125,4 +132,20 @@ theorem half_twice(n : Int) : half(n) + n / 2 = 2 * half(n)
 
 theorem halves_sym(xs : List(Int), ys : List(Int)) : halves(sym(xs, ys)) = sym(halves(xs), halves(ys))
   by induction xs with | Nil => compute | Cons(_, t) => compute, rewrite halves_sym(t, ys) end
+
+theorem fold_sym(f : Int -> Int -> Int, z : Int, xs : List(Int), ys : List(Int)) :
+    fold(f, z, sym(xs, ys)) = fold(f, fold(f, z, ys), xs)
+  by induction xs with | Nil => compute | Cons(_, t) => compute, rewrite fold_sym(f, z, t, ys) end
+
+theorem map_to_lists(f : Int -> List(Int), xs : List(Int), ys : List(Int)) :
+    map(f, sym(xs, ys)) = sym(map(f, xs), map(f, ys))
+  by induction xs with | Nil => compute | Cons(_, t) => compute, rewrite map_to_lists(f, t, ys) end
+
+theorem map_from_lists(p : List(Int) -> Bool, xs : List(List(Int)), ys : List(List(Int))) :
+    map(p, sym(xs, ys)) = sym(map(p, xs), map(p, ys))
+  by induction xs with | Nil => compute | Cons(_, t) => compute, rewrite map_from_lists(p, t, ys) end
+
+(* `larkcheck --kernel` has no answer when a parameter takes a function. *)
+theorem beside(g : (Int -> Int) -> Int, n : Int) : same(n) = n
+  by compute
 |*)

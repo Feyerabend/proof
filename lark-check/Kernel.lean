@@ -564,7 +564,7 @@ def answers (ds : List LarkCheck.Decl) (ts : List LarkCheck.ThmD) (v : Verdicts)
       let some k := st.thms.find? (·.src == t.name) | throw "it cannot be written for lcore"
       let some d := defn k.name | throw "lcore does not accept the proof"
       let some qs := ask (plans t.name) [T]
-        | throw <| if lost.isEmpty then "it has a function as a parameter, or something else that cannot be asked"
+        | throw <| if lost.isEmpty then "it has a parameter that takes a function, or something else that cannot be asked"
             else s!"it may use something that has no counterpart: {", ".intercalate lost}"
       let mut known := known
       for (q, i) in qs.zipIdx do

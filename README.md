@@ -259,7 +259,7 @@ fails, the answer gives its line, the reason, and what remains of the two sides.
 
 `lark-check/theorems.lark` has 12 theorems, among them that `append` is associative, that
 `reverse(reverse(xs)) = xs`, and that insertion sort gives a sorted list with the same elements.
-`lark-check/false.lark` has 19 theorems that must be turned down: false ones, circular proofs,
+`lark-check/false.lark` has 21 theorems that must be turned down: false ones, circular proofs,
 and three that could be shown only if a function without an answer had one.
 
 **What is proved.** `checkThms_ok` says that when the program runs in the model, by the relation
@@ -291,8 +291,8 @@ or asked with `--kernel`.
 
 lcore accepts all 12 theorems in `lark-check/theorems.lark`, among them that
 `reverse(reverse(xs)) = xs` and that insertion sort gives a sorted list with the same elements, and all
-17 in `lark-check/lcore.lark`. Of the 19 in `false.lark` five can be written, and lcore turns four of
-them down. The fifth says that `n / 0 - n / 0 = 0`, which holds in lcore, where `x / 0 = 0`. That a
+21 in `lark-check/lcore.lark`. Of the 21 in `false.lark` seven can be written, and lcore turns six of
+them down. The seventh says that `n / 0 - n / 0 = 0`, which holds in lcore, where `x / 0 = 0`. That a
 divisor is not 0 is checked by `larkcheck`, and there the theorem is turned down. The others are left
 out, with a comment that says why: a step does not go through, or something in them has no counterpart,
 such as a function that calls itself on something other than a part of its argument. To check a file by
@@ -313,9 +313,15 @@ the proofs from what `--lcore` writes, and the proved checker for lcore judges t
 
 So `true, by lcore` means that Lean has a proof of `Runs`, the same promise as in `checkThms_ok`, and a
 mistake in what is written for lcore can only lead to `no answer`. All 12 theorems in `theorems.lark` get a yes and
-14 of the 17 in `lcore.lark`. The other three have a function as a parameter, which this way does not cover. Nor
-does it cover datatypes with functions in them, text or decimal numbers. An `if` that is an argument in
-a call can also be left without an answer. Division is covered: `Proof/LcoreInt.lean` proves
+20 of the 21 in `lcore.lark`.
+
+A theorem may have functions as parameters, and is then true for every Lark function that always gives an
+answer, also one that cannot be written in lcore. The proof uses that the two sides call the function
+only finitely many times: a table of those calls can be written in lcore, and there it does what the
+function does. The functions must take and give plain values. The last theorem in `lcore.lark` has a
+parameter that takes a function, and gets no answer. Neither do theorems about datatypes with functions
+in them, text or decimal numbers. An `if` that is an argument in a call can also be left without an
+answer. Division is covered: `Proof/LcoreInt.lean` proves
 that the division in lcore's library rounds towards zero, as in Lark. None in `false.lark` gets a
 yes. The reading of the file and the translation to the model are only tested, here too.
 
@@ -466,7 +472,7 @@ accepts those 4 and the C kernel does not. Two truncate a type above `Type_0`. T
 because `star` is the only element of `Unit`, and because `Empty` has no elements.
 
 The theorems about Lark programs that `larkcheck --lcore` can write go the same way: the checker accepts
-the 12 from `theorems.lark` and the 17 from `lcore.lark`. Of the 5 from `false.lark` it rejects all but
+the 12 from `theorems.lark` and the 21 from `lcore.lark`. Of the 7 from `false.lark` it rejects all but
 the one about `n / 0`.
 
 **Outside the checker:** `ua`, `S1`, `weaken`, `fix` and holes. Whatever uses them is reported as outside.

@@ -33,8 +33,8 @@ eftersom identitetsbevis är unika där.
 - Satserna kan också skrivas ut som termer för lcore, som prövar dem på nytt. Det gäller alla i
   `theorems.lark`, även sorteringen. Text och decimaltal har ingen motsvarighet där.
 - Säger lcore ja till satsen, i den form som `larkcheck --kernel` räknar fram ur programmet, är den
-  sann när programmet körs. Det gäller alla 12 i `theorems.lark`, men inte satser som har en
-  funktion som parameter.
+  sann när programmet körs. Det gäller alla 12 i `theorems.lark`. En sats får ha
+  funktioner som parametrar, men de får inte själva ta emot funktioner.
 
 **While**
 
@@ -76,7 +76,7 @@ eftersom identitetsbevis är unika där.
   annat mot Larks egen kontroll på 302 filer.
 - Att reglerna i `spec/languages.pdf` säger samma sak som de i Lean. Bara namnen jämförs, och att
   ingen regel saknas.
-- Att en sats läses rätt ur filen. Det är prövat, bland annat med 19 satser som ska underkännas och
+- Att en sats läses rätt ur filen. Det är prövat, bland annat med 21 satser som ska underkännas och
   som alla gör det.
 - Att den kubiska kärnan bara godtar riktiga bevis. Den är prövad med 208 falska satser, som alla
   underkänns.

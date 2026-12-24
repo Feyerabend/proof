@@ -440,40 +440,46 @@ theorem Good.typed (e : A g t) {K : List Bool} (h : I.covers K e = true)
 
 end Interp
 
-/-! ## Computing with a count of the calls -/
+/-! ## Computing with a list of the calls -/
 
 variable [Decls]
 
-/-- `e` computes to `v` with `n` calls of functions. -/
-inductive Big : Nat → Expr [] t → Expr [] t → Prop
-  | int   : Big 0 (.litInt n) (.litInt n)
-  | flt   : Big 0 .litFlt .litFlt
-  | bool  : Big 0 (.litBool b) (.litBool b)
-  | str   : Big 0 (.litStr s) (.litStr s)
-  | unit  : Big 0 .unit .unit
-  | lam   : Big 0 (.lam b) (.lam b)
-  | recfn : Big 0 (.recfn b) (.recfn b)
-  | beta  : Big i f (.lam b) → Big j x y → Big k (b.inst y) v → Big (i + j + k + 1) (.app f x) v
-  | betaRec : Big i f (.recfn b) → Big j x y → Big k (b.inst₂ y (.recfn b)) v →
-      Big (i + j + k + 1) (.app f x) v
-  | letE  : Big i e w → Big j (b.inst w) v → Big (i + j) (.letE e b) v
-  | iteT  : Big i c (.litBool true) → Big j x v → Big (i + j) (.ite c x y) v
-  | iteF  : Big i c (.litBool false) → Big j y v → Big (i + j) (.ite c x y) v
-  | arith : Big i x (.litInt m) → Big j y (.litInt n) → Big (i + j) (.arith f x y) (.litInt (f m n))
-  | cmp   : Big i x (.litInt m) → Big j y (.litInt n) → Big (i + j) (.cmp f x y) (.litBool (f m n))
-  | prim  : Big i x w → Big i (.prim p x) (p.eval w)
-  | pair  : Big i x v → Big j y w → Big (i + j) (.pair x y) (.pair v w)
-  | inl   : Big i x v → Big i (.inl x) (.inl v)
-  | inr   : Big i x v → Big i (.inr x) (.inr v)
-  | con   : Big i x v → Big i (.con x) (.con v)
-  | split : Big i e (.pair x y) → Big j (b.inst₂ y x) v → Big (i + j) (.split e b) v
-  | caseL : Big i e (.inl x) → Big j (l.inst x) v → Big (i + j) (.case e l r) v
-  | caseR : Big i e (.inr x) → Big j (r.inst x) v → Big (i + j) (.case e l r) v
-  | «open» : Big i e (.con x) → Big j (b.inst x) v → Big (i + j) (.open e b) v
+/-- A function and what it is called with. -/
+structure Call where
+  {a b : Ty}
+  f : Expr [] (.fn a b)
+  x : Expr [] a
+
+/-- `e` computes to `v` with `n` calls of functions, and all of them are in `L`. -/
+inductive Big (L : List Call) : Nat → Expr [] t → Expr [] t → Prop
+  | int   : Big L 0 (.litInt n) (.litInt n)
+  | flt   : Big L 0 .litFlt .litFlt
+  | bool  : Big L 0 (.litBool b) (.litBool b)
+  | str   : Big L 0 (.litStr s) (.litStr s)
+  | unit  : Big L 0 .unit .unit
+  | lam   : Big L 0 (.lam b) (.lam b)
+  | recfn : Big L 0 (.recfn b) (.recfn b)
+  | beta  : Big L i f (.lam b) → Big L j x y → Big L k (b.inst y) v → ⟨.lam b, y⟩ ∈ L → Big L (i + j + k + 1) (.app f x) v
+  | betaRec : Big L i f (.recfn b) → Big L j x y → Big L k (b.inst₂ y (.recfn b)) v → ⟨.recfn b, y⟩ ∈ L →
+      Big L (i + j + k + 1) (.app f x) v
+  | letE  : Big L i e w → Big L j (b.inst w) v → Big L (i + j) (.letE e b) v
+  | iteT  : Big L i c (.litBool true) → Big L j x v → Big L (i + j) (.ite c x y) v
+  | iteF  : Big L i c (.litBool false) → Big L j y v → Big L (i + j) (.ite c x y) v
+  | arith : Big L i x (.litInt m) → Big L j y (.litInt n) → Big L (i + j) (.arith f x y) (.litInt (f m n))
+  | cmp   : Big L i x (.litInt m) → Big L j y (.litInt n) → Big L (i + j) (.cmp f x y) (.litBool (f m n))
+  | prim  : Big L i x w → Big L i (.prim p x) (p.eval w)
+  | pair  : Big L i x v → Big L j y w → Big L (i + j) (.pair x y) (.pair v w)
+  | inl   : Big L i x v → Big L i (.inl x) (.inl v)
+  | inr   : Big L i x v → Big L i (.inr x) (.inr v)
+  | con   : Big L i x v → Big L i (.con x) (.con v)
+  | split : Big L i e (.pair x y) → Big L j (b.inst₂ y x) v → Big L (i + j) (.split e b) v
+  | caseL : Big L i e (.inl x) → Big L j (l.inst x) v → Big L (i + j) (.case e l r) v
+  | caseR : Big L i e (.inr x) → Big L j (r.inst x) v → Big L (i + j) (.case e l r) v
+  | «open» : Big L i e (.con x) → Big L j (b.inst x) v → Big L (i + j) (.open e b) v
 
 namespace Big
 
-theorem val {v : Expr [] t} (h : IsVal v) : Big 0 v v := by
+theorem val {v : Expr [] t} (h : IsVal v) : Big L 0 v v := by
   induction h with
   | pair _ _ hx hy => exact .pair hx hy
   | inl _ h => exact .inl h
@@ -481,7 +487,7 @@ theorem val {v : Expr [] t} (h : IsVal v) : Big 0 v v := by
   | con _ h => exact .con h
   | _ => constructor
 
-theorem isVal {e v : Expr [] t} (h : Big n e v) : IsVal v := by
+theorem isVal {e v : Expr [] t} (h : Big L n e v) : IsVal v := by
   induction h with
   | pair _ _ hx hy => exact .pair hx hy
   | inl _ h => exact .inl h
@@ -490,7 +496,7 @@ theorem isVal {e v : Expr [] t} (h : Big n e v) : IsVal v := by
   | prim => exact Prim.eval_isVal ..
   | _ => first | assumption | constructor
 
-theorem of_val {v w : Expr [] t} (hv : IsVal v) (h : Big n v w) : n = 0 ∧ w = v := by
+theorem of_val {v w : Expr [] t} (hv : IsVal v) (h : Big L n v w) : n = 0 ∧ w = v := by
   induction hv generalizing n with
   | pair _ _ hx hy =>
     cases h with
@@ -500,59 +506,111 @@ theorem of_val {v w : Expr [] t} (hv : IsVal v) (h : Big n v w) : n = 0 ∧ w = 
   | con _ ih => cases h with | con h => obtain ⟨rfl, rfl⟩ := ih h; exact ⟨rfl, rfl⟩
   | _ => cases h; exact ⟨rfl, rfl⟩
 
-theorem before {e e' v : Expr [] t} (s : Step e e') (h : Big n e' v) : ∃ m, Big m e v := by
+theorem mono {M : List Call} {e v : Expr [] t} (h : Big L n e v) (k : L ⊆ M) : Big M n e v := by
+  induction h with
+  | beta _ _ _ m a b c => exact .beta a b c (k m)
+  | betaRec _ _ _ m a b c => exact .betaRec a b c (k m)
+  | iteT _ _ a b => exact .iteT a b
+  | iteF _ _ a b => exact .iteF a b
+  | caseL _ _ a b => exact .caseL a b
+  | caseR _ _ a b => exact .caseR a b
+  | _ => constructor <;> assumption
+
+theorem called {v : Expr [] (.fn a b)} (hv : IsVal v) (hx : IsVal x) (h : Big L n (.app v x) w) :
+    ⟨v, x⟩ ∈ L := by
+  cases h with
+  | beta p q _ m => cases (of_val hv p).2; cases (of_val hx q).2; exact m
+  | betaRec p q _ m => cases (of_val hv p).2; cases (of_val hx q).2; exact m
+
+theorem before {e e' v : Expr [] t} (s : Step e e') (h : Big L n e' v) : ∃ M : List Call, L ⊆ M ∧ ∃ m, Big M m e v := by
   induction s generalizing n with
-  | beta hx => exact ⟨_, .beta .lam (.val hx) h⟩
-  | betaRec hx => exact ⟨_, .betaRec .recfn (.val hx) h⟩
-  | iteT => exact ⟨_, .iteT .bool h⟩
-  | iteF => exact ⟨_, .iteF .bool h⟩
-  | letV hx => exact ⟨_, .letE (.val hx) h⟩
-  | arithV => cases h; exact ⟨_, .arith .int .int⟩
-  | cmpV => cases h; exact ⟨_, .cmp .int .int⟩
+  | beta hx => exact ⟨_ :: _, List.subset_cons_self .., _,
+      .beta .lam (.val hx) (h.mono (List.subset_cons_self ..)) List.mem_cons_self⟩
+  | betaRec hx => exact ⟨_ :: _, List.subset_cons_self .., _,
+      .betaRec .recfn (.val hx) (h.mono (List.subset_cons_self ..)) List.mem_cons_self⟩
+  | iteT => exact ⟨_, fun _ h => h, _, .iteT .bool h⟩
+  | iteF => exact ⟨_, fun _ h => h, _, .iteF .bool h⟩
+  | letV hx => exact ⟨_, fun _ h => h, _, .letE (.val hx) h⟩
+  | arithV => cases h; exact ⟨_, fun _ h => h, _, .arith .int .int⟩
+  | cmpV => cases h; exact ⟨_, fun _ h => h, _, .cmp .int .int⟩
   | primV hx =>
     obtain ⟨rfl, rfl⟩ := of_val (Prim.eval_isVal ..) h
-    exact ⟨_, .prim (.val hx)⟩
-  | splitV hx hy => exact ⟨_, .split (.pair (.val hx) (.val hy)) h⟩
-  | caseL hx => exact ⟨_, .caseL (.inl (.val hx)) h⟩
-  | caseR hx => exact ⟨_, .caseR (.inr (.val hx)) h⟩
-  | openV hx => exact ⟨_, .open (.con (.val hx)) h⟩
+    exact ⟨_, fun _ h => h, _, .prim (.val hx)⟩
+  | splitV hx hy => exact ⟨_, fun _ h => h, _, .split (.pair (.val hx) (.val hy)) h⟩
+  | caseL hx => exact ⟨_, fun _ h => h, _, .caseL (.inl (.val hx)) h⟩
+  | caseR hx => exact ⟨_, fun _ h => h, _, .caseR (.inr (.val hx)) h⟩
+  | openV hx => exact ⟨_, fun _ h => h, _, .open (.con (.val hx)) h⟩
   | app₁ _ ih | app₂ _ _ ih =>
     cases h with
-    | beta a b c =>
+    | beta a b c m =>
       first
-      | obtain ⟨_, a⟩ := ih a; exact ⟨_, .beta a b c⟩
-      | obtain ⟨_, b⟩ := ih b; exact ⟨_, .beta a b c⟩
-    | betaRec a b c =>
+      | obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .beta a (b.mono s) (c.mono s) (s m)⟩
+      | obtain ⟨_, s, _, b⟩ := ih b; exact ⟨_, s, _, .beta (a.mono s) b (c.mono s) (s m)⟩
+    | betaRec a b c m =>
       first
-      | obtain ⟨_, a⟩ := ih a; exact ⟨_, .betaRec a b c⟩
-      | obtain ⟨_, b⟩ := ih b; exact ⟨_, .betaRec a b c⟩
+      | obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .betaRec a (b.mono s) (c.mono s) (s m)⟩
+      | obtain ⟨_, s, _, b⟩ := ih b; exact ⟨_, s, _, .betaRec (a.mono s) b (c.mono s) (s m)⟩
   | ite _ ih =>
     cases h with
-    | iteT a b => obtain ⟨_, a⟩ := ih a; exact ⟨_, .iteT a b⟩
-    | iteF a b => obtain ⟨_, a⟩ := ih a; exact ⟨_, .iteF a b⟩
-  | letE _ ih => cases h with | letE a b => obtain ⟨_, a⟩ := ih a; exact ⟨_, .letE a b⟩
-  | arith₁ _ ih => cases h with | arith a b => obtain ⟨_, a⟩ := ih a; exact ⟨_, .arith a b⟩
-  | arith₂ _ _ ih => cases h with | arith a b => obtain ⟨_, b⟩ := ih b; exact ⟨_, .arith a b⟩
-  | cmp₁ _ ih => cases h with | cmp a b => obtain ⟨_, a⟩ := ih a; exact ⟨_, .cmp a b⟩
-  | cmp₂ _ _ ih => cases h with | cmp a b => obtain ⟨_, b⟩ := ih b; exact ⟨_, .cmp a b⟩
-  | prim _ ih => cases h with | prim a => obtain ⟨_, a⟩ := ih a; exact ⟨_, .prim a⟩
-  | pair₁ _ ih => cases h with | pair a b => obtain ⟨_, a⟩ := ih a; exact ⟨_, .pair a b⟩
-  | pair₂ _ _ ih => cases h with | pair a b => obtain ⟨_, b⟩ := ih b; exact ⟨_, .pair a b⟩
-  | inl _ ih => cases h with | inl a => obtain ⟨_, a⟩ := ih a; exact ⟨_, .inl a⟩
-  | inr _ ih => cases h with | inr a => obtain ⟨_, a⟩ := ih a; exact ⟨_, .inr a⟩
-  | con _ ih => cases h with | con a => obtain ⟨_, a⟩ := ih a; exact ⟨_, .con a⟩
-  | split _ ih => cases h with | split a b => obtain ⟨_, a⟩ := ih a; exact ⟨_, .split a b⟩
+    | iteT a b => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .iteT a (b.mono s)⟩
+    | iteF a b => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .iteF a (b.mono s)⟩
+  | letE _ ih => cases h with | letE a b => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .letE a (b.mono s)⟩
+  | arith₁ _ ih => cases h with | arith a b => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .arith a (b.mono s)⟩
+  | arith₂ _ _ ih => cases h with | arith a b => obtain ⟨_, s, _, b⟩ := ih b; exact ⟨_, s, _, .arith (a.mono s) b⟩
+  | cmp₁ _ ih => cases h with | cmp a b => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .cmp a (b.mono s)⟩
+  | cmp₂ _ _ ih => cases h with | cmp a b => obtain ⟨_, s, _, b⟩ := ih b; exact ⟨_, s, _, .cmp (a.mono s) b⟩
+  | prim _ ih => cases h with | prim a => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .prim a⟩
+  | pair₁ _ ih => cases h with | pair a b => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .pair a (b.mono s)⟩
+  | pair₂ _ _ ih => cases h with | pair a b => obtain ⟨_, s, _, b⟩ := ih b; exact ⟨_, s, _, .pair (a.mono s) b⟩
+  | inl _ ih => cases h with | inl a => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .inl a⟩
+  | inr _ ih => cases h with | inr a => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .inr a⟩
+  | con _ ih => cases h with | con a => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .con a⟩
+  | split _ ih => cases h with | split a b => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .split a (b.mono s)⟩
   | case _ ih =>
     cases h with
-    | caseL a b => obtain ⟨_, a⟩ := ih a; exact ⟨_, .caseL a b⟩
-    | caseR a b => obtain ⟨_, a⟩ := ih a; exact ⟨_, .caseR a b⟩
-  | «open» _ ih => cases h with | «open» a b => obtain ⟨_, a⟩ := ih a; exact ⟨_, .open a b⟩
+    | caseL a b => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .caseL a (b.mono s)⟩
+    | caseR a b => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .caseR a (b.mono s)⟩
+  | «open» _ ih => cases h with | «open» a b => obtain ⟨_, s, _, a⟩ := ih a; exact ⟨_, s, _, .open a (b.mono s)⟩
 
-theorem of_ev {e v : Expr [] t} (h : Ev e v) : ∃ n, Big n e v := by
+theorem of_ev {e v : Expr [] t} (h : Ev e v) : ∃ (L : List Call) (n : Nat), Big L n e v := by
   obtain ⟨hv, k, s⟩ := h
   induction s with
-  | refl => exact ⟨_, .val hv⟩
-  | cons s _ ih => obtain ⟨_, b⟩ := ih hv; exact before s b
+  | refl => exact ⟨[], _, .val hv⟩
+  | cons s _ ih => obtain ⟨_, _, b⟩ := ih hv; obtain ⟨M, _, m, b⟩ := before s b; exact ⟨M, m, b⟩
+
+theorem det {M : List Call} {e v w : Expr [] t} (h : Big L n e v) (k : Big M m e w) : v = w := by
+  induction h generalizing m with
+  | beta _ _ _ _ ha hb hc =>
+    cases k with
+    | beta a b c => cases ha a; cases hb b; exact hc c
+    | betaRec a b c => cases ha a
+  | betaRec _ _ _ _ ha hb hc =>
+    cases k with
+    | beta a b c => cases ha a
+    | betaRec a b c => cases ha a; cases hb b; exact hc c
+  | letE _ _ ha hb => cases k with | letE a b => cases ha a; exact hb b
+  | iteT _ _ ha hb => cases k with
+    | iteT a b => exact hb b
+    | iteF a b => cases ha a
+  | iteF _ _ ha hb => cases k with
+    | iteT a b => cases ha a
+    | iteF a b => exact hb b
+  | arith _ _ ha hb => cases k with | arith a b => cases ha a; cases hb b; rfl
+  | cmp _ _ ha hb => cases k with | cmp a b => cases ha a; cases hb b; rfl
+  | prim _ ha => cases k with | prim a => cases ha a; rfl
+  | pair _ _ ha hb => cases k with | pair a b => cases ha a; cases hb b; rfl
+  | inl _ ha => cases k with | inl a => cases ha a; rfl
+  | inr _ ha => cases k with | inr a => cases ha a; rfl
+  | con _ ha => cases k with | con a => cases ha a; rfl
+  | split _ _ ha hb => cases k with | split a b => cases ha a; exact hb b
+  | caseL _ _ ha hb => cases k with
+    | caseL a b => cases ha a; exact hb b
+    | caseR a b => cases ha a
+  | caseR _ _ ha hb => cases k with
+    | caseL a b => cases ha a
+    | caseR a b => cases ha a; exact hb b
+  | «open» _ _ ha hb => cases k with | «open» a b => cases ha a; exact hb b
+  | _ => cases k; rfl
 
 end Big
 
@@ -603,33 +661,33 @@ def rep : {g : Lark.Ctx} → {t : Ty} → Expr g t → Tm
   | _, _, .con (d := d) x => .app (I.tri (.data d)).con (rep x)
   | _, _, _ => .star
 
-/-- `u` does what the value `v` does, for `n` calls. -/
-def V : (t : Ty) → Nat → Expr [] t → Tm → Prop
+/-- `u` does what the value `v` does, for `n` calls. Only the calls in `L` count. -/
+def V (L : List Call) : (t : Ty) → Nat → Expr [] t → Tm → Prop
   | .fn a b, n, v, u => El (I.ty (.fn a b)) (I.ty (.fn a b)) u u ∧
-      ∀ k ≤ n, ∀ x a', IsVal x → V a k x a' → ∀ c ≤ k, ∀ w, Big c (.app v x) w → V b (k - c) w (.app u a')
+      ∀ k ≤ n, ∀ x a', IsVal x → V L a k x a' → ∀ c ≤ k, ∀ w, Big L c (.app v x) w → V L b (k - c) w (.app u a')
   | t, _, v, u => I.fits t = true ∧ El (I.ty t) (I.ty t) u (I.rep v)
 
 variable {I} (G : I.Good)
 
-theorem V_fits (h : I.fits t = true) : I.V t n v u ↔ El (I.ty t) (I.ty t) u (I.rep v) := by
+theorem V_fits (h : I.fits t = true) : I.V L t n v u ↔ El (I.ty t) (I.ty t) u (I.rep v) := by
   cases t <;> simp_all [V, fits]
 
-theorem V.fits (h : I.V t n v u) (k : ∀ a b, t ≠ .fn a b) :
+theorem V.fits (h : I.V L t n v u) (k : ∀ a b, t ≠ .fn a b) :
     I.fits t = true ∧ El (I.ty t) (I.ty t) u (I.rep v) := by
   cases t <;> first | exact h | exact absurd rfl (k _ _)
 
-theorem V.self (h : I.V t n v u) : El (I.ty t) (I.ty t) u u := by
+theorem V.self (h : I.V L t n v u) : El (I.ty t) (I.ty t) u u := by
   cases t with
   | fn => exact h.1
   | _ => exact h.2.left
 
-theorem V.mono (h : I.V t n v u) (k : m ≤ n) : I.V t m v u := by
+theorem V.mono (h : I.V L t n v u) (k : m ≤ n) : I.V L t m v u := by
   cases t with
   | fn => exact ⟨h.1, fun i hi => h.2 i (Nat.le_trans hi k)⟩
   | _ => exact h
 
 include G in
-theorem Good.move (h : I.V t n v u) (k : El (I.ty t) (I.ty t) u u') : I.V t n v u' := by
+theorem Good.move (h : I.V L t n v u) (k : El (I.ty t) (I.ty t) u u') : I.V L t n v u' := by
   induction t generalizing n u u' with
   | fn a b _ hb =>
     exact ⟨k.right, fun i hi x a' hx ha c hc w hw =>
@@ -755,42 +813,42 @@ theorem Good.rep_inj {v w : Expr [] t} (hv : IsVal v) (hw : IsVal w) (h : I.fits
 /-! ## An expression and its term do the same -/
 
 /-- The known variables have values, and `σ` gives their terms. -/
-def Holds (I : Interp) (n : Nat) (g : Lark.Ctx) (K : List Bool) (γ : Subst g []) (σ : Lcore.Tm.Sub) :
+def Holds (I : Interp) (L : List Call) (n : Nat) (g : Lark.Ctx) (K : List Bool) (γ : Subst g []) (σ : Lcore.Tm.Sub) :
     Prop :=
-  ∀ t (v : Var g t), K.getD v.place false = true → IsVal (γ t v) ∧ I.V t n (γ t v) (σ v.place)
+  ∀ t (v : Var g t), K.getD v.place false = true → IsVal (γ t v) ∧ I.V L t n (γ t v) (σ v.place)
 
-theorem Holds.mono (h : Holds I n g K γ σ) (k : m ≤ n) : Holds I m g K γ σ :=
+theorem Holds.mono (h : Holds I L n g K γ σ) (k : m ≤ n) : Holds I L m g K γ σ :=
   fun t v hv => ⟨(h t v hv).1, (h t v hv).2.mono k⟩
 
-theorem Holds.push {x : Expr [] a} (h : Holds I n g K γ σ) (hx : IsVal x) (k : I.V a n x u) :
-    Holds I n (a :: g) (true :: K) (γ.cons x) (cons u σ) := by
+theorem Holds.push {x : Expr [] a} (h : Holds I L n g K γ σ) (hx : IsVal x) (k : I.V L a n x u) :
+    Holds I L n (a :: g) (true :: K) (γ.cons x) (cons u σ) := by
   intro t v hv
   cases v with
   | here => exact ⟨hx, k⟩
   | there v => exact h t v (by simpa [Var.place] using hv)
 
-theorem Holds.skip {x : Expr [] a} (h : Holds I n g K γ σ) :
-    Holds I n (a :: g) (false :: K) (γ.cons x) (cons u σ) := by
+theorem Holds.skip {x : Expr [] a} (h : Holds I L n g K γ σ) :
+    Holds I L n (a :: g) (false :: K) (γ.cons x) (cons u σ) := by
   intro t v hv
   cases v with
   | here => simp [Var.place] at hv
   | there v => exact h t v (by simpa [Var.place] using hv)
 
 include G in
-theorem Good.V_rep {v : Expr [] t} (hv : IsVal v) (h : I.fits t = true) : I.V t n v (I.rep v) :=
+theorem Good.V_rep {v : Expr [] t} (hv : IsVal v) (h : I.fits t = true) : I.V L t n v (I.rep v) :=
   (V_fits h).2 (G.rep_ok hv h)
 
 /-- A call of a function, once the body is understood. -/
-theorem Good.call (hf : I.V (.fn a b) (n - i) f u) (hx : I.V a (n - j) x u') (hv : IsVal x)
-    (h : Big (k + 1) (.app f x) w) (l : i + j + k + 1 ≤ n) :
-    I.V b (n - (i + j + k + 1)) w (.app u u') := by
+theorem Good.call (hf : I.V L (.fn a b) (n - i) f u) (hx : I.V L a (n - j) x u') (hv : IsVal x)
+    (h : Big L (k + 1) (.app f x) w) (l : i + j + k + 1 ≤ n) :
+    I.V L b (n - (i + j + k + 1)) w (.app u u') := by
   have := hf.2 (n - (i + j)) (by omega) x u' hv (hx.mono (by omega)) (k + 1) (by omega) w h
   rwa [show n - (i + j) - (k + 1) = n - (i + j + k + 1) by omega] at this
 
 include G in
 theorem Good.says (e : A g t) {K : List Bool} {γ : Subst g []} (h : I.covers K e = true)
-    (E : Lcore.Env (I.ctx g K) σ σ) (H : Holds I n g K γ σ) (B : Big c (e.erase.subst γ) w)
-    (l : c ≤ n) : I.V t (n - c) w ((I.term e).sub σ) := by
+    (E : Lcore.Env (I.ctx g K) σ σ) (H : Holds I L n g K γ σ) (B : Big L c (e.erase.subst γ) w)
+    (l : c ≤ n) : I.V L t (n - c) w ((I.term e).sub σ) := by
   induction e generalizing K σ n c with
   | litInt z =>
     cases B
@@ -810,7 +868,7 @@ theorem Good.says (e : A g t) {K : List Bool} {γ : Subst g []} (h : I.covers K 
     cases B
     refine ⟨T, fun k hk x a' hx ha c hc w hw => ?_⟩
     cases hw with
-    | beta p q r =>
+    | beta p q r _ =>
       cases p
       obtain ⟨rfl, rfl⟩ := Big.of_val hx q
       rw [subst_inst] at r
@@ -820,12 +878,12 @@ theorem Good.says (e : A g t) {K : List Bool} {γ : Subst g []} (h : I.covers K 
   | app f x hf hx =>
     simp only [covers, Bool.and_eq_true] at h
     cases B with
-    | beta p q r =>
+    | beta p q r m =>
       exact call (hf h.1 E H p (by omega)) (hx h.2 E H q (by omega)) q.isVal
-        (by simpa using Big.beta .lam (.val q.isVal) r) l
-    | betaRec p q r =>
+        (by simpa using Big.beta .lam (.val q.isVal) r m) l
+    | betaRec p q r m =>
       exact call (hf h.1 E H p (by omega)) (hx h.2 E H q (by omega)) q.isVal
-        (by simpa using Big.betaRec .recfn (.val q.isVal) r) l
+        (by simpa using Big.betaRec .recfn (.val q.isVal) r m) l
   | letE e b he hb =>
     simp only [covers, Bool.and_eq_true] at h
     cases B with
@@ -1031,9 +1089,9 @@ include G in
 /-- A function that calls itself does what `F` does, if `F` is equal to its body. -/
 theorem Good.rec_says (b : A (a :: .fn a b' :: g) b') {K : List Bool} {γ : Subst g []}
     (h : I.covers (true :: true :: K) b = true) (E : Lcore.Env (I.ctx g K) σ σ)
-    (H : ∀ n, Holds I n g K γ σ)
+    (H : ∀ n, Holds I L n g K γ σ)
     (T : El (I.ty (.fn a b')) (I.ty (.fn a b')) F ((Tm.lam (I.term b)).sub (cons F σ))) (n : Nat) :
-    I.V (.fn a b') n (.recfn (b.erase.subst γ.lift.lift)) F := by
+    I.V L (.fn a b') n (.recfn (b.erase.subst γ.lift.lift)) F := by
   induction n using Nat.strongRecOn with
   | ind n ih =>
   refine ⟨T.left, fun k hk x a' hx ha c hc w hw => ?_⟩
@@ -1043,7 +1101,7 @@ theorem Good.rec_says (b : A (a :: .fn a b' :: g) b') {K : List Bool} {γ : Subs
     cases p
     obtain ⟨rfl, rfl⟩ := Big.of_val hx q
     rw [subst_inst₂] at r
-    rename_i m _
+    rename_i m _ _
     have := G.says (n := k - 1) b h (G.push (G.push E T.left) ha.self)
       ((((H (k - 1)).push .recfn (ih (k - 1) (by omega))).push hx (ha.mono (by omega)))) r (by omega)
     rw [show k - 1 - m = k - (0 + 0 + m + 1) by omega] at this
@@ -1051,64 +1109,300 @@ theorem Good.rec_says (b : A (a :: .fn a b' :: g) b') {K : List Bool} {γ : Subs
 
 include G in
 theorem Good.says_all (e : A g t) {K : List Bool} {γ : Subst g []} (h : I.covers K e = true)
-    (E : Lcore.Env (I.ctx g K) σ σ) (H : ∀ n, Holds I n g K γ σ) (v : Ev (e.erase.subst γ) w) (n : Nat) :
-    I.V t n w ((I.term e).sub σ) := by
-  obtain ⟨c, B⟩ := Big.of_ev v
+    (E : Lcore.Env (I.ctx g K) σ σ) (H : ∀ n, Holds I L n g K γ σ) (B : Big L c (e.erase.subst γ) w) (n : Nat) :
+    I.V L t n w ((I.term e).sub σ) := by
   have := G.says (n := n + c) e h E (H _) B (by omega)
   rwa [Nat.add_sub_cancel] at this
 
 include G in
 theorem Good.rhs_ok (e : A g t) {K : List Bool} {γ : Subst g []} (h : (I.rhs e K σ F).1 = true)
-    (E : Lcore.Env (I.ctx g K) σ σ) (H : ∀ n, Holds I n g K γ σ)
+    (E : Lcore.Env (I.ctx g K) σ σ) (H : ∀ n, Holds I L n g K γ σ)
     (hF : El (I.ty t) (I.ty t) F F) (q : While.Inhabited (I.quest t F (I.rhs e K σ F).2))
-    (v : Ev (e.erase.subst γ) w) (n : Nat) : I.V t n w F := by
+    (B : Big L c (e.erase.subst γ) w) (n : Nat) : I.V L t n w F := by
   have id : ∀ t : Tm, t.sub .var = t := fun t => sub_id t .var fun _ _ => rfl
   have go : ∀ r, El (I.ty t) (I.ty t) r r → While.Inhabited (I.quest t F r) →
       El (I.ty t) (I.ty t) F r := fun r hr q => by
     have := G.quest_ok (σ := .var) (l := F) (r := r) (by rwa [id]) (by rwa [id]) (by rwa [id])
     rwa [id, id] at this
   fun_induction rhs I e K σ F with
-  | case1 | case2 => rename_i ih; exact ih h E H hF q v go
+  | case1 | case2 => rename_i ih; exact ih h E H hF q B go
   | case3 =>
     rename_i b _ _ _
     have T := go _ (G.typed (.lam b) h (G.push E hF)) q
-    obtain ⟨_, B⟩ := Big.of_ev v
     cases (Big.of_val .recfn B).2
     exact G.rec_says b h E H T n
   | case4 =>
-    exact G.move (G.says_all _ h E H v n) (go _ (G.typed _ h E) q).back
+    exact G.move (G.says_all _ h E H B n) (go _ (G.typed _ h E) q).back
 
 /-! ## The whole program -/
 
+/-! ## Functions as arguments
+
+A function in Lark need not have a counterpart in lcore. But a computation only calls it a few
+times, and a table over those calls can be written in lcore. -/
+
+/-- Is `e` equal to the value `v`? -/
+def test : {t : Ty} → {g d : Lark.Ctx} → Expr d t → A g t → A g .bool
+  | _, _, _, .litInt n, e => .cmp .eq e (.litInt n)
+  | _, _, _, .litBool b, e => .ite e (.litBool b) (.litBool !b)
+  | _, _, _, .pair x y, e =>
+    .split e (.ite (test x (.var (.there .here))) (test y (.var .here)) (.litBool false))
+  | _, _, _, .inl x, e => .case e (test x (.var .here)) (.litBool false)
+  | _, _, _, .inr x, e => .case e (.litBool false) (test x (.var .here))
+  | _, _, _, .con x, e => .open e (test x (.var .here))
+  | _, _, _, _, _ => .litBool true
+
+include G in
+theorem Good.test_covers {v : Expr [] t} (hv : IsVal v) (h : I.fits t = true) {K : List Bool}
+    {e : A g t} (he : I.covers K e = true) : I.covers K (test v e) = true := by
+  induction hv generalizing g K with
+  | int | bool | unit => simp [test, covers, he]
+  | flt | str | lam | recfn => simp [fits] at h
+  | pair _ _ hx hy =>
+    simp only [fits, Bool.and_eq_true] at h
+    simp only [test, covers, Bool.and_eq_true]
+    exact ⟨⟨h.1.1, he⟩, ⟨hx h.1.2 (by simp [covers, Var.place]), hy h.2 (by simp [covers, Var.place])⟩, trivial⟩
+  | inl _ hx =>
+    simp only [fits, Bool.and_eq_true] at h
+    simp only [test, covers, Bool.and_eq_true]
+    exact ⟨⟨he, hx h.1 (by simp [covers, Var.place])⟩, trivial⟩
+  | inr _ hx =>
+    simp only [fits, Bool.and_eq_true] at h
+    simp only [test, covers, Bool.and_eq_true]
+    exact ⟨⟨he, trivial⟩, hx h.2 (by simp [covers, Var.place])⟩
+  | con _ hx =>
+    simp only [test, covers, Bool.and_eq_true]
+    exact ⟨⟨h, he⟩, hx (G.triD h).2.2 (by simp [covers, Var.place])⟩
+
+open Classical in
+include G in
+theorem Good.test_ok {v w : Expr [] t} (hv : IsVal v) (hw : IsVal w) (h : I.fits t = true)
+    {e : A g t} {γ : Subst g []} (B : Big L i (e.erase.subst γ) w) :
+    ∃ j, Big L j ((test v e).erase.subst γ) (.litBool (decide (w = v))) := by
+  induction hv generalizing g i with
+  | flt | str | lam | recfn => simp [fits] at h
+  | @int n =>
+    cases hw with | @int m =>
+    have := Big.cmp (f := Cmp.fn .eq) B (.int (n := n))
+    exact ⟨_, by simpa [test, A.erase, Expr.subst, Cmp.fn] using this⟩
+  | @bool b =>
+    cases hw with | @bool c =>
+    cases c with
+    | true => exact ⟨_, by have := Big.iteT (y := .litBool !b) B (.bool (b := b)); cases b <;> simpa [test, A.erase, Expr.subst] using this⟩
+    | false => exact ⟨_, by have := Big.iteF (x := .litBool b) B (.bool (b := !b)); cases b <;> simpa [test, A.erase, Expr.subst] using this⟩
+  | unit => cases hw; exact ⟨_, by simpa [test, A.erase, Expr.subst] using Big.bool⟩
+  | @pair _ x _ y _ _ hx hy =>
+    simp only [fits, Bool.and_eq_true] at h
+    cases hw with | @pair _ x' _ y' vx vy =>
+    obtain ⟨_, p⟩ := hx vx h.1.2 (e := .var (.there .here)) (γ := (γ.cons x').cons y') (.val vx)
+    obtain ⟨_, q⟩ := hy vy h.2 (e := .var .here) (γ := (γ.cons x').cons y') (.val vy)
+    have : ∃ j, Big L j ((A.ite (test x (.var (.there .here))) (test y (.var .here))
+        (.litBool false)).erase.subst ((γ.cons x').cons y')) (.litBool (decide (Expr.pair x' y' = .pair x y))) := by
+      by_cases k : x' = x
+      · simp only [k, decide_true] at p
+        exact ⟨_, by simpa [k, A.erase, Expr.subst] using Big.iteT (y := .litBool false) p q⟩
+      · simp only [k, decide_false] at p
+        exact ⟨_, by simpa [k, A.erase, Expr.subst] using Big.iteF p (.bool (b := false))⟩
+    obtain ⟨_, r⟩ := this
+    exact ⟨_, .split B (by rw [subst_inst₂]; exact r)⟩
+  | @inl _ x _ _ hx =>
+    simp only [fits, Bool.and_eq_true] at h
+    cases hw with
+    | @inl _ _ x' vx =>
+      obtain ⟨_, p⟩ := hx vx h.1 (e := .var .here) (γ := γ.cons x') (.val vx)
+      exact ⟨_, .caseL B (by rw [subst_inst]; simpa using p)⟩
+    | inr => exact ⟨_, .caseR B (by simpa [A.erase, Expr.subst, Expr.inst] using Big.bool)⟩
+  | @inr _ x _ _ hx =>
+    simp only [fits, Bool.and_eq_true] at h
+    cases hw with
+    | @inr _ _ x' vx =>
+      obtain ⟨_, p⟩ := hx vx h.2 (e := .var .here) (γ := γ.cons x') (.val vx)
+      exact ⟨_, .caseR B (by rw [subst_inst]; simpa using p)⟩
+    | inl => exact ⟨_, .caseL B (by simpa [A.erase, Expr.subst, Expr.inst] using Big.bool)⟩
+  | @con _ x _ hx =>
+    cases hw with | @con _ x' vx =>
+    obtain ⟨_, p⟩ := hx vx (G.triD h).2.2 (e := .var .here) (γ := γ.cons x') (.val vx)
+    exact ⟨_, .open B (by rw [subst_inst]; simpa using p)⟩
+
+open Classical in
+include G in
+/-- Equality with a plain value can be asked in lcore. -/
+theorem Good.test_term {v : Expr [] t} (hv : IsVal v) (h : I.fits t = true) :
+    ∃ p, El (.pi (I.ty t) .bool) (.pi (I.ty t) .bool) p p ∧
+      ∀ {w a}, IsVal w → El (I.ty t) (I.ty t) a (I.rep w) → El .bool .bool (.app p a) (bit (decide (w = v))) := by
+  have c := G.test_covers hv h (K := [true]) (e := .var (g := [t]) .here) rfl
+  have P := G.typed (.lam (test v (.var (g := [t]) .here))) (K := []) c (σ := .var) (σ' := .var) trivial
+  refine ⟨_, P, fun {w a} hw ha => ?_⟩
+  obtain ⟨j, B⟩ := G.test_ok (L := []) hv hw h (e := .var (g := [t]) .here) (γ := Subst.id.cons w) (.val hw)
+  have := G.says (n := j) _ c (σ := cons a .var) (G.push (K := []) (g := []) trivial ha.left)
+    (Holds.push (K := []) (fun _ v => nomatch v) hw ((V_fits h).2 ha)) B (Nat.le_refl _)
+  exact .red (this.2) (red_lam ..) .refl
+
 variable (I) in
-/-- Theorems can speak of these types: functions of plain values. -/
+/-- A plain value of the type can be written down. -/
+def lives : Nat → Ty → Bool
+  | _, .int | _, .bool | _, .unit => true
+  | n, .sum a b => lives n a || lives n b
+  | n, .prod a b => lives n a && lives n b
+  | n + 1, .data d => lives n (Decls.body d)
+  | _, _ => false
+
+omit G in
+theorem lives_ok {t : Ty} (h : lives n t = true) : ∃ v : Expr [] t, IsVal v := by
+  fun_induction lives n t with
+  | case1 => exact ⟨.litInt 0, .int⟩
+  | case2 => exact ⟨.litBool true, .bool⟩
+  | case3 => exact ⟨.unit, .unit⟩
+  | case4 n a b ha hb =>
+    simp only [Bool.or_eq_true] at h
+    rcases h with h | h
+    · obtain ⟨v, k⟩ := ha h; exact ⟨.inl v, .inl k⟩
+    · obtain ⟨v, k⟩ := hb h; exact ⟨.inr v, .inr k⟩
+  | case5 n a b ha hb =>
+    simp only [Bool.and_eq_true] at h
+    obtain ⟨v, k⟩ := ha h.1; obtain ⟨w, l⟩ := hb h.2; exact ⟨.pair v w, .pair k l⟩
+  | case6 n d ih => obtain ⟨v, k⟩ := ih h; exact ⟨.con v, .con k⟩
+  | case7 => cases h
+
+variable (I) in
+/-- Functions of plain values, with a plain result that can be written down. -/
+def param : Ty → Bool
+  | .fn a b => I.fits a && param b
+  | t       => I.fits t && lives 8 t
+
+include G in
+theorem Good.default (h : I.param t = true) : ∃ d, El (I.ty t) (I.ty t) d d := by
+  induction t with
+  | fn a b _ ih =>
+    simp only [param, Bool.and_eq_true] at h
+    obtain ⟨d, k⟩ := ih h.2
+    exact ⟨.lam d.wk, .fn (G.closed b) (G.T a) fun _ => .red (by simpa using k) (.one rfl) (.one rfl)⟩
+  | _ =>
+    simp only [param, Bool.and_eq_true] at h
+    obtain ⟨v, k⟩ := lives_ok h.2
+    exact ⟨_, G.rep_ok k h.1⟩
+
+open Classical in
+include G in
+/-- A function in lcore with the given results for the calls of `v` in `L`. -/
+theorem Good.row {v : Expr [] (.fn a b)} (ha : I.fits a = true) (hb : I.param b = true)
+    (g : Expr [] a → Tm) (hg : ∀ y, El (I.ty b) (I.ty b) (g y) (g y)) (L : List Call) :
+    ∃ u, El (I.ty (.fn a b)) (I.ty (.fn a b)) u u ∧ ∀ y, ⟨v, y⟩ ∈ L → IsVal y →
+      ∀ a', El (I.ty a) (I.ty a) a' (I.rep y) → El (I.ty b) (I.ty b) (.app u a') (g y) := by
+  induction L with
+  | nil =>
+    obtain ⟨d, k⟩ := G.default (t := .fn a b) (by simp [param, ha, hb])
+    exact ⟨d, k, fun _ h => by cases h⟩
+  | cons k L ih =>
+    obtain ⟨u, hu, ih⟩ := ih
+    by_cases c : ∃ y, k = ⟨v, y⟩ ∧ IsVal y
+    · obtain ⟨y, rfl, hy⟩ := c
+      obtain ⟨p, hp, P⟩ := G.test_term hy ha
+      let r : Tm := .lam (.boolrec (.lam .bool) (g y).wk (.app u.wk (.var 0)) (.app p.wk (.var 0)))
+      have R : ∀ x, Red (.app r x) (.boolrec (.lam .bool) (g y) (.app u x) (.app p x)) := fun x => by
+        have := red_lam (t := .boolrec (.lam .bool) (g y).wk (.app u.wk (.var 0)) (.app p.wk (.var 0))) (σ := .var) (a := x)
+        simpa [r, wk] using this
+      refine ⟨r, .fn (G.closed b) (G.T a) fun k => .red
+        (.ite (hg y) (G.call_ty hu k) (hp.call (fun _ => rfl) k)) (R _) (R _), ?_⟩
+      intro z hz vz a' h
+      have q := P vz h
+      by_cases e : z = y
+      · subst e
+        obtain ⟨t, r, r'⟩ := El_bool.1 q
+        simp only [decide_true] at r'
+        cases IsBool.det (v := true) .refl r'
+        exact .red (hg z) ((R _).trans (red_if r)) .refl
+      · obtain ⟨t, r, r'⟩ := El_bool.1 q
+        simp only [e, decide_false] at r'
+        cases IsBool.det (v := false) .refl r'
+        refine .red (ih z ?_ vz a' h) ((R _).trans (red_if r)) .refl
+        rcases List.mem_cons.1 hz with h | h
+        · cases h; exact absurd rfl e
+        · exact h
+    · refine ⟨u, hu, fun y hy vy => ih y ?_ vy⟩
+      rcases List.mem_cons.1 hy with h | h
+      · exact absurd ⟨y, h.symm, vy⟩ c
+      · exact h
+
+open Classical in
+include G in
+/-- For the calls in `L`, every value that can be a parameter has a counterpart. -/
+theorem Good.table {v : Expr [] t} (hv : IsVal v) (h : I.param t = true) (L : List Call) :
+    ∃ u, ∀ n, I.V L t n v u := by
+  induction t with
+  | fn a b _ ih =>
+    simp only [param, Bool.and_eq_true] at h
+    have : ∀ y, ∃ u, El (I.ty b) (I.ty b) u u ∧ ∀ c w, Big L c (.app v y) w → ∀ n, I.V L b n w u := by
+      intro y
+      by_cases c : ∃ c w, Big L c (.app v y) w
+      · obtain ⟨c, w, B⟩ := c
+        obtain ⟨u, k⟩ := ih B.isVal h.2
+        exact ⟨u, (k 0).self, fun _ _ B' => B.det B' ▸ k⟩
+      · obtain ⟨d, k⟩ := G.default h.2
+        exact ⟨d, k, fun c' w B => absurd ⟨c', w, B⟩ c⟩
+    obtain ⟨g, hg⟩ := Classical.axiomOfChoice this
+    obtain ⟨u, hu, k⟩ := G.row (v := v) h.1 h.2 g (fun y => (hg y).1) L
+    exact ⟨u, fun n => ⟨hu, fun k' _ x a' hx ha c _ w B =>
+      G.move ((hg x).2 c w B _) (k x (B.called hv hx) hx a' ((V_fits h.1).1 ha)).back⟩⟩
+  | _ =>
+    simp only [param, Bool.and_eq_true] at h
+    exact ⟨_, fun _ => G.V_rep hv h.1⟩
+
+variable (I) in
+/-- Theorems can speak of these types: functions of plain values, and of functions of them. -/
 def speaks : Ty → Bool
-  | .fn a b => I.fits a && speaks b
+  | .fn a b => (I.fits a || I.param a) && speaks b
   | t       => I.fits t
 
 variable (I) in
-/-- `e` has a total value, and `u` does what it does. -/
-def Knows (e : Expr [] t) (u : Tm) : Prop := ∃ v, Ev e v ∧ Tot t v ∧ ∀ n, I.V t n v u
+/-- `e` has a total value, and `u` does what it does for the calls in `L`. -/
+def Does (L : List Call) (e : Expr [] t) (u : Tm) : Prop := ∃ v, Ev e v ∧ Tot t v ∧ ∀ n, I.V L t n v u
+
+variable (I) in
+/-- `e` has a total value, and `u` does what it does, whatever is called besides `M`. -/
+def Knows (M : List Call) (e : Expr [] t) (u : Tm) : Prop :=
+  ∃ v, Ev e v ∧ Tot t v ∧ ∀ L, M ⊆ L → ∀ n, I.V L t n v u
+
+theorem Knows.mono {M N : List Call} {e : Expr [] t} (h : I.Knows M e u) (k : M ⊆ N) : I.Knows N e u :=
+  let ⟨v, a, b, c⟩ := h
+  ⟨v, a, b, fun L l => c L fun _ m => l (k m)⟩
+
+/-- The calls that `e x` needs, once and for all. -/
+theorem calls {e : Expr [] (.fn a b)} (h : Ev e v) (tv : Tot (.fn a b) v) (hx : IsVal x) (tx : Tot a x) :
+    ∃ N : List Call, ∀ L, N ⊆ L → ∀ {u a'}, (∀ n, I.V L (.fn a b) n v u) → (∀ n, I.V L a n x a') →
+      I.Does L (.app e x) (.app u a') := by
+  obtain ⟨w, ew, tw⟩ := tv x hx tx
+  obtain ⟨N, c, B⟩ := Big.of_ev ew
+  refine ⟨N, fun L l {u a'} q r => ⟨w, Checker.Ev.app h (.val hx) ew, tw, fun n => ?_⟩⟩
+  have := (q (n + c)).2 (n + c) (Nat.le_refl _) x _ hx (r _) c (by omega) w (B.mono l)
+  rwa [Nat.add_sub_cancel] at this
+
+theorem ev_det {e v w : Expr [] t} (h : Ev e v) (k : Ev e w) : v = w := by
+  obtain ⟨_, _, a⟩ := Big.of_ev h
+  obtain ⟨_, _, b⟩ := Big.of_ev k
+  exact a.det b
 
 include G in
-theorem Good.same {t : Ty} {l r : Expr [] t} {u u' : Tm} (h : I.speaks t = true) (hl : I.Knows l u) (hr : I.Knows r u')
-    (k : El (I.ty t) (I.ty t) u u') : Same t l r := by
-  induction t generalizing u u' with
+/-- It is enough to have counterparts for any given calls. -/
+theorem Good.same {t : Ty} {l r : Expr [] t} (h : I.speaks t = true)
+    (H : ∀ N, ∃ L, N ⊆ L ∧ ∃ u u', El (I.ty t) (I.ty t) u u' ∧ I.Does L l u ∧ I.Does L r u') :
+    Same t l r := by
+  induction t with
   | fn a b _ ih =>
-    simp only [speaks, Bool.and_eq_true] at h
+    simp only [speaks, Bool.and_eq_true, Bool.or_eq_true] at h
     intro x hx tx
-    have rx := G.V_rep (n := 0) hx h.1
-    have go : ∀ {f : Expr [] (.fn a b)} {u}, I.Knows f u → I.Knows (.app f x) (.app u (I.rep x)) := by
-      rintro f u ⟨v, e, tv, q⟩
-      obtain ⟨w, ew, tw⟩ := tv x hx tx
-      refine ⟨w, Checker.Ev.app e (.val hx) ew, tw, fun n => ?_⟩
-      obtain ⟨c, B⟩ := Big.of_ev ew
-      have := (q (n + c)).2 (n + c) (Nat.le_refl _) x _ hx (G.V_rep hx h.1) c (by omega) w B
-      rwa [Nat.add_sub_cancel] at this
-    exact ih h.2 (go hl) (go hr) (G.call_ty k rx.self)
+    obtain ⟨_, _, _, _, _, ⟨v, ev, tv, _⟩, ⟨w, ew, tw, _⟩⟩ := H []
+    obtain ⟨N₁, c₁⟩ := calls (I := I) ev tv hx tx
+    obtain ⟨N₂, c₂⟩ := calls (I := I) ew tw hx tx
+    refine ih h.2 fun N => ?_
+    obtain ⟨L, s, u, u', k, ⟨v', ev', _, q⟩, ⟨w', ew', _, q'⟩⟩ := H (N ++ (N₁ ++ N₂))
+    cases ev_det ev ev'; cases ev_det ew ew'
+    simp only [List.append_subset] at s
+    obtain ⟨a', ha⟩ : ∃ a', ∀ n, I.V L a n x a' := h.1.elim (fun h => ⟨_, fun _ => G.V_rep hx h⟩)
+      fun h => G.table hx h L
+    exact ⟨L, s.1, _, _, G.call_ty k (ha 0).self, c₁ L s.2.1 q ha, c₂ L s.2.2 q' ha⟩
   | _ =>
-    obtain ⟨v, e, _, q⟩ := hl
-    obtain ⟨w, e', _, q'⟩ := hr
+    obtain ⟨_, _, _, _, k, ⟨v, e, _, q⟩, ⟨w, e', _, q'⟩⟩ := H []
     have h : I.fits _ = true := h
     exact ⟨v, e, G.rep_inj e'.1 e.1 h
       (((V_fits h).1 (q' 0)).back.then (k.back.then ((V_fits h).1 (q 0)))) ▸ e'⟩
@@ -1169,16 +1463,19 @@ def Interp.questions (I : Interp) : {g : Lark.Ctx} → {t : Ty} → Infos g → 
   | _, _, _, _, _, gs, _, Ts, _ => Ts.mapM (I.ask gs)
 
 namespace Interp
-variable {I : Interp} (G : I.Good)
+variable {I : Interp} (G : I.Good) {M N : List Call}
 
 variable (I) in
 /-- The known functions do what their terms do. -/
-def Fine (gs : Known) (vs : List ((t : Ty) × Expr [] t)) : Prop :=
+def Fine (M : List Call) (gs : Known) (vs : List ((t : Ty) × Expr [] t)) : Prop :=
   gs.length = vs.length ∧ ∀ (i : Nat) (t : Ty) (u : Tm), gs[i]? = some (some ⟨t, u⟩) →
-    ∃ v, vs[i]? = some ⟨t, v⟩ ∧ I.Knows v u
+    ∃ v, vs[i]? = some ⟨t, v⟩ ∧ I.Knows M v u
 
-theorem Fine.push {gs : Known} (h : I.Fine gs vs) {v : Expr [] t} {x : Option ((_ : Ty) × Tm)}
-    (k : ∀ p, x = some p → ∃ u : Tm, p = Sigma.mk t u ∧ I.Knows v u) : I.Fine (gs ++ [x]) (vs ++ [⟨t, v⟩]) := by
+theorem Fine.mono {gs : Known} (h : I.Fine M gs vs) (k : M ⊆ N) : I.Fine N gs vs :=
+  ⟨h.1, fun i t u e => let ⟨v, a, b⟩ := h.2 i t u e; ⟨v, a, b.mono k⟩⟩
+
+theorem Fine.push {gs : Known} (h : I.Fine M gs vs) {v : Expr [] t} {x : Option ((_ : Ty) × Tm)}
+    (k : ∀ p, x = some p → ∃ u : Tm, p = Sigma.mk t u ∧ I.Knows M v u) : I.Fine M (gs ++ [x]) (vs ++ [⟨t, v⟩]) := by
   refine ⟨by simp [h.1], fun i t' u e => ?_⟩
   rcases Nat.lt_trichotomy i gs.length with l | l | l
   · rw [List.getElem?_append_left l] at e
@@ -1192,7 +1489,7 @@ theorem Fine.push {gs : Known} (h : I.Fine gs vs) {v : Expr [] t} {x : Option ((
   · rw [List.getElem?_eq_none (by simp; omega)] at e; cases e
 
 include G in
-theorem Good.ask_ok {T : Thm} (h : I.ask gs T = some q) (hs : I.Fine gs vs)
+theorem Good.ask_ok {T : Thm} (h : I.ask gs T = some q) (hs : I.Fine M gs vs)
     (k : While.Inhabited q) : T.True vs := by
   have id : ∀ t : Tm, t.sub .var = t := fun t => sub_id t .var fun _ _ => rfl
   unfold ask at h
@@ -1202,17 +1499,18 @@ theorem Good.ask_ok {T : Thm} (h : I.ask gs T = some q) (hs : I.Fine gs vs)
     rename_i ht
     obtain ⟨v, a, w, ev, tv, q⟩ := hs.2 T.num _ u (by simpa [Option.join_eq_some_iff] using e)
     refine ⟨t, v, a, ?_⟩
-    have go : ∀ b, I.Knows (.app v (.litBool b)) (.app u (bit b)) := fun b => by
-      obtain ⟨x, ex, tx⟩ := tv (.litBool b) .bool (.plain rfl _)
-      refine ⟨x, Checker.Ev.app ev (.val .bool) ex, tx, fun n => ?_⟩
-      obtain ⟨c, B⟩ := Big.of_ev ex
-      have := (q (n + c)).2 (n + c) (Nat.le_refl _) _ _ .bool
-        (G.V_rep (t := .bool) .bool rfl) c (by omega) x B
-      rwa [Nat.add_sub_cancel] at this
-    refine G.same ht (go true) (go false) ?_
+    obtain ⟨N, c⟩ := calls (I := I) ev tv (x := .litBool true) .bool (.plain rfl _)
+    obtain ⟨N', c'⟩ := calls (I := I) ev tv (x := .litBool false) .bool (.plain rfl _)
+    refine G.same ht fun L => ⟨L ++ (M ++ (N ++ N')), by simp, ?_⟩
+    have s : M ⊆ L ++ (M ++ (N ++ N')) := by intro _ h; simp [h]
+    have s₁ : N ⊆ L ++ (M ++ (N ++ N')) := by intro _ h; simp [h]
+    have s₂ : N' ⊆ L ++ (M ++ (N ++ N')) := by intro _ h; simp [h]
+    have l := c _ s₁ (q _ s) (a' := .tt) fun _ => G.V_rep (t := .bool) .bool rfl
+    have r := c' _ s₂ (q _ s) (a' := .ff) fun _ => G.V_rep (t := .bool) .bool rfl
+    refine ⟨_, _, ?_, l, r⟩
     have := G.quest_ok (σ := .var) (t := t) (l := .app u .tt) (r := .app u .ff)
-      (by rw [id]; exact ((go true).choose_spec.2.2 0).self)
-      (by rw [id]; exact ((go false).choose_spec.2.2 0).self) (by rwa [id])
+      (by rw [id]; exact (l.choose_spec.2.2 0).self)
+      (by rw [id]; exact (r.choose_spec.2.2 0).self) (by rwa [id])
     rwa [id, id] at this
   · cases h
 
@@ -1232,8 +1530,8 @@ include G in
 theorem Good.questions_ok {g : Lark.Ctx} {t : Ty} {N : Infos g} {K Us gs ps Ts} {e : A g t}
     {γ : Subst g []} {vs qs} (h : I.questions N K Us gs ps Ts e = some qs)
     (hq : ∀ q ∈ qs, While.Inhabited q) (hN : ∀ n, N.Ok n γ)
-    (E : Lcore.Env (I.ctx g K) (termsOf Us) (termsOf Us)) (H : ∀ n, Holds I n g K γ (termsOf Us))
-    (hs : I.Fine gs vs) : Runs (fun vs => ∀ T ∈ Ts, T.True vs) e γ vs := by
+    (E : Lcore.Env (I.ctx g K) (termsOf Us) (termsOf Us)) (H : ∀ L, M ⊆ L → ∀ n, Holds I L n g K γ (termsOf Us))
+    (hs : I.Fine M gs vs) : Runs (fun vs => ∀ T ∈ Ts, T.True vs) e γ vs := by
   have star : ∀ {g a K Us}, Lcore.Env (I.ctx g K) (termsOf Us) (termsOf Us) →
       Lcore.Env (I.ctx (a :: g) (false :: K)) (termsOf (.star :: Us)) (termsOf (.star :: Us)) := by
     intro g a K Us E
@@ -1252,26 +1550,29 @@ theorem Good.questions_ok {g : Lark.Ctx} {t : Ty} {N : Infos g} {K Us gs ps Ts} 
     | none =>
       obtain ⟨v, ev⟩ := isFun_ok (e := e) (by simpa [k] using ht) γ
       exact ⟨v, ev, fun _ => trivial, by simp⟩
-  fun_induction questions I N K Us gs ps Ts e generalizing vs qs with
+  fun_induction questions I N K Us gs ps Ts e generalizing vs qs M with
   | case1 | case2 => rename_i ih; exact ih h hq hN E H hs
   | case3 =>
     rename_i ih
     exact fun x hx => ih h hq (fun n => (hN n).cons hx trivial) (star E)
-      (fun n => by rw [termsOf_cons]; exact (H n).skip) hs
+      (fun L l n => by rw [termsOf_cons]; exact (H L l n).skip) hs
   | case4 => cases h
   | case7 | case9 => cases h
   | case5 =>
     rename_i N K Us gs ps Ts a e b tot i ht _ ih
     obtain ⟨v, ev, hi, _⟩ := val e ht hN
     exact ⟨v, ev, ih h hq (fun n => (hN n).cons ev.1 (hi n)) (star E)
-      (fun n => by rw [termsOf_cons]; exact (H n).skip) (hs.push (by simp))⟩
+      (fun L l n => by rw [termsOf_cons]; exact (H L l n).skip) (hs.push (by simp))⟩
   | case6 =>
     rename_i N K Us gs ps Ts a e b tot i known ht _ u hc ih
     obtain ⟨v, ev, hi, tv⟩ := val e ht hN
-    have q := G.says_all e hc E H ev
-    exact ⟨v, ev, ih h hq (fun n => (hN n).cons ev.1 (hi n))
+    obtain ⟨M', c, B⟩ := Big.of_ev ev
+    have l₁ : M ⊆ M ++ M' := fun _ h => by simp [h]
+    have q : ∀ L, M ++ M' ⊆ L → ∀ n, I.V L a n v u := fun L l =>
+      G.says_all e hc E (H L fun _ h => l (l₁ h)) (B.mono fun _ h => l (by simp [h]))
+    exact ⟨v, ev, ih (M := M ++ M') h hq (fun n => (hN n).cons ev.1 (hi n))
       (by rw [termsOf_cons]; exact G.push E (G.typed e hc E))
-      (fun n => by rw [termsOf_cons]; exact (H n).push ev.1 (q n)) (hs.push fun p hp => by
+      (fun L l n => by rw [termsOf_cons]; exact (H L (fun _ h => l (l₁ h)) n).push ev.1 (q L l n)) ((hs.mono l₁).push fun p hp => by
         simp only [known] at hp
         split at hp <;> cases hp
         exact ⟨_, rfl, v, .val ev.1, tv (by assumption), q⟩)⟩
@@ -1283,10 +1584,14 @@ theorem Good.questions_ok {g : Lark.Ctx} {t : Ty} {N : Infos g} {K Us gs ps Ts} 
     have id : ∀ t : Tm, t.sub .var = t := fun t => sub_id t .var fun _ _ => rfl
     obtain ⟨_, hF⟩ := hq _ (by simp : Tm.Id (I.ty a) F F ∈ _)
     have hF := hF.id_inv.1
-    have q := G.rhs_ok e hc E H hF (hq _ (by simp [r])) ev
-    exact ⟨v, ev, ih h (fun q hq' => hq q (by simp [hq'])) (fun n => (hN n).cons ev.1 (hi n))
+    obtain ⟨M', c, B⟩ := Big.of_ev ev
+    have l₁ : M ⊆ M ++ M' := fun _ h => by simp [h]
+    have q : ∀ L, M ++ M' ⊆ L → ∀ n, I.V L a n v F := fun L l =>
+      G.rhs_ok e hc E (H L fun _ h => l (l₁ h)) hF (hq _ (by simp [r]))
+        (B.mono fun _ h => l (by simp [h]))
+    exact ⟨v, ev, ih (M := M ++ M') h (fun q hq' => hq q (by simp [hq'])) (fun n => (hN n).cons ev.1 (hi n))
       (by rw [termsOf_cons]; exact G.push E hF)
-      (fun n => by rw [termsOf_cons]; exact (H n).push ev.1 (q n)) (hs.push fun p hp => by
+      (fun L l n => by rw [termsOf_cons]; exact (H L (fun _ h => l (l₁ h)) n).push ev.1 (q L l n)) ((hs.mono l₁).push fun p hp => by
         simp only [known] at hp
         split at hp <;> cases hp
         exact ⟨_, rfl, v, .val ev.1, tv (by assumption), q⟩)⟩
@@ -1401,7 +1706,7 @@ theorem Book.theorems_true (B : Book) {ps Ts qs} {e : A [] t}
   split at h
   · rename_i c
     exact (B.good c).questions_ok h (fun q m => let ⟨p, e⟩ := hq q m; p.holds e)
-      (fun _ _ v => nomatch v) trivial (fun _ _ v => nomatch v)
+      (M := []) (fun _ _ v => nomatch v) trivial (fun _ _ _ _ v => nomatch v)
       ⟨rfl, fun _ _ _ h => by simp at h⟩
   · cases h
 

@@ -668,8 +668,10 @@ says that the two sides are equal (\lean{Lark.Book.questions}).
 program runs. \hfill(\lean{Lark.Book.theorems\_true})
 \end{theorem}
 
-Theorems with a function as a variable are not covered, nor are datatypes that contain functions, text and
-decimal numbers.
+A variable may stand for a function, if its arguments and its result are plain values. The theorem is then true for
+every total function in Lark, also one that has no counterpart in lcore: the two sides call it only finitely many
+times, and a table of those calls can be written in lcore. Variables that take functions are not covered, nor are
+datatypes that contain functions, text and decimal numbers.
 
 \section{While}\label{sec:while}
 

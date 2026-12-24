@@ -29,7 +29,7 @@ check=.lake/build/bin/larkcheck
   /^  = /       { if ($0 != "  = accepted as a whole") { print "FAIL: " $0; bad = 1 } }
   /^  theorem / { if (want ~ /^not/) f++; else t++
                   if ($0 !~ ("^  theorem [a-z_]*: " want)) { print "FAIL: " $0; bad = 1 } }
-  END           { if (t != 12 || f != 19) { print "FAIL: " t " and " f " theorems, expected 12 and 19"; bad = 1 }
+  END           { if (t != 12 || f != 21) { print "FAIL: " t " and " f " theorems, expected 12 and 21"; bad = 1 }
                   if (!bad) print "OK    " t " theorems proved, " f " turned down"; exit bad }'
 
 # lcore FILE A N L: lcore must accept A theorems and turn down N with a type error, and L are left out.
@@ -61,15 +61,16 @@ kernel() {
   echo "OK    $1: $2 theorems are true, by lcore"
 }
 kernel theorems.lark 12
-kernel lcore.lark 14
+# The one without an answer has a parameter that takes a function.
+kernel lcore.lark 20
 kernel false.lark 0
 lcore theorems.lark 12 0 0
-lcore lcore.lark 17 0 0
+lcore lcore.lark 21 0 0
 # n / 0 - n / 0 = 0 holds in lcore, where x / 0 = 0. Lark asks for a divisor that is not 0.
-lcore false.lark 1 4 14
+lcore false.lark 1 6 14
 "$check" lark-check/lcore.lark | awk '
   /^  theorem / { n++; if ($NF != "proved") { print "FAIL: " $0; bad = 1 } }
-  END           { exit bad || n != 17 }'
+  END           { exit bad || n != 21 }'
 
 "$check" --run lark-check/run.lark | sed -n 's/^  \(t_.*() = .*\)/\1/p' | diff lark-check/run.txt -
 echo "OK    $(wc -l < lark-check/run.txt | tr -d ' ') runs"
