@@ -11,17 +11,21 @@ verifier answers for each, and runs none of them. -/
 
 open Proof.Grow
 
+def write (out : IO.FS.Stream) : Out → IO Unit
+  | .number n => out.putStrLn (toString n)
+  | .byte b => out.write ⟨#[b]⟩
+
 /-- Runs until the machine stops, and prints what the program prints. -/
-partial def go (out : IO.FS.Stream) (m : State code c) : IO (State code c) := do
+partial def go (out : IO.FS.Stream) (m : State code room c) : IO (State code room c) := do
   match next m with
   | none => return m
   | some m' =>
-    for v in m'.mem.out.reverse do out.putStrLn (toString v)
+    for v in m'.mem.out.reverse do write out v
     go out { m' with mem := { m'.mem with out := [] } }
 
 def runs (code : Array Int) (c : Bool) : IO UInt32 := do
   let out ← IO.getStdout
-  let m ← go out (start code c)
+  let m ← go out (start code hasRoom c)
   out.flush
   match m.status with
   | .halted => return 0

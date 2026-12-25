@@ -6,13 +6,14 @@ import Std.Data.HashMap.Lemmas
 
 The verifier looks at a program before it runs, and keeps count of how many values the current call
 has on the stack at every instruction. A program that it accepts can run without most of the checks.
-This is `verify()` in `ch21-verify/vm.c`, for instructions 0 to 20: the same order of work and the same
-answers, so it also refuses a program for the same reason at the same address.
+This is `verify()` in `ch21-verify/vm.c`, for instructions 0 to 31: the same order of work and the same
+answers, so it also refuses a program for the same reason at the same address. It refuses every program
+that comes to a `calli`, since the address that is called is not known beforehand.
 
 * `verified_safe`: an accepted program never fails a check that the verifier has made. The traps that
-  are left are a full stack, too many nested calls and division by zero.
+  are left depend on values, or on how deep the calls go: `Why.early` says which are which.
 * `verified_total`: without the checks, the machine still always has a next step until it stops. It
-  never reads or writes outside the stack, the code or the frames.
+  never reads or writes outside the stack, the code, the frames, the memory or the blocks.
 * `verified_same`: without the checks, the machine does the same as with them, step by step.
 -/
 
@@ -23,23 +24,23 @@ open Std
 
 /-- How many words follow the code of the instruction. -/
 def Op.operands : Op → Nat
-  | push | jmp | jz | load | store => 1
+  | push | jmp | jz | load | store | calli => 1
   | call => 2
   | _ => 0
 
-/-- How many values the instruction takes from the stack. For `call` this is not used. -/
+/-- How many values the instruction takes from the stack. For `call` and `calli` this is not used. -/
 def Op.takes : Op → Nat
-  | add | sub | mul | div | mod | lt | eq | swap | over => 2
-  | print | jz | dup | drop | store | ret => 1
-  | rot => 3
-  | halt | push | jmp | load | call => 0
+  | add | sub | mul | div | mod | and | or | xor | lt | eq | swap | over | storem | getf => 2
+  | print | emit | jz | dup | drop | store | ret | loadm | new | len => 1
+  | rot | setf => 3
+  | halt | push | jmp | load | call | calli => 0
 
 /-- How many values it leaves there. -/
 def Op.leaves : Op → Nat
-  | push | add | sub | mul | div | mod | lt | eq | load => 1
+  | push | add | sub | mul | div | mod | and | or | xor | lt | eq | load | loadm | new | getf | len => 1
   | dup | swap => 2
   | over | rot => 3
-  | halt | print | jmp | jz | drop | store | call | ret => 0
+  | halt | print | emit | jmp | jz | drop | store | storem | setf | call | calli | ret => 0
 
 /-- Where a program can go from an instruction. -/
 structure Flow where
@@ -59,6 +60,7 @@ def flow (code : Array Int) (pc d fn : Nat) : Except String Flow :=
     let b := code.getD (pc + 2) 0
     let after := d - op.takes + op.leaves
     if next > code.size then .error "an instruction without all its operands"
+    else if op = .calli then .error "CALLI, whose target is not known before running"
     else if (op = .jmp ∨ op = .jz ∨ op = .call) ∧ ¬(0 ≤ a ∧ a.toNat < code.size) then
       .error "a jump outside the program"
     else if op = .call then
@@ -311,7 +313,7 @@ theorem verify_closed {code : Array Int} (h : verify code = .ok t) : t.Closed co
 
 /-- What `flow` has made sure of. -/
 theorem flow_ok {code : Array Int} (h : flow code pc d fn = .ok fl) :
-    ∃ op, Op.ofCode (code.getD pc (-1)) = some op ∧ pc + 1 + op.operands ≤ code.size ∧
+    ∃ op, Op.ofCode (code.getD pc (-1)) = some op ∧ pc + 1 + op.operands ≤ code.size ∧ op ≠ .calli ∧
       ((op = .jmp ∨ op = .jz ∨ op = .call) →
         0 ≤ code.getD (pc + 1) 0 ∧ (code.getD (pc + 1) 0).toNat < code.size) ∧
       (op = .call → 0 ≤ code.getD (pc + 2) 0 ∧ code.getD (pc + 2) 0 ≤ d ∧
@@ -344,16 +346,23 @@ inductive Frames (t : Table) : Nat → Nat → List (Nat × Nat) → Prop
 def Sound (t : Table) (m : Mem) : Prop :=
   ∃ d fn, t.seen[m.pc]? = some (d, fn) ∧ m.stack.length = m.fp + d ∧ Frames t fn m.fp m.frames
 
-/-- How an accepted program may stop. -/
+/-- The traps that the verifier rules out. -/
+def Why.early : Why → Bool
+  | runOff | unknown | operand | jump | underflow | noLocal | args | noCall => true
+  | overflow | frames | zero | notNumber | notReference | noAddress | notCharacter | badSize | noRoom
+  | bounds => false
+
+/-- How an accepted program may stop, as far as the verifier knows. That it is never `undefined`
+follows from `cycle_fits`. -/
 def Allowed : Stop → Prop
-  | .halt | .trap .overflow | .trap .frames | .trap .zero => True
-  | _ => False
+  | .trap w => w.early = false
+  | _ => True
 
 theorem cycle_sound {code : Array Int} {t : Table} (c : t.Closed code []) (h : Sound t m) :
-    Ends Allowed (cycle code true) m fun _ m' => Sound t m' := by
+    Ends Allowed (cycle code room true) m fun _ m' => Sound t m' := by
   obtain ⟨d, fn, hs, hl, hfr⟩ := h
   obtain ⟨fl, hf, hn, hc⟩ := c.next hs
-  obtain ⟨op, ho, hsize, hjump, hcall, hop⟩ := flow_ok hf
+  obtain ⟨op, ho, hsize, hci, hjump, hcall, hop⟩ := flow_ok hf
   simp only [List.not_mem_nil, or_false] at hn
   have hargs {f k : Nat} (h : t.args[f]? = some k) : t.seen[f]? = some (k, f) := by simpa using c.args h
   have h0 : code[m.pc]? = some (code.getD m.pc (-1)) := by
@@ -365,24 +374,25 @@ theorem cycle_sound {code : Array Int} {t : Table} (c : t.Closed code []) (h : S
   generalize code.getD m.pc (-1) = z at *
   generalize code.getD (m.pc + 1) 0 = a at *
   generalize code.getD (m.pc + 2) 0 = b at *
-  obtain ⟨pc, st, fp, fr, out⟩ := m
+  obtain ⟨pc, st, fp, fr, out, mem, heap, made⟩ := m
   dsimp only at *
   simp only [cycle, ends_bind, ends_get, ends_ite, ends_trap, ends_word, h0]
   refine ⟨by omega, fun _ => ⟨fun z hz => ?_, by simp⟩⟩
   cases hz
   simp only [ho]
   /- Going on in the same call. -/
-  have on {p d' st' out'} (h : (p, d') ∈ fl.next) (hl' : st'.length = fp + d') :
-      Sound t ⟨p, st', fp, fr, out'⟩ := ⟨d', fn, hn _ _ h, hl', hfr⟩
+  have on {p d' st' out' mem' heap' made'} (h : (p, d') ∈ fl.next) (hl' : st'.length = fp + d') :
+      Sound t ⟨p, st', fp, fr, out', mem', heap', made'⟩ := ⟨d', fn, hn _ _ h, hl', hfr⟩
   cases op
   case halt => trivial
+  case calli => exact absurd rfl hci
   case ret =>
     simp only [Op.takes, ne_eq, reduceCtorEq, not_false_eq_true, forall_const] at hop
     cases hfr with
     | nil => exact absurd rfl hop.2.1
     | cons hr he hfr' =>
       simp only [Op.exec, ends_bind, ends_get, ends_pop, ends_ite, ends_throw, ends_set, ends_push]
-      refine ⟨fun v s hv hs => ⟨fun h' => absurd h' (Nat.not_lt.mpr hs), fun _ => ⟨fun _ => ?_, fun _ => trivial⟩⟩,
+      refine ⟨fun v s hv hs => ⟨fun h' => absurd h' (Nat.not_lt.mpr hs), fun _ => ⟨fun _ => ?_, fun _ => rfl⟩⟩,
         fun h => by omega⟩
       subst hv
       refine ⟨_, _, hr, ?_, hfr'⟩
@@ -395,10 +405,10 @@ theorem cycle_sound {code : Array Int} {t : Table} (c : t.Closed code []) (h : S
     have ha := hjump (.inr (.inr rfl))
     have ht := hargs (hc _ _ rfl)
     have hr := hn _ _ (List.mem_singleton.mpr rfl)
-    simp only [Op.exec, operand, check, ends_bind, ends_word, ends_address, ends_get, ends_ite, ends_trap,
+    simp only [Op.exec, operand, enter, check, ends_bind, ends_word, ends_address, ends_get, ends_ite, ends_trap,
       ends_pure, ends_set, ite_true, h1 (by omega), h2 (by omega), Option.some.injEq, forall_eq',
       reduceCtorEq, false_implies, and_true]
-    refine ⟨fun _ => ⟨fun _ => ⟨fun _ => ⟨fun _ => trivial, fun _ => ?_⟩, fun h => ?_⟩, fun h => ?_⟩,
+    refine ⟨fun _ => ⟨fun _ => ⟨fun _ => ⟨fun _ => rfl, fun _ => ?_⟩, fun h => ?_⟩, fun h => ?_⟩,
       fun h => absurd ha h⟩
     · exact ⟨_, _, ht, by dsimp only; omega, .cons hr (by dsimp only; omega) hfr⟩
     · exact absurd ⟨hb, by omega⟩ h
@@ -406,10 +416,11 @@ theorem cycle_sound {code : Array Int} {t : Table} (c : t.Closed code []) (h : S
   all_goals
     simp only [Op.operands, Op.takes, Op.leaves, ne_eq, reduceCtorEq, not_false_eq_true, forall_const,
       or_true, or_false, false_implies, true_and, and_true, not_true] at hsize hjump hop
-    simp only [Op.exec, binary, divide, operand, ends_bind, ends_word, ends_address, ends_push, ends_pop,
-      ends_place, ends_get, ends_ite, ends_trap, ends_pure, ends_modify]
+    simp only [Op.exec, binary, divide, operand, field, location, ends_bind, ends_word, ends_address,
+      ends_push, ends_pop, ends_place, ends_number, ends_block, ends_get, ends_set, ends_ite, ends_trap,
+      ends_pure, ends_modify]
   all_goals try simp only [h1 (by omega), Option.some.injEq, forall_eq', reduceCtorEq, false_implies, and_true]
-  all_goals repeat' first | trivial | intro _ | apply And.intro
+  all_goals repeat' first | trivial | (exact rfl) | intro _ | apply And.intro
   all_goals subst_vars
   all_goals try simp only [List.length_cons] at *
   all_goals first
@@ -421,7 +432,7 @@ theorem cycle_sound {code : Array Int} {t : Table} (c : t.Closed code []) (h : S
 /-! ## Without the checks -/
 
 /-- `x` does what `y` does, or traps in a way that no accepted program does. -/
-def Agree (x y : M α) : Prop := ∀ m, x m = y m ∨ ∃ w, ¬Allowed (.trap w) ∧ x m = .error (.trap w)
+def Agree (x y : M α) : Prop := ∀ m, x m = y m ∨ ∃ w, w.early = true ∧ x m = .error (.trap w)
 
 namespace Agree
 
@@ -438,113 +449,115 @@ theorem bind {x y : M α} {f g : α → M β} (h : Agree x y) (h' : ∀ a, Agree
     | error => exact .inl rfl
   · exact .inr ⟨w, hw, by rw [h]⟩
 
-theorem trap (h : ¬Allowed (.trap w)) {y : M α} : Agree (trap w) y := fun _ => .inr ⟨w, h, rfl⟩
+theorem trap (h : w.early = true) {y : M α} : Agree (trap w) y := fun _ => .inr ⟨w, h, rfl⟩
 
-theorem check [Decidable p] (h : ¬Allowed (.trap w)) : Agree (check true p w) (check false p w) := by
+theorem check [Decidable p] (h : w.early = true) : Agree (check true p w) (check false p w) := by
   unfold Grow.check
   split
   · exact refl
   · exact trap h
 
 /-- A check that only the first makes. -/
-theorem more [Decidable p] (h : ¬Allowed (.trap w)) {x y : M α} (h' : Agree x y) :
+theorem more [Decidable p] (h : w.early = true) {x y : M α} (h' : Agree x y) :
     Agree (Grow.check true p w >>= fun _ => x) y := by
   intro m
   by_cases hp : p
   · simpa [Grow.check, hp] using h' m
   · exact .inr ⟨w, h, by simp only [Grow.check, hp]; rfl⟩
 
-theorem word (h : ¬Allowed (.trap w)) : Agree (word code true w) (word code false w) := by
+theorem word (h : w.early = true) : Agree (word code true w) (word code false w) := by
   refine bind refl fun m => ?_
   cases code[m.pc]? with
   | some => exact refl
   | none => exact trap h
 
-theorem operand : Agree (operand code true) (operand code false) := word id
+theorem operand : Agree (operand code true) (operand code false) := word rfl
 
 theorem address : Agree (address code true) (address code false) :=
-  bind operand fun _ => bind (check id) fun _ => refl
+  bind operand fun _ => bind (check rfl) fun _ => refl
 
-theorem pop : Agree (pop true) (pop false) := bind refl fun _ => more id refl
+theorem pop : Agree (pop true) (pop false) := bind refl fun _ => more rfl refl
 
 theorem place : Agree (place true k) (place false k) :=
-  bind refl fun _ => more id (bind (check id) fun _ => refl)
+  bind refl fun _ => more rfl (bind (check rfl) fun _ => refl)
 
 theorem binary : Agree (binary true f) (binary false f) := bind pop fun _ => bind pop fun _ => refl
+
 theorem divide : Agree (divide true f) (divide false f) := bind pop fun _ => bind pop fun _ => refl
 
-theorem exec : ∀ op : Op, Agree (op.exec code true) (op.exec code false)
+theorem enter : Agree (Grow.enter true t n) (Grow.enter false t n) :=
+  bind refl fun _ => more rfl (bind (check rfl) fun _ => refl)
+
+theorem exec : ∀ op : Op, Agree (op.exec code room true) (op.exec code room false)
   | .halt  => refl
   | .push  => bind operand fun _ => refl
-  | .add | .sub | .mul | .lt | .eq => binary
+  | .add | .sub | .mul | .lt | .and | .or | .xor => binary
   | .div | .mod => divide
-  | .print | .dup | .drop => bind pop fun _ => refl
+  | .print | .dup | .drop | .loadm | .emit | .new | .len => bind pop fun _ => refl
   | .jmp   => bind address fun _ => refl
   | .jz    => bind address fun _ => bind pop fun _ => refl
-  | .swap | .over => bind pop fun _ => bind pop fun _ => refl
-  | .rot   => bind pop fun _ => bind pop fun _ => bind pop fun _ => refl
+  | .swap | .over | .eq | .storem | .getf => bind pop fun _ => bind pop fun _ => refl
+  | .rot | .setf => bind pop fun _ => bind pop fun _ => bind pop fun _ => refl
   | .load  => bind operand fun _ => bind place fun _ => refl
   | .store => bind operand fun _ => bind pop fun _ => bind place fun _ => refl
-  | .call  => bind address fun _ => bind operand fun _ => bind refl fun _ =>
-    more id (bind (check id) fun _ => refl)
+  | .call  => bind address fun _ => bind operand fun _ => enter
+  | .calli => bind operand fun _ => bind pop fun _ => refl
   | .ret   => bind refl fun m => by
     cases m.frames with
-    | nil => exact trap id
+    | nil => exact trap rfl
     | cons => exact bind pop fun _ => refl
 
-theorem cycle : Agree (cycle code true) (cycle code false) := by
+theorem cycle : Agree (cycle code room true) (cycle code room false) := by
   refine bind refl fun m => ?_
   by_cases h : m.pc = code.size
   · simp only [h, ite_true]
     exact fun _ => .inl rfl
   · simp only [h, ite_false]
-    refine bind (word id) fun z => ?_
+    refine bind (word rfl) fun z => ?_
     cases Op.ofCode z with
     | none => exact refl
     | some op => exact exec op
 
 end Agree
 
-variable {code : Array Int} {t : Table}
+variable {code : Array Int} {room : Mem → Nat → Bool} {t : Table}
 
 /-- The same state, in the machine without checks. -/
-def State.unchecked (m : State code true) : State code false := ⟨m.mem, m.status⟩
+def State.unchecked (m : State code room true) : State code room false := ⟨m.mem, m.status⟩
 
 /-- What holds in every state of an accepted program. -/
-def Good (t : Table) (m : State code c) : Prop :=
-  Sound t m.mem ∧ ∀ w, m.status = .trapped w → w = .overflow ∨ w = .frames ∨ w = .zero
+def Good (t : Table) (m : State code room c) : Prop :=
+  Sound t m.mem ∧ Fits (fun _ => True) m.mem ∧ ∀ w, m.status = .trapped w → w.early = false
 
-theorem good_start (h : verify code = .ok t) : Good t (start code c) := by
+theorem good_start (h : verify code = .ok t) : Good t (start code room c) := by
   have hc := verify_closed h
-  exact ⟨⟨0, 0, (hc.args hc.start).resolve_right (by simp), rfl, .nil⟩, nofun⟩
+  exact ⟨⟨0, 0, (hc.args hc.start).resolve_right (by simp), rfl, .nil⟩, start_fits, nofun⟩
 
-theorem good_next {m m' : State code true} (h : verify code = .ok t) (g : Good t m)
+theorem good_next {m m' : State code room true} (h : verify code = .ok t) (g : Good t m)
     (hn : next m = some m') : Good t m' := by
-  have hs := cycle_sound (verify_closed h) g.1
+  have hs := cycle_sound (room := room) (verify_closed h) g.1
+  have hfit := next_fits (fun _ _ => trivial) (fun _ _ => trivial) g.2.1 hn
   unfold next at hn
   split at hn
   · split at hn
-    · next h => cases hn; simp only [Ends, h] at hs; exact ⟨hs, nofun⟩
-    · cases hn; exact ⟨g.1, nofun⟩
+    · next h => cases hn; simp only [Ends, h] at hs; exact ⟨hs, hfit, nofun⟩
+    · cases hn; exact ⟨g.1, hfit, nofun⟩
     · next w h =>
       cases hn
       simp only [Ends, h] at hs
-      refine ⟨g.1, fun _ h => ?_⟩
-      cases h
-      revert hs
-      cases w <;> simp [Allowed]
+      exact ⟨g.1, hfit, fun _ h => by cases h; exact hs⟩
     · cases hn
   · cases hn
 
 /-- A step without the checks is a step with them. -/
-theorem next_unchecked {m : State code true} (h : verify code = .ok t) (g : Good t m) :
+theorem next_unchecked {m : State code room true} (h : verify code = .ok t) (g : Good t m) :
     next m.unchecked = (next m).map State.unchecked := by
-  have hs := cycle_sound (verify_closed h) g.1
-  have ha : cycle code true m.mem = cycle code false m.mem := by
+  have hs := cycle_sound (room := room) (verify_closed h) g.1
+  have ha : cycle code room true m.mem = cycle code room false m.mem := by
     rcases Agree.cycle m.mem with h | ⟨w, hw, h⟩
     · exact h
-    · simp only [Ends, h] at hs
-      exact absurd hs hw
+    · simp only [Ends, h, Allowed, hw] at hs
+      cases hs
   unfold next State.unchecked
   dsimp only
   rw [← ha]
@@ -552,17 +565,16 @@ theorem next_unchecked {m : State code true} (h : verify code = .ok t) (g : Good
   · split <;> rfl
   · rfl
 
-/-- An accepted program traps only when the stack is full, when too many calls are being made or when
-it divides by zero. -/
-theorem verified_safe (h : verify code = .ok t) {m : State code true} (r : Reach (start code true) m)
-    (hm : m.status = .trapped w) : w = .overflow ∨ w = .frames ∨ w = .zero :=
-  (r.keeps (I := Good t) (fun hn g => good_next h g hn) (good_start h)).2 w hm
+/-- An accepted program never fails a check that the verifier has made. -/
+theorem verified_safe (h : verify code = .ok t) {m : State code room true}
+    (r : Reach (start code room true) m) (hm : m.status = .trapped w) : w.early = false :=
+  (r.keeps (I := Good t) (fun hn g => good_next h g hn) (good_start h)).2.2 w hm
 
 /-- After any number of steps, an accepted program has come to the same state without the checks as
 with them, and has printed the same. -/
 theorem verified_same (h : verify code = .ok t) (k : Nat) :
-    run k (start code false) = (run k (start code true)).unchecked := by
-  suffices ∀ k (m : State code true), Good t m → run k m.unchecked = (run k m).unchecked from
+    run k (start code room false) = (run k (start code room true)).unchecked := by
+  suffices ∀ k (m : State code room true), Good t m → run k m.unchecked = (run k m).unchecked from
     this k _ (good_start h)
   intro k
   induction k with
@@ -577,11 +589,11 @@ theorem verified_same (h : verify code = .ok t) (k : Nat) :
 
 /-- Without the checks, an accepted program never comes to a state where it is not known what the
 machine does. -/
-theorem verified_total (h : verify code = .ok t) {m : State code false}
-    (r : Reach (start code false) m) (hm : m.status = .running) : (next m).isSome := by
-  have key : ∃ m' : State code true, m = m'.unchecked ∧ Good t m' := by
-    refine r.keeps (I := fun m => ∃ m' : State code true, m = m'.unchecked ∧ Good t m') ?_
-      ⟨start code true, rfl, good_start h⟩
+theorem verified_total (h : verify code = .ok t) {m : State code room false}
+    (r : Reach (start code room false) m) (hm : m.status = .running) : (next m).isSome := by
+  have key : ∃ m' : State code room true, m = m'.unchecked ∧ Good t m' := by
+    refine r.keeps (I := fun m => ∃ m' : State code room true, m = m'.unchecked ∧ Good t m') ?_
+      ⟨start code room true, rfl, good_start h⟩
     rintro _ m1 hn ⟨m', rfl, g⟩
     change next _ = some m1 at hn
     rw [next_unchecked h g] at hn
@@ -589,6 +601,6 @@ theorem verified_total (h : verify code = .ok t) {m : State code false}
     exact ⟨m2, rfl, good_next h g h2⟩
   obtain ⟨m', rfl, g⟩ := key
   rw [next_unchecked h g, Option.isSome_map]
-  exact next_total hm
+  exact next_of g.2.1 hm
 
 end Proof.Grow

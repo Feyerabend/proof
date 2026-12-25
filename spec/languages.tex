@@ -978,16 +978,18 @@ So what is shown about a program holds for its code too.
 
 \emph{In Lean:} \texttt{Proof/Grow.lean} and \texttt{Proof/GrowVerifier.lean}.
 
-The fourth language is the code of the machine in the book \emph{Growing a Machine}, version 1. It has calls,
-numbers of 32 bits, and traps, which stop a program that does something wrong. A verifier looks at a
+The fourth language is the code of the machine in the book \emph{Growing a Machine}, version 4. It has calls,
+numbers of 32 bits, a heap, and traps, which stop a program that does something wrong. A verifier looks at a
 program before it runs. What it accepts can run without most of the checks.
 
 \subsection{Instructions and steps}
 
 \begin{definition}[\lean{Grow.Mem}, \lean{Grow.State}]
-The code $C$ is an array of integers, and $|C|$ is its length. The memory of the machine is a position $i$ in
-$C$, a stack $s$, the number $f$ of values that lie below those of the current call, a list $r$ of frames
-$(i', f')$ for the calls being made, and what has been printed. A state is a memory and one of \emph{running},
+The code $C$ is an array of integers, and $|C|$ is its length. A value is a number or a reference $\#p$ to
+block $p$ (\lean{Grow.Value}). The memory of the machine is a position $i$ in $C$, a stack $s$ of values, the
+number $f$ of values that lie below those of the current call, a list $r$ of frames $(i', f')$ for the calls
+being made, 4096 values with addresses from 0, a heap $H$, and what has been printed. The heap gives each of
+the blocks $1, \dots, m$ an array of values, its fields. A state is a memory and one of \emph{running},
 \emph{halted} and \emph{trapped}, the last with a reason. It is an answer if it is not running. At the start
 everything is empty and 0 (\lean{Grow.start}).
 \end{definition}
@@ -997,7 +999,8 @@ the value at place $f + k$. Let $w(n)$ be the number in $[-2^{31}, 2^{31})$ that
 multiple of $2^{32}$ (\lean{Grow.wrap}).
 
 An instruction is a number in $C$, its code, followed by its operands. In the table the top of the stack is to
-the right, as in the book (\lean{Grow.Op.exec}).
+the right, as in the book (\lean{Grow.Op.exec}). There $u$, $v$ and $x$ are any values, and $a$, $b$, $n$, $t$
+and $j$ are numbers.
 
 \begin{center}\small
 \begin{tabular}{@{}r>{$}l<{$}>{$}l<{$}>{$}l<{$}l@{}}
@@ -1009,24 +1012,38 @@ Code & \text{Instruction} & \text{Before} & \text{After} & \\
 2, 3, 4 & \kw{add}, \kw{sub}, \kw{mul} & a\ b & w(a + b),\ w(a - b),\ w(a \cdot b) & \\
 5 & \kw{print} & a & & prints $a$ \\
 6 & \kw{jmp}\ t & & & goes to $t$ \\
-7 & \kw{jz}\ t & a & & goes to $t$ if $a = 0$ \\
-8, 9 & \kw{dup}, \kw{drop} & a & a\ a,\ \text{nothing} & \\
-10, 11 & \kw{swap}, \kw{over} & a\ b & b\ a,\ a\ b\ a & \\
-12 & \kw{rot} & a\ b\ c & b\ c\ a & \\
-13, 14 & \kw{lt}, \kw{eq} & a\ b & 1 \text{ or } 0 & whether $a < b$, $a = b$ \\
-15 & \kw{load}\ k & & a & $a$ is local $k$ \\
-16 & \kw{store}\ k & a & & local $k$ becomes $a$ \\
+7 & \kw{jz}\ t & v & & goes to $t$ if $v = 0$ \\
+8, 9 & \kw{dup}, \kw{drop} & v & v\ v,\ \text{nothing} & \\
+10, 11 & \kw{swap}, \kw{over} & u\ v & v\ u,\ u\ v\ u & \\
+12 & \kw{rot} & u\ v\ x & v\ x\ u & \\
+13 & \kw{lt} & a\ b & 1 \text{ or } 0 & whether $a < b$ \\
+14 & \kw{eq} & u\ v & 1 \text{ or } 0 & whether $u = v$ \\
+15 & \kw{load}\ k & & v & $v$ is local $k$ \\
+16 & \kw{store}\ k & v & & local $k$ becomes $v$ \\
 17 & \kw{call}\ t\ n & & & see below \\
-18 & \kw{ret} & a & & see below \\
+18 & \kw{ret} & v & & see below \\
 19, 20 & \kw{div}, \kw{mod} & a\ b & w(q),\ w(a - b \cdot q) & $q$ is $a / b$ rounded towards 0 \\
+21, 22, 23 & \kw{and}, \kw{or}, \kw{xor} & a\ b & \text{a number} & bit by bit, on 32 bits \\
+24 & \kw{loadm} & a & v & $v$ is the value at address $a$ \\
+25 & \kw{storem} & a\ v & & the value at $a$ becomes $v$ \\
+26 & \kw{emit} & a & & prints the byte $a$ \\
+27 & \kw{new} & n & \#(m + 1) & a new block of $n$ zeros \\
+28 & \kw{getf} & \#p\ j & v & $v$ is field $j$ of $H(p)$ \\
+29 & \kw{setf} & \#p\ j\ v & & that field becomes $v$ \\
+30 & \kw{len} & \#p & n & $H(p)$ has $n$ fields \\
+31 & \kw{calli}\ n & t & & as $\kw{call}\ t\ n$ \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 $\kw{call}\ t\ n$ puts $(i', f)$ in front of $r$, where $i'$ is the position after the instruction. The $n$ values
 on top become the first ones of the new call, and the machine goes to $t$. $\kw{ret}$ takes the first frame
-$(i', f')$ from $r$, drops the values of the call, puts $a$ on the stack and goes to $i'$, with $f'$ as the
+$(i', f')$ from $r$, drops the values of the call, puts $v$ on the stack and goes to $i'$, with $f'$ as the
 new $f$.
+
+How much room the heap has is left open. The machine has a parameter, $\mathit{room}$, which says for a memory
+and a number $n$ whether a block with $n$ fields fits, and what follows holds for each such parameter. Blocks
+stay in $H$ when nothing refers to them, since no program can tell.
 
 \begin{definition}[\lean{Grow.Why}, \lean{Grow.next}]
 The machine traps, and keeps the memory it had before the instruction,
@@ -1036,18 +1053,21 @@ The machine traps, and keeps the memory it had before the instruction,
   \item if the call does not have the values that the instruction takes, the local $k$ or $n$ arguments;
   \item at $\kw{ret}$ when $r$ is empty;
   \item if there would be more than 256 values or 256 frames (\lean{Grow.limit});
-  \item if $b = 0$ in $\kw{div}$ and $\kw{mod}$.
+  \item if $b = 0$ in $\kw{div}$ and $\kw{mod}$;
+  \item at a reference where the table has a number, and at a number where it has a reference;
+  \item if $a$ is not an address in $\kw{loadm}$ and $\kw{storem}$, or not in $[0, 255]$ in $\kw{emit}$;
+  \item if $n < 0$ in $\kw{new}$, or there is no room, and if $H(p)$ has no field $j$.
 \end{itemize}
-The machine \emph{without checks} does not make those in the second, third and fourth points, nor does it look for
-missing operands or for a position beyond the end. Where that takes it outside $C$, $s$ or $r$ it has no next step.
+The machine \emph{without checks} does not make those in the second, third and fourth points, except at $\kw{calli}$, nor does it look for
+missing operands or for a position beyond the end. Where leaving them out takes it outside $C$, $s$ or $r$ it has no next step.
 It can also use values that belong to another call.
 \end{definition}
 
 \begin{theorem} For every code $C$:
 \begin{enumerate}
   \item With the checks, a running state always has a next state. \hfill(\lean{Grow.next\_total})
-  \item If the numbers in $C$ are in $[-2^{31}, 2^{31})$, so is every number on the stack and every one
-    printed. \hfill(\lean{Grow.fits})
+  \item If the numbers in $C$ are in $[-2^{31}, 2^{31})$, so is every number on the stack, in memory and in a
+    block, and every one printed. Every reference there is to a block in $H$. \hfill(\lean{Grow.fits})
 \end{enumerate}
 \end{theorem}
 
@@ -1065,6 +1085,7 @@ A program is \emph{accepted} if none of this happens on the way:
   \item it already has another pair;
   \item the function at $t$ is called with different numbers of arguments;
   \item the number there is no instruction, or an operand is missing;
+  \item the instruction is $\kw{calli}$, since its $t$ is not known beforehand;
   \item $t$ is not a position in $C$, or $n$ is not in $[0, d]$;
   \item the instruction takes more than $d$ values, or leaves more than 256;
   \item $k$ is not in $[0, d)$, where for $\kw{store}$ the value it takes is not counted;
@@ -1076,8 +1097,8 @@ It ends, since each position is noted at most once.
 
 \begin{theorem} If $C$ is accepted, then:
 \begin{enumerate}
-  \item With the checks, it can only trap because there would be more than 256 values or frames, or because of
-    division by 0. \hfill(\lean{Grow.verified\_safe})
+  \item With the checks, it can only trap for a reason in the last five points of the definition above.
+    \hfill(\lean{Grow.verified\_safe})
   \item After any number of steps from the start, the machines with and without checks have the same
     memory. Both are running, both have halted, or both have trapped for the same reason.
     \hfill(\lean{Grow.verified\_same})

@@ -57,10 +57,14 @@ eftersom identitetsbevis är unika där.
 
 **Maskinen i Growing a Machine**
 
-- Modellen har instruktionerna 0–20: tal på 32 bitar, hopp, anrop och fel som stoppar maskinen. Den finns
-  med alla kontroller, och utan dem som boken hoppar över när verifieraren har godkänt ett program.
+- Modellen har instruktionerna 0–31: tal på 32 bitar, hopp, anrop, minne, heap och fel som stoppar
+  maskinen. Den finns med alla kontroller, och utan dem som boken hoppar över när verifieraren har
+  godkänt ett program.
+- En referens pekar alltid på ett block som finns, i vilket program som helst.
 - Ett godkänt program gör precis samma sak utan kontrollerna som med dem, och läser eller skriver aldrig
-  utanför stacken eller koden. Det kan bara stoppas av full stack, för många anrop eller division med noll.
+  utanför stacken, koden, minnet eller blocken. Det kan bara stoppas av fel som verifieraren inte kan se
+  i förväg: full stack, för många anrop, full heap, och sådant som beror på värdena, som division med noll.
+- Program som använder `CALLI` godkänns inte, precis som i boken. De körs med alla kontroller.
 - Programmet `growcheck` läser bokens programfiler, verifierar dem och kör dem.
 
 **lcore**
@@ -84,8 +88,8 @@ eftersom identitetsbevis är unika där.
 - Att ett While-program som underkänns är fel. Kontrollen vet till exempel inte att en kvadrat aldrig
   är negativ. Sådant får bevisas för hand.
 - Att koden för stackmaskinen skrivs ut rätt som text. Det är bara prövat.
-- Att C-koden i `vm.c` gör som modellen av maskinen. Det är prövat med bokens testsvit och 1 200 slumpade
-  program. Minnet, `CALLI` och trådar är inte med i modellen.
+- Att C-koden i `vm.c` gör som modellen av maskinen. Det är prövat med bokens testsvit och 2 000 slumpade
+  program. Skräpsamlingen och trådarna är inte med i modellen.
 - Att koden i Larks kompilator och i lcores C-kärna gör som modellerna här.
 - Att översättningen från en läst Lark-fil till modellen bevarar betydelsen. Bara uppdelningen av
   mönster är bevisad. Resten är prövad, bland annat mot Larks egen kontroll på 302 filer.

@@ -1,6 +1,8 @@
+import Std.Data.HashSet
 import Proof.Grow
 
-/-! Program files for the machine of *Growing a Machine*, and what it says when it stops. A file is the
+/-! Program files for the machine of *Growing a Machine*, what it says when it stops, and
+how large its heap is. A file is the
 letters `SVM`, the version 1, the length of the code and then the code, in words of four bytes with
 the lowest first. -/
 
@@ -37,5 +39,31 @@ def Why.text : Why → String
   | .frames    => "too many nested calls"
   | .noCall    => "return without call"
   | .zero      => "division by zero"
+  | .notNumber    => "not a number"
+  | .notReference => "not a reference"
+  | .noAddress    => "no such memory address"
+  | .notCharacter => "not a character"
+  | .badSize      => "bad size"
+  | .noRoom       => "out of memory"
+  | .bounds       => "index out of bounds"
+
+/-- The heap has this many places. A block takes two more than it has fields. -/
+def heapSize : Nat := 65536
+
+/-- How many places the blocks take that can be reached from `todo`, apart from those in `seen`. -/
+partial def places (heap : Std.TreeMap Nat (Array Value)) (seen : Std.HashSet Nat) (sum : Nat) :
+    List Value → Nat
+  | [] => sum
+  | .num _ :: todo => places heap seen sum todo
+  | .ref r :: todo =>
+    if seen.contains r then places heap seen sum todo
+    else
+      let b := heap.getD r #[]
+      places heap (seen.insert r) (sum + b.size + 2) (b.foldl (fun todo v => v :: todo) todo)
+
+/-- There is room for a block of `n` fields if it fits together with the blocks that can be reached.
+This is the rule of the machine in C with the collector that copies. -/
+def hasRoom (m : Mem) (n : Nat) : Bool :=
+  n + 2 ≤ heapSize && places m.heap {} 0 (m.memory.foldl (fun todo _ v => v :: todo) m.stack) + n + 2 ≤ heapSize
 
 end Proof.Grow

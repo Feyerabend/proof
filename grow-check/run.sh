@@ -14,18 +14,21 @@ python3 "$tests" "$check"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp -R ../GitHub/grow/ch08-spec ../GitHub/grow/ch21-verify "$tmp"
+cp -R ../GitHub/grow/ch21-verify "$tmp"
 printf '#!/bin/sh\nexec "%s" -C "$@"\n' "$check" > "$tmp/checked"
 chmod +x "$tmp/checked"
-cd "$tmp/ch08-spec"
+cd "$tmp/ch21-verify"
 for machine in "$check" "$tmp/checked"; do
   python3 conform.py "$machine" > "$tmp/suite" 2>&1 || { cat "$tmp/suite"; echo "FAIL: the suite"; exit 1; }
   echo "OK    the suite of the book: $(sed -n '$s/.*: //p' "$tmp/suite")"
 done
 
-# The machine in C has instructions after 20, which the model does not. Here they are unknown.
-cd "$tmp/ch21-verify"
-sed -i.old -e 's/code\[a\] < NOPS/code[a] < 21/' -e 's/op >= NOPS/op >= 21/' vm.c loop.h
-[ "$(cat vm.c loop.h | grep -c '< 21\|>= 21')" = 3 ] || { echo "FAIL: another vm.c"; exit 1; }
-cc -std=c99 -O1 -fsanitize=address,undefined -o vm vm.c
-python3 "$tests" "$check" ./vm 1 1200
+mkdir programs
+for source in suite/*.asm; do python3 asm.py "$source" "programs/$(basename "$source" .asm).vm" > /dev/null; done
+"$check" -n programs/*.vm | sed -e 's/^programs\///' -e 's/\.vm: /: /' -e 's/not verified: //' > verdicts
+diff verdicts tests/verdicts.txt > /dev/null || { diff verdicts tests/verdicts.txt; echo "FAIL: the verdicts"; exit 1; }
+echo "OK    the verdicts of the book: $(wc -l < verdicts | tr -d ' ')"
+
+# Every program is stopped after a million steps, so that the endless ones can be left out.
+cc -std=gnu99 -O1 -DSTEP_LIMIT=1000000 -fsanitize=address,undefined -fno-sanitize-recover=all -o vm vm.c
+python3 "$tests" "$check" ./vm 1 2000

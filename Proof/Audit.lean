@@ -239,6 +239,9 @@ those stated here. The three that occur are Lean's usual ones.
 /-- info: 'Proof.Lark.Book.theorems_true' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.Lark.Book.theorems_true
 
+/-- info: 'Proof.Grow.next_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Grow.next_total
+
 /-- info: 'Proof.Grow.fits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.Grow.fits
 

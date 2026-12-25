@@ -74,7 +74,7 @@ These also need `stack` or `grow`, in `../GitHub` relative to this directory. Th
 | `Proof/Stack.lean` | A stack machine, and its steps |
 | `Proof/Compile.lean` | A compiler from While to the stack machine, with a proof that the code does what the program does |
 | `Proof/CompileTests.lean` | The While programs again, run on the machine, and machines that are stuck |
-| `Proof/Grow.lean` | The machine of *Growing a Machine*: calls, 32-bit numbers and traps, with its checks and without them |
+| `Proof/Grow.lean` | The machine of *Growing a Machine*: calls, 32-bit numbers, a heap and traps, with its checks and without them |
 | `Proof/GrowVerifier.lean` | The verifier for its programs. What it accepts is proved to do the same without the checks |
 | `Proof/Substitution.lean` | The terms of lcore, and substitution in them |
 | `Proof/TypeTheory.lean` | The type theory of lcore as an object: computation steps and rules |
@@ -435,21 +435,30 @@ about the text that `--code` writes. `while-check/run.sh` runs that text with a 
 
 ## The machine of *Growing a Machine*
 
-`Proof/Grow.lean` is a model of the machine in version 1 of the book's specification, instructions 0 to
-20: 32-bit numbers, jumps, calls with frames, and traps. The machine comes in two forms. One makes every
-check. The other leaves out those that `ch21-verify` leaves out for a program that its verifier has
+`Proof/Grow.lean` is a model of the machine in version 4 of the book's specification, instructions 0 to
+31: 32-bit numbers, jumps, calls with frames, memory, a heap and traps. The machine comes in two forms. One
+makes every check. The other leaves out those that `ch21-verify` leaves out for a program that its verifier has
 accepted, and has no next step where the C code would read or write outside its arrays.
 
 `Proof/GrowVerifier.lean` is that verifier. It follows every path through a program once and counts the
 values that a call has on the stack. For a program that it accepts:
 
-- `verified_safe`: with the checks, only three traps can occur: a full stack, too many nested calls and
-  division by zero.
+- `verified_safe`: with the checks, only the traps that the verifier leaves can occur: a full stack, too
+  many nested calls, no room on the heap, and those that depend on a value, such as division by zero, an
+  index outside a block, or a number where there should be a reference.
 - `verified_same`: after any number of steps, the machine without the checks is in the same state as the
   one with them, and has printed the same.
 - `verified_total`: without the checks there is always a next step until the machine stops.
 
-`fits` says that every number stays within 32 bits, for any program.
+`fits` says that every number stays within 32 bits, and that every reference is to a block that exists, for
+any program. The verifier refuses every program that comes to a `CALLI`, as the one in the book does, since
+the address is not known beforehand. Such a program runs with the checks.
+
+The specification leaves the size of the heap to each machine. In the model, `room` answers whether there
+is room for a block, from the state of the machine, and the theorems hold whatever it answers. Garbage
+collection is not modelled: a block that cannot be reached stays where it is. `growcheck` uses the rule of
+the copying collector in `vm.c`: a block fits if it does so together with those that can be reached. For the
+collector that marks and sweeps, it also matters where the free places are, which the model does not say.
 
 ```bash
 .lake/build/bin/growcheck program.vm
@@ -460,9 +469,9 @@ checks, `-V` refuses to run a program that is not accepted, and `-n` before many
 verifier answers.
 
 The proof is about the model, not about `vm.c`. `grow-check/run.sh grow` compares them: both forms pass
-the book's test suite, and on 1200 random programs the two verifiers give the same answer and the same
-reason at the same address, and the machines the same output. The heap, `CALLI` and threads are not in
-the model.
+the book's test suite, and on 2000 random programs the two verifiers give the same answer and the same
+reason at the same address, and the machines the same output, except for the few programs that do not end
+within a million steps, which are left out. Threads are not in the model.
 
 ## lcore
 
