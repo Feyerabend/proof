@@ -84,6 +84,7 @@ says what every language has in common, and Section~\ref{sec:conditions} what th
 share. Section~\ref{sec:lark} defines the first language, Lark, Section~\ref{sec:while} the second, While,
 Section~\ref{sec:stack} the third, a stack machine that While programs are translated to, and
 Section~\ref{sec:grow} the fourth, a machine with calls, whose programs are verified before they run.
+Section~\ref{sec:enkel} defines the fifth, enkel/0, which is translated to that machine.
 
 Each rule has the same name here as in Lean, and theorems are followed by their Lean name. In Lean
 variables are numbers that count binders; here they have names, and bound variables may be renamed
@@ -93,7 +94,7 @@ freely. A substitution $e[v/x]$ puts $v$ in the place of $x$ in $e$.
 
 \section{What a language is}\label{sec:language}
 
-\emph{In Lean:} \texttt{Proof/Language.lean}.
+\emph{In Lean:} \texttt{Common/Language.lean}.
 
 \begin{definition}[\lean{Language}]
 A \emph{language} is a set $S$ of states, a relation $s \step s'$ (``$s$ takes a step to $s'$'') and a
@@ -168,7 +169,7 @@ A step in $M$ is thus either bookkeeping, which cannot go on for ever, or exactl
 
 \section{Conditions}\label{sec:conditions}
 
-\emph{In Lean:} \texttt{Proof/Predicate.lean} and \texttt{Proof/Linear.lean}.
+\emph{In Lean:} \texttt{Predicate.lean} and \texttt{Linear.lean} in \texttt{Common}.
 
 A checker for a language has to decide whether one condition follows from another. That is done in the
 same way for all languages.
@@ -206,7 +207,7 @@ only for integers. Products of two variables cannot be written at all.
 
 \section{Lark}\label{sec:lark}
 
-\emph{In Lean:} \texttt{Proof/Lark.lean}, \texttt{Proof/Descend.lean} and \texttt{Proof/CEK.lean}.
+\emph{In Lean:} \texttt{Language.lean}, \texttt{Descend.lean} and \texttt{CEK.lean} in \texttt{Lark/Proof}.
 
 Lark is a functional language with strict evaluation, recursive functions, datatypes, and types that can
 say something about the values. This section describes the core that the theorems are about.
@@ -678,7 +679,7 @@ lcore. Nothing is known about a value of type $\ty{Float}$, so it can only be pa
 
 \subsection{From a file to a program}
 
-\emph{In Lean:} \texttt{lark-check/Grammar.lean} and \texttt{lark-check/GrammarProof.lean}.
+\emph{In Lean:} \texttt{Grammar.lean} and \texttt{GrammarProof.lean} in \texttt{Lark/Check}.
 
 The grammar of Lark files is given as rules in two layers. One says which
 tokens a text is divided into, and the other which tokens are a way of writing an expression, a type, a declaration
@@ -699,7 +700,7 @@ meaning is tested and not proved, apart from the patterns in a \texttt{match}.
 
 \section{While}\label{sec:while}
 
-\emph{In Lean:} \texttt{Proof/While.lean} and \texttt{Proof/WhileChecker.lean}.
+\emph{In Lean:} \texttt{Language.lean} and \texttt{Checker.lean} in \texttt{While/Proof}.
 
 While is a language with assignment and loops. A program has no value; it changes a store. Programs are
 written with conditions on where they start and end, and a checker decides whether the program keeps them.
@@ -833,7 +834,7 @@ Theorem~\ref{thm:while} hold without the assumption that $\fn{check}$ is yes.
 \end{theorem}
 
 The proof shows that the library functions on integers and truth values compute what they should
-(\texttt{Proof/LcoreInt.lean}), and then gives the proof term the integers in a store and a proof of each thing
+(\texttt{Lcore/Proof/Int.lean}), and then gives the proof term the integers in a store and a proof of each thing
 known. The type in the theorem is a term in Lean (\lean{While.Question.term}). The command compares it with what
 lcore has read, so a mistake in the text for lcore can only lead to a no.
 A loop without a measure may run for ever, and then the first part promises nothing. A no means only that the
@@ -842,7 +843,7 @@ because the numbers are integers. Conditions have no quantifiers and no division
 
 \subsection{From a file to a program}
 
-\emph{In Lean:} \texttt{while-check/WhileGrammar.lean} and \texttt{while-check/WhileGrammarProof.lean}.
+\emph{In Lean:} \texttt{Grammar.lean} and \texttt{GrammarProof.lean} in \texttt{While/Check}.
 
 As for Lark, the grammar is given as rules in two layers: which tokens a text is divided into, and which tokens are a
 way of writing a program. With $w^*$ for any number of $w$, $w^?$ for one or none, $n$ for a numeral and $x$ for a name
@@ -875,7 +876,7 @@ where $\lhd$ is one of $<$, $\le$, $>$, $\ge$, $=$ and $\neq$, written \texttt{<
 
 \section{The stack machine}\label{sec:stack}
 
-\emph{In Lean:} \texttt{Proof/Stack.lean} and \texttt{Proof/Compile.lean}.
+\emph{In Lean:} \texttt{Stack.lean} and \texttt{Compile.lean} in \texttt{While/Proof}.
 
 The third language is a machine with a stack of integers. While programs are translated into code for it.
 
@@ -976,7 +977,7 @@ So what is shown about a program holds for its code too.
 
 \section{A machine with a verifier}\label{sec:grow}
 
-\emph{In Lean:} \texttt{Proof/Grow.lean}, \texttt{Proof/GrowVerifier.lean} and \texttt{Proof/GrowThreads.lean}.
+\emph{In Lean:} \texttt{Machine.lean}, \texttt{Verifier.lean} and \texttt{Threads.lean} in \texttt{Grow/Proof}.
 
 The fourth language is the code of the machine in the book \emph{Growing a Machine}, version 4. It has calls,
 numbers of 32 bits, a heap, and traps, which stop a program that does something wrong. A verifier looks at a
@@ -1177,5 +1178,98 @@ call it has made (\lean{Grow.Threads.part}).
 
 The third needs a statement about all the callers at once (\lean{Grow.Threads.Good}): what each of them has left
 on $s$ and $r$ lies there unchanged below the parts of the coroutines after it.
+
+\section{enkel/0}\label{sec:enkel}
+
+\emph{In Lean:} \texttt{Language.lean}, \texttt{Compile.lean} and \texttt{Verifier.lean} in \texttt{Enkel/Proof}.
+
+The fifth language is from the same book. It has procedures, arrays and loops, and is translated to the machine in
+Section~\ref{sec:grow}.
+
+\subsection{Programs and steps}
+
+\begin{definition}[\lean{Enkel.Exp}, \lean{Enkel.Stmt}, \lean{Enkel.Program}]
+Let $n$ be an integer, $k$ the number of a local variable, $a$ an address and $j$ the number of a procedure.
+\[
+\begin{array}{r@{\ }c@{\ }l}
+e, c & ::= & n \mid x_k \mid [a] \mid [a + e] \mid -e \mid e \oplus e' \mid e \mathrel{R} e' \\
+\oplus & ::= & + \mid - \mid \cdot \mid \kw{div} \mid \kw{mod} \mid \kw{and} \mid \kw{or} \mid \kw{xor}
+  \qquad R\ ::=\ {=} \mid {\ne} \mid {<} \mid {>} \mid {\le} \mid {\ge} \\
+s & ::= & \kw{skip} \mid x_k := e \mid [a] := e \mid [a + e] := e' \mid \kw{call}\ j(e_1, \dots, e_n) \mid s; s' \\
+  & \mid & \kw{if}\ c\ \kw{then}\ s \mid \ifte{c}{s}{s'} \mid \while{c}{s} \mid \kw{do}\ s\ \kw{while}\ c \\
+  & \mid & \kw{return} \mid \kw{return}\ e \mid \kw{print}\ e \mid \kw{emit}\ e
+\end{array}
+\]
+A procedure is a number of arguments, a number of other local variables, and a statement. A program $P$ is a list
+of procedures and a main statement.
+\end{definition}
+
+Here the names are already looked up. A global variable is $[a]$, and element $e$ of an array that begins at $a$ is
+$[a + e]$. A constant is a number.
+
+The value of $e$ depends on the local variables $\ell$, a list of numbers, and the memory $\mu$, which has a number at
+each address from 0 to 4095. It is a number or a reason to trap (\lean{Enkel.Exp.eval}). The operators do as the
+instructions with the same names in Section~\ref{sec:grow}, so numbers have 32 bits. A comparison is 1 or 0. In $[a + e]$
+the sum has 32 bits too, and if it is not an address, that is a reason to trap. It is not compared with the size of the
+array. Parts are computed from left to right, and the first reason is the one that counts.
+
+\begin{definition}[\lean{Enkel.Conf}, \lean{Enkel.State}, \lean{Enkel.next}]
+A state has a list $K$ of what is left to do in the current call, $\ell$, a list $r$ of pairs $(K', \ell')$ for the calls being
+made, $\mu$, what has been printed, and one of \emph{running}, \emph{halted} and \emph{trapped}. It is an answer
+if it is not running. At the start $K$ is the main statement, and everything else is empty and 0
+(\lean{Enkel.start}). A step takes the first statement of $K$:
+\begin{itemize}
+  \item an assignment changes $\ell$ or $\mu$, and $s; s'$ puts $s$ and then $s'$ first in $K$;
+  \item $\kw{if}$ and the loops do as usual, where 0 is false and every other number is true;
+  \item $\kw{call}\ j(e_1, \dots, e_n)$ puts $(K, \ell)$ first in $r$. The new $K$ is the statement of procedure $j$, and the new
+    $\ell$ is the values of the arguments followed by a 0 for each other local variable;
+  \item $\kw{return}$ makes $K$ empty, and $\kw{return}\ e$ also puts the value of $e$ at address 0;
+  \item $\kw{print}$ prints a number and $\kw{emit}$ a byte. If the value is not in $[0, 255]$, $\kw{emit}$ traps.
+\end{itemize}
+If $K$ is empty, the first pair in $r$ becomes $K$ and $\ell$, and if $r$ is empty too, the program has halted. If a
+value is a reason to trap, the program traps for that reason.
+\end{definition}
+
+There is no limit to the number of calls.
+
+\begin{definition}[\lean{Enkel.Program.Ok}, \lean{Enkel.Program.Fits}]
+$P$ \emph{makes sense} if every $x_k$ and $j$ in it exists, and every call has as many arguments as the procedure takes.
+It \emph{fits} if no call needs more than 256 values, that is, its local variables and what its code puts on the stack.
+\end{definition}
+
+\subsection{From enkel/0 to the machine}
+
+The code $\code{P}$ (\lean{Enkel.Program.compile}) is the code of the main statement, then $\kw{halt}$, and then the
+code of each procedure. A procedure begins with $\kw{push}\ 0$ for each local variable that is not an argument, and
+ends with $\kw{push}\ 0, \kw{ret}$. The operators, $\kw{if}$ and the loops are translated much as in
+Section~\ref{sec:stack}. The machine has only $\kw{lt}$ and $\kw{eq}$, so for instance
+\[ \code{e \le e'} = \code{e}, \code{e'}, \kw{swap}, \kw{lt}, \kw{push}\ 0, \kw{eq}. \]
+A call is the code of the arguments,
+$\kw{call}\ t\ n$ and $\kw{drop}$. In Lean these are \lean{Enkel.Exp.code}, \lean{Enkel.Stmt.code} and
+\lean{Enkel.Proc.code}.
+
+The machine is \emph{full} when it has trapped because there would be more than 256 values or 256 frames
+(\lean{Enkel.Full}). A state of the program and one of the machine are \emph{alike} if they have printed the same, and
+both are running, both have halted, or both have trapped for the same reason (\lean{Enkel.Alike}).
+
+\begin{theorem} Let $P$ be a program that makes sense, and let the machine run $\code{P}$ with the checks.
+\begin{enumerate}
+  \item For every state that $P$ comes to, the machine comes to one that is alike, or it is full and has printed the
+    beginning of the same. \hfill(\lean{Enkel.compile\_forward})
+  \item For every state that the machine comes to, $P$ comes to one that has printed the same. If the machine has
+    stopped, the two are alike, or the machine is full. \hfill(\lean{Enkel.compile\_backward})
+\end{enumerate}
+If $P$ also fits, then:
+\begin{enumerate}[resume]
+  \item The verifier accepts $\code{P}$. \hfill(\lean{Enkel.compile\_verified})
+  \item The first two hold for the machine without checks too.
+    \hfill(\lean{Enkel.enkel\_forward}, \lean{Enkel.enkel\_backward})
+\end{enumerate}
+\end{theorem}
+
+So a program that runs for ever has code that runs for ever or is full. The second point needs that the program cannot take
+steps for ever while the machine stands still, as at $\kw{skip}; s$. Each such step makes a number smaller
+(\lean{Enkel.Conf.weight}). For the third, the proof writes down the pair $(d, g)$ of every position in $\code{P}$, and
+shows that every pair the verifier finds is one of them.
 
 \end{document}

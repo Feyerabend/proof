@@ -1,9 +1,9 @@
 # Sammanfattning på svenska
 
-Arkivet innehåller maskinkontrollerade bevis om fyra små språk: **Lark**, ett funktionellt språk
+Arkivet innehåller maskinkontrollerade bevis om fem små språk: **Lark**, ett funktionellt språk
 med förfiningstyper, **While**, ett språk med tilldelning och slingor, koden för en **stackmaskin** med
-en verifierare, och **lcore**, en beviskärna för Martin-Löfs typteori (MLTT) och homotopitypteori
-(HoTT). Lark och lcore hör till koden i arkivet `stack`, och maskinen till boken *Growing a Machine*, i
+en verifierare, **enkel/0**, ett språk med procedurer och fält som kompileras till den maskinen, och
+**lcore**, en beviskärna för Martin-Löfs typteori (MLTT) och homotopitypteori (HoTT). Lark och lcore hör till koden i arkivet `stack`, och maskinen och enkel/0 till boken *Growing a Machine*, i
 arkivet `grow`. Allt annat här är skrivet på brittisk engelska; [README.md](README.md) har detaljerna.
 Reglerna och satserna för språken står i vanlig matematisk notation i
 [spec/languages.pdf](spec/languages.pdf).
@@ -15,10 +15,10 @@ eftersom identitetsbevis är unika där.
 
 **Alla programspråk här**
 
-- Vad ett språk är sägs en gång, i `Proof/Language.lean`: tillstånd, steg och svar. Av det följer
+- Vad ett språk är sägs en gång, i `Common/Language.lean`: tillstånd, steg och svar. Av det följer
   att ett program har högst ett svar, och när två språk ger samma svar. Lark, CEK-maskinen,
-  While och två stackmaskiner är de språk som finns. Hur man lägger till ett nytt står i `README.md`.
-- Villkor på heltal, och frågan om ett villkor följer av ett annat, ligger i `Proof/Predicate.lean`.
+  While, enkel/0 och två stackmaskiner är de språk som finns. Hur man lägger till ett nytt står i `Common/README.md`.
+- Villkor på heltal, och frågan om ett villkor följer av ett annat, ligger i `Common/Predicate.lean`.
   Ett ja är bevisat rätt, vad variablerna än står för. Kontrollerna för Lark och While använder det.
 
 **Lark**
@@ -27,11 +27,11 @@ eftersom identitetsbevis är unika där.
 - CEK-maskinen räknar ut samma sak som språkets reduktionsregler.
 - Insättningssortering och quicksort ger alltid ett svar, och det är listan i stigande ordning.
 - Uppdelningen av mönster i `match` leder alltid till den första rad som passar.
-- En Lark-fil läses enligt grammatiken, som står som regler i `lark-check/Grammar.lean`: det program
+- En Lark-fil läses enligt grammatiken, som står som regler i `Lark/Check/Grammar.lean`: det program
   som läses är ett som reglerna tillåter för texten. En följd av tokens har högst en betydelse.
 - En Lark-fil kan innehålla satser om sina funktioner, med bevis i små steg. En sats som kärnan
   godkänner är sann när programmet körs i modellen, och funktionerna i den ger alltid ett svar.
-  I `lark-check/theorems.lark` står bland annat att `reverse(reverse(xs)) = xs` och att
+  I `Lark/tests/theorems.lark` står bland annat att `reverse(reverse(xs)) = xs` och att
   insättningssorteringen ger en sorterad lista med samma element.
 - Satserna kan också skrivas ut som termer för lcore, som prövar dem på nytt. Det gäller alla i
   `theorems.lark`, även sorteringen. Text skrivs som en lista av byte.
@@ -50,7 +50,7 @@ eftersom identitetsbevis är unika där.
 - Programmet `whilecheck` läser While-program från filer. Det som kontrollen inte klarar skrivs ut som
   satser om heltal i lcore. De kan bevisas för hand i en fil bredvid, och då godkänns programmet.
   Det är bevisat att satserna i lcore betyder samma sak som det som fattas, så löftet gäller även då.
-- En While-fil läses precis enligt grammatiken, som står som regler i `while-check/WhileGrammar.lean`: ett
+- En While-fil läses precis enligt grammatiken, som står som regler i `While/Check/Grammar.lean`: ett
   program läses exakt när reglerna tillåter det, och en text har högst en betydelse.
 - While-program kan översättas till kod för stackmaskinen. Koden ger samma svar som programmet, stannar
   precis när programmet gör det och fastnar aldrig. Det som är visat om programmet gäller alltså koden.
@@ -71,6 +71,17 @@ eftersom identitetsbevis är unika där.
   själv startar en ny tur, genom att återuppta en annan korutin eller ändra tidsluckan.
 - Programmet `growcheck` läser bokens programfiler, verifierar dem och kör dem.
 
+**enkel/0**
+
+- Språket kommer från kapitel 10 i samma bok och har procedurer, fält och slingor. Vad ett program gör är
+  beskrivet för sig, utan maskinen, och kompilatorn ger samma kod som bokens `enkel.py`.
+- Den kompilerade koden skriver ut samma sak som programmet, och stannar när programmet gör det och av samma
+  skäl. Undantaget är att maskinen kan bli full, eftersom den bara har plats för 256 värden och 256 anrop. Då har
+  den skrivit ut början av det som programmet skriver ut.
+- Verifieraren godkänner alltid koden, om inget anrop behöver mer än 256 värden. Koden gör
+  då samma sak även utan maskinens kontroller.
+- Programmet `enkelcheck` läser enkel/0-filer, kör dem och kompilerar dem.
+
 **lcore**
 
 - Typteorin är konsistent: `Empty` har inget slutet bevis. Det gäller reglerna utan univalens
@@ -80,11 +91,11 @@ eftersom identitetsbevis är unika där.
   godkänt bevis kan alltså aldrig vara ett bevis för `Empty`. Programmet heter `lcorecheck`.
 - Bevis kan skrivas i ett kortare språk, med underförstådda argument, `rewrite`, `induction` och
   `arith`. Programmet `lcoreprove` gör dem till termer som samma kontroll prövar, så språket behöver
-  inte vara pålitligt. Det beskrivs i `lcore-prove/LANGUAGE.md`.
-- Till språket hör ett litet bibliotek i `lcore-prove/library/`, om likhet, naturliga tal, heltal,
+  inte vara pålitligt. Det beskrivs i `Lcore/Prove/LANGUAGE.md`.
+- Till språket hör ett litet bibliotek i `Lcore/Prove/library/`, om likhet, naturliga tal, heltal,
   ordning, listor och sortering. Där står bland annat att insättningssortering ger en sorterad lista med samma element.
 - Slingorna på cirkeln är heltalen. Det är bevisat två gånger: med univalens som axiom i
-  `lcore-hott`, och i den kubiska kärnan `lcore-cubical`, där univalensvägen `ua` är en definition
+  `Lcore/hott/`, och i den kubiska kärnan `Lcore/Cubical/`, där univalensvägen `ua` är en definition
   som går att räkna med.
 
 ## Vad som inte är bevisat
@@ -94,6 +105,8 @@ eftersom identitetsbevis är unika där.
 - Att koden för stackmaskinen skrivs ut rätt som text. Det är bara prövat.
 - Att C-koden i `vm.c` gör som modellen av maskinen. Det är prövat med bokens testsviter och 2 000 slumpade
   program, och 2 000 till med trådar. Skräpsamlingen är inte med i modellen.
+- Att en enkel/0-fil läses rätt. Beviset börjar med programmet som ett träd. Läsaren och kompilatorn är jämförda med
+  `enkel.py` på bokens program, 2 000 slumpade och 2 000 med inlagda fel: samma kod eller samma felmeddelande.
 - Att trådarna i ett visst program samarbetar rätt, till exempel att bara en i taget är i ett kritiskt avsnitt.
 - Att koden i Larks kompilator och i lcores C-kärna gör som modellerna här.
 - Att översättningen från en läst Lark-fil till modellen bevarar betydelsen. Bara uppdelningen av
@@ -111,19 +124,22 @@ eftersom identitetsbevis är unika där.
   (`data`) översätts till W-typer, och översättningen går genom samma kontroll.
 - Hela univalensen, alltså att `ua` själv är en ekvivalens.
 
+## Mapparna
+
+Den enklaste ordningen att läsa i är `Common/`, `While/`, `Grow/`, `Enkel/`, `Lark/` och `Lcore/`. Varje mapp har
+en egen `README.md`. I språkens mappar ligger modellen och satserna i `Proof/`, programmet som läser filer
+i `Check/` och det som prövas i `tests/` eller `tests.py`. Alla filer går att läsa i en webbläsare: öppna
+`tools/proofview.html`.
+
 ## Köra
 
 ```
-lake build               # kontrollerar alla Lean-bevis
-./lcore-hott/run.sh      # kärnan med univalens som axiom
-./lcore-check/run.sh     # den bevisade kontrollen, jämförd med C-kärnan
-./lcore-prove/run.sh     # bevisspråket och dess bibliotek, prövade av båda
-./lcore-cubical/run.sh   # den kubiska kärnan
-./lark-check/run.sh      # prövar Lark-filer
-./grow-check/run.sh      # verifierar och kör program för maskinen
-./spec/run.sh            # bygger specifikationen, kräver också tectonic
+make            # kontrollerar alla Lean-bevis och bygger programmen
+make check      # kör alla prov här; make -j4 check går fortare
+make compare    # jämför med koden till de två böckerna
+make spec       # bygger specifikationen, kräver också tectonic
+make view       # gör om sidan för webbläsaren
 ```
 
-Det kräver Lean 4.37.1, en C-kompilator och Python 3. `lcore-probes/run.sh`,
-`lark-probes/run.sh` och `lark-check/run.sh stack` behöver också arkivet `stack`, i
-`../GitHub/stack`. `grow-check/run.sh grow` behöver på samma sätt arkivet `grow`.
+Det kräver Lean 4.37.1, en C-kompilator och Python 3. `make compare` behöver också arkiven `stack` och
+`grow`, i `../GitHub` eller där variablerna `STACK` och `GROW` säger.

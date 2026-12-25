@@ -1,78 +1,72 @@
 name = "proof"
-defaultTargets = ["Proof", "Cubical", "cubical", "LarkCheck", "larkcheck", "LcoreCheck", "lcorecheck",
-  "LcoreProve", "lcoreprove", "WhileCheck", "whilecheck", "GrowCheck", "growcheck"]
+defaultTargets = ["Common", "Lark", "While", "Grow", "Enkel", "Lcore", "Audit",
+  "larkcheck", "whilecheck", "growcheck", "enkelcheck", "lcorecheck", "lcoreprove", "cubical"]
+
+# One library for each folder, with every file in it.
+[[lean_lib]]
+name = "Common"
+globs = ["Common.+"]
 
 [[lean_lib]]
-name = "Proof"
+name = "Lark"
+globs = ["Lark.+"]
 
 [[lean_lib]]
-name = "Cubical"
-srcDir = "lcore-cubical"
-
-[[lean_exe]]
-name = "cubical"
-root = "Main"
-srcDir = "lcore-cubical"
+name = "While"
+globs = ["While.+"]
 
 [[lean_lib]]
-name = "LarkCheck"
-srcDir = "lark-check"
-roots = ["Reader", "Grammar", "GrammarProof", "Base", "Patterns", "Translate", "Program", "Run", "Theorems", "Lcore", "Kernel"]
-
-[[lean_exe]]
-name = "larkcheck"
-root = "Cli"
-srcDir = "lark-check"
+name = "Grow"
+globs = ["Grow.+"]
 
 [[lean_lib]]
-name = "LcoreCheck"
-srcDir = "lcore-check"
-roots = ["LcoreData", "LcoreReader"]
+name = "Enkel"
+globs = ["Enkel.+"]
 
-[[lean_exe]]
-name = "lcorecheck"
-root = "LcoreCli"
-srcDir = "lcore-check"
+[[lean_lib]]
+name = "Lcore"
+globs = ["Lcore.+"]
+needs = ["base", "library"]
 
+[[lean_lib]]
+name = "Audit"
+
+# The proof language has its own library in the program.
 [[input_file]]
 name = "base"
-path = "lcore-prove/base.prove"
+path = "Lcore/Prove/base.prove"
 text = true
 
 [[input_dir]]
 name = "library"
-path = "lcore-prove/library"
+path = "Lcore/Prove/library"
 text = true
 
-[[lean_lib]]
-name = "LcoreProve"
-srcDir = "lcore-prove"
-roots = ["ProveSyntax", "ProveCore", "ProveText", "ProveArith", "ProveElab", "ProveFile",
-  "ProveLibrary", "ProveWrite", "ProveRun"]
-needs = ["base", "library"]
-
 [[lean_exe]]
-name = "lcoreprove"
-root = "ProveCli"
-srcDir = "lcore-prove"
-needs = ["base", "library"]
-
-[[lean_lib]]
-name = "WhileCheck"
-srcDir = "while-check"
-roots = ["WhileReader", "WhileGrammar", "WhileGrammarProof", "WhileLcore"]
+name = "larkcheck"
+root = "Lark.Check.Cli"
 
 [[lean_exe]]
 name = "whilecheck"
-root = "WhileCli"
-srcDir = "while-check"
-
-[[lean_lib]]
-name = "GrowCheck"
-srcDir = "grow-check"
-roots = ["GrowFile"]
+root = "While.Check.Cli"
 
 [[lean_exe]]
 name = "growcheck"
-root = "GrowCli"
-srcDir = "grow-check"
+root = "Grow.Check.Cli"
+
+[[lean_exe]]
+name = "enkelcheck"
+root = "Enkel.Check.Cli"
+
+[[lean_exe]]
+name = "lcorecheck"
+root = "Lcore.Check.Cli"
+
+[[lean_exe]]
+name = "lcoreprove"
+root = "Lcore.Prove.Cli"
+needs = ["base", "library"]
+
+[[lean_exe]]
+name = "cubical"
+root = "Lcore.Cubical.Main"
