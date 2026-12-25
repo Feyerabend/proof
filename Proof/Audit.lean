@@ -14,6 +14,7 @@ import Proof.LarkCalls
 import Proof.LarkQuestion
 import Proof.CompileTests
 import Proof.GrowVerifier
+import Proof.GrowThreads
 import Cubical.Interval
 
 /-!
@@ -253,3 +254,21 @@ those stated here. The three that occur are Lean's usual ones.
 
 /-- info: 'Proof.Grow.verified_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.Grow.verified_total
+
+/-- info: 'Proof.Grow.Threads.threads_fits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Grow.Threads.threads_fits
+
+/-- info: 'Proof.Grow.Threads.threads_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Grow.Threads.threads_total
+
+/-- info: 'Proof.Grow.Threads.resume_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Grow.Threads.resume_returns
+
+/-- info: 'Proof.Grow.Threads.stopped' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Grow.Threads.stopped
+
+/-- info: 'Proof.Grow.Threads.turn' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Grow.Threads.turn
+
+/-- info: 'Proof.Grow.Threads.verified_plain' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Grow.Threads.verified_plain

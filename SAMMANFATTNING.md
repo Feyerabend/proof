@@ -65,6 +65,10 @@ eftersom identitetsbevis är unika där.
   utanför stacken, koden, minnet eller blocken. Det kan bara stoppas av fel som verifieraren inte kan se
   i förväg: full stack, för många anrop, full heap, och sådant som beror på värdena, som division med noll.
 - Program som använder `CALLI` godkänns inte, precis som i boken. De körs med alla kontroller.
+- Korutinerna och trådarna i kapitel 16 och 17 ligger i ett eget lager ovanpå. Vad ett program än gör rör en
+  korutin aldrig anroparens del av stacken, och den som avbryts sparas precis som den var. Den avbryts
+  efter högst så många instruktioner som tidsluckan har, om den inte
+  själv startar en ny tur, genom att återuppta en annan korutin eller ändra tidsluckan.
 - Programmet `growcheck` läser bokens programfiler, verifierar dem och kör dem.
 
 **lcore**
@@ -88,8 +92,9 @@ eftersom identitetsbevis är unika där.
 - Att ett While-program som underkänns är fel. Kontrollen vet till exempel inte att en kvadrat aldrig
   är negativ. Sådant får bevisas för hand.
 - Att koden för stackmaskinen skrivs ut rätt som text. Det är bara prövat.
-- Att C-koden i `vm.c` gör som modellen av maskinen. Det är prövat med bokens testsvit och 2 000 slumpade
-  program. Skräpsamlingen och trådarna är inte med i modellen.
+- Att C-koden i `vm.c` gör som modellen av maskinen. Det är prövat med bokens testsviter och 2 000 slumpade
+  program, och 2 000 till med trådar. Skräpsamlingen är inte med i modellen.
+- Att trådarna i ett visst program samarbetar rätt, till exempel att bara en i taget är i ett kritiskt avsnitt.
 - Att koden i Larks kompilator och i lcores C-kärna gör som modellerna här.
 - Att översättningen från en läst Lark-fil till modellen bevarar betydelsen. Bara uppdelningen av
   mönster är bevisad. Resten är prövad, bland annat mot Larks egen kontroll på 302 filer.

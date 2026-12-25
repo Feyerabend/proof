@@ -976,7 +976,7 @@ So what is shown about a program holds for its code too.
 
 \section{A machine with a verifier}\label{sec:grow}
 
-\emph{In Lean:} \texttt{Proof/Grow.lean} and \texttt{Proof/GrowVerifier.lean}.
+\emph{In Lean:} \texttt{Proof/Grow.lean}, \texttt{Proof/GrowVerifier.lean} and \texttt{Proof/GrowThreads.lean}.
 
 The fourth language is the code of the machine in the book \emph{Growing a Machine}, version 4. It has calls,
 numbers of 32 bits, a heap, and traps, which stop a program that does something wrong. A verifier looks at a
@@ -1110,5 +1110,72 @@ It ends, since each position is noted at most once.
 The proof keeps one statement true at every step (\lean{Grow.Sound}): $i$ has a pair $(d, g)$, and there are
 $f + d$ values on the stack. The same holds for every frame in $r$ at the position it returns to, once the
 value is returned.
+
+\subsection{Coroutines and threads}
+
+Version 5 of the machine has six more instructions. The program always runs with the checks.
+
+\begin{definition}[\lean{Grow.Threads.Control}, \lean{Grow.Threads.State}]
+A state has, besides the memory, a \emph{chain} of links, one for each coroutine that is running, a time slice
+$q$, and the number $\ell$ of instructions that are left of the turn. A link (\lean{Grow.Threads.Link}) has the
+block $c$ of its coroutine, the numbers of values and frames that lay on $s$ and $r$ when it was resumed, and
+the $f$ and $i$ to go back to. At the start the chain is empty and $q = \ell = 0$.
+\end{definition}
+
+A coroutine is a block with five fields: its state, the position where it goes on, the block where its values
+and frames are saved, its $f$, and how many of the saved values are from the stack. Its state is 0 if it is
+new, 1 if it has yielded, 2 if it is running, 3 if it has ended, and 4 if it has been stopped.
+
+\begin{center}\small
+\begin{tabular}{@{}r>{$}l<{$}>{$}l<{$}>{$}l<{$}l@{}}
+\toprule
+Code & \text{Instruction} & \text{Before} & \text{After} & \\
+\midrule
+32 & \kw{coro}\ t & & \#(m + 1) & a new coroutine that begins at $t$ \\
+33 & \kw{resume} & \#c\ v & & goes on with coroutine $c$, see below \\
+34 & \kw{yield} & v & & goes back from the coroutine, see below \\
+35 & \kw{costate} & \#c & n & $n$ is the state of coroutine $c$ \\
+36 & \kw{slice} & n & & $q$ becomes $n$, and a new turn begins \\
+37 & \kw{tas} & a & v & $v$ is the value at $a$, which becomes 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$\kw{resume}$ puts a link first in the chain and what is saved on top of $s$ and $r$. It puts $v$ on top of that,
+unless the state is 4, and a new turn begins. $\kw{yield}$ saves the coroutine's part of $s$ and $r$ in a new block,
+takes away the first link, goes back to what it says and puts $v$ on the stack. The last $\kw{ret}$ of a
+coroutine does the same, but saves nothing.
+
+An instruction is counted if $q > 0$ and a coroutine is running after it. When $\ell = 0$ the coroutine is
+stopped: this is a step of its own, which does as $\kw{yield}$ with $v = 0$, but gives the state 4
+(\lean{Grow.Threads.tick}).
+
+The machine also traps if $c$ does not have five fields, or not such that a coroutine can go on from them; at
+$\kw{resume}$ if the state is 2 or 3, or if the chain has 64 links (\lean{Grow.Threads.nesting}); at
+$\kw{yield}$ if the chain is empty; and at $\kw{slice}$ if $n < 0$. The fields can hold anything, since a program can
+change them. A coroutine can go on if each $f$ is in the saved stack and none is greater than that of the
+call it has made (\lean{Grow.Threads.part}).
+
+\begin{theorem} For every code $C$, and every state $t$ that the machine comes to:
+\begin{enumerate}
+  \item If $t$ is running, it has a next state. \hfill(\lean{Grow.Threads.threads\_total})
+  \item If the numbers in $C$ are in $[-2^{31}, 2^{31})$, so is every number in $t$. Every reference is to a
+    block in $H$. \hfill(\lean{Grow.Threads.threads\_fits})
+  \item If the step from $t$ is a $\kw{resume}$ with $\#c\ v$ on top of $s$, then as long as the chain is
+    longer than in $t$ the coroutine has not come back. Later, there has been a state with one value on
+    top of $s$, the same $f$, $r$ and chain as in $t$, and the position after $\kw{resume}$.
+    \hfill(\lean{Grow.Threads.resume\_returns})
+  \item If $|C| < 2^{32}$ and the step from $t$ stops a coroutine, then its block has state 4, and what is saved,
+    put back on the same values and frames, gives the $s$, $f$, $r$ and $i$ of $t$.
+    \hfill(\lean{Grow.Threads.stopped})
+  \item Let $q > 0$, and let a coroutine be running in $t$. If $n$ steps follow with the same chain after each
+    of them, and none is a $\kw{slice}$, then $n \le q$. \hfill(\lean{Grow.Threads.turn})
+  \item If $C$ is accepted, the machine is after any number of steps in the same state as the one without
+    coroutines. \hfill(\lean{Grow.Threads.verified\_plain})
+\end{enumerate}
+\end{theorem}
+
+The third needs a statement about all the callers at once (\lean{Grow.Threads.Good}): what each of them has left
+on $s$ and $r$ lies there unchanged below the parts of the coroutines after it.
 
 \end{document}

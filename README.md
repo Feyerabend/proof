@@ -44,6 +44,7 @@ These also need `stack` or `grow`, in `../GitHub` relative to this directory. Th
 ./lark-probes/run.sh       # runs a shadowing program in every Lark runtime
 ./lark-check/run.sh stack  # compares with Lark's own checker on every Lark file
 ./grow-check/run.sh grow   # runs the book's test suite, and compares with the machine in C
+./grow-check/run.sh threads  # the same for the machine with coroutines and threads
 ```
 
 ## Contents
@@ -76,6 +77,7 @@ These also need `stack` or `grow`, in `../GitHub` relative to this directory. Th
 | `Proof/CompileTests.lean` | The While programs again, run on the machine, and machines that are stuck |
 | `Proof/Grow.lean` | The machine of *Growing a Machine*: calls, 32-bit numbers, a heap and traps, with its checks and without them |
 | `Proof/GrowVerifier.lean` | The verifier for its programs. What it accepts is proved to do the same without the checks |
+| `Proof/GrowThreads.lean` | Coroutines and threads for the same machine: a coroutine leaves the stack of its caller alone, and goes on where it was |
 | `Proof/Substitution.lean` | The terms of lcore, and substitution in them |
 | `Proof/TypeTheory.lean` | The type theory of lcore as an object: computation steps and rules |
 | `Proof/Model.lean` | A model in which types are relations between terms |
@@ -114,8 +116,9 @@ most one next step. It then gets, among others:
 - `Simulation.sound`, `Simulation.complete`: if each step of one language is either bookkeeping
   or a step of another, the two give the same answers.
 
-Lark, its CEK machine, While and two stack machines are such languages. Languages with threads or random choices do
-not fit, since their steps are not unique.
+Lark, its CEK machine, While and two stack machines are such languages. So is the
+machine of *Growing a Machine*, with threads too, since its time slices are counted in instructions. Languages where
+threads run in any order, or with random choices, do not fit, since their steps are not unique.
 
 `Proof/Predicate.lean` is for the checkers. `entail p q` computes whether the condition `q` follows
 from `p`, and `entail_sound` says that a yes is right. The variables may come from any type whose
@@ -471,7 +474,37 @@ verifier answers.
 The proof is about the model, not about `vm.c`. `grow-check/run.sh grow` compares them: both forms pass
 the book's test suite, and on 2000 random programs the two verifiers give the same answer and the same
 reason at the same address, and the machines the same output, except for the few programs that do not end
-within a million steps, which are left out. Threads are not in the model.
+within a million steps, which are left out.
+
+### Coroutines and threads
+
+`Proof/GrowThreads.lean` puts instructions 32 to 37 of chapters 16 and 17 on top: `CORO`, `RESUME`, `YIELD`,
+`COSTATE`, `SLICE` and `TAS`. A coroutine keeps its stack and frames in blocks on the heap, which the program can
+change like any others. So the theorems have to hold for programs that do, and they hold for every program:
+
+- `threads_total`: there is always a next step until the machine stops.
+- `threads_fits`: every number stays within 32 bits, and every reference is to a block that exists.
+- `resume_returns`: a coroutine does not touch the stack of its caller. When it comes back, that stack is as
+  it was, with one value more, and the caller goes on after its `RESUME`.
+- `stopped`: when a turn is over, what is saved is exactly what the coroutine had, so it can go on from there.
+- `turn`: with a time slice of `n`, a coroutine is stopped after at most `n` instructions, even if it never yields,
+  unless it resumes another or changes the slice, which begins a new turn.
+- `verified_plain`: a program that the verifier accepts does the same as on the machine without coroutines.
+
+That a set of threads together do what was meant, such as never being in the same critical section, is not
+proved here; it depends on the program. The verifier refuses the new instructions, as the book's does.
+
+A program can change the block that a coroutine is saved in. When it is resumed, the locals of each saved
+call must begin no higher than those of the call it has made, or the model traps with *not a coroutine*, as
+`vm.c` does. Without that check the stack could end below the locals after `RET`, and `DROP` go on past its end.
+The printed book lacks it; see `ERRATA.md` in the book's repository.
+
+```bash
+.lake/build/bin/growcheck -T program.vm
+```
+
+This runs a program on the machine with threads. `grow-check/run.sh threads` passes the test suite of
+chapter 17, and compares 2000 random programs with the C code.
 
 ## lcore
 

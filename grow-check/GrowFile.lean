@@ -46,6 +46,11 @@ def Why.text : Why → String
   | .badSize      => "bad size"
   | .noRoom       => "out of memory"
   | .bounds       => "index out of bounds"
+  | .notCoroutine => "not a coroutine"
+  | .notReady     => "coroutine cannot be resumed"
+  | .nested       => "too many nested coroutines"
+  | .noCoroutine  => "yield outside a coroutine"
+  | .badSlice     => "not a time slice"
 
 /-- The heap has this many places. A block takes two more than it has fields. -/
 def heapSize : Nat := 65536
@@ -61,9 +66,11 @@ partial def places (heap : Std.TreeMap Nat (Array Value)) (seen : Std.HashSet Na
       let b := heap.getD r #[]
       places heap (seen.insert r) (sum + b.size + 2) (b.foldl (fun todo v => v :: todo) todo)
 
-/-- There is room for a block of `n` fields if it fits together with the blocks that can be reached.
-This is the rule of the machine in C with the collector that copies. -/
-def hasRoom (m : Mem) (n : Nat) : Bool :=
-  n + 2 ≤ heapSize && places m.heap {} 0 (m.memory.foldl (fun todo _ v => v :: todo) m.stack) + n + 2 ≤ heapSize
+/-- There is room for a block of `n` fields if it fits together with the blocks that can be reached
+from the stack, from memory and from `more`. This is the rule of the machine in C with the collector
+that copies. -/
+def hasRoom (more : List Nat) (m : Mem) (n : Nat) : Bool :=
+  n + 2 ≤ heapSize &&
+    places m.heap {} 0 (m.memory.foldl (fun todo _ v => v :: todo) (more.map .ref ++ m.stack)) + n + 2 ≤ heapSize
 
 end Proof.Grow

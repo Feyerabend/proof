@@ -350,7 +350,7 @@ def Sound (t : Table) (m : Mem) : Prop :=
 def Why.early : Why → Bool
   | runOff | unknown | operand | jump | underflow | noLocal | args | noCall => true
   | overflow | frames | zero | notNumber | notReference | noAddress | notCharacter | badSize | noRoom
-  | bounds => false
+  | bounds | notCoroutine | notReady | nested | noCoroutine | badSlice => false
 
 /-- How an accepted program may stop, as far as the verifier knows. That it is never `undefined`
 follows from `cycle_fits`. -/

@@ -2,12 +2,13 @@
 
     tests.py CHECK                     what it says of small programs, and what they print
     tests.py CHECK VM SEED COUNT       compares it with VM, the machine in C, on random programs
+    tests.py -T CHECK VM SEED COUNT    the same with coroutines and threads
 """
 import collections, concurrent.futures, os, random, re, struct, subprocess, sys, tempfile
 
 CODES = {name: code for code, name in enumerate(
     "HALT PUSH ADD SUB MUL PRINT JMP JZ DUP DROP SWAP OVER ROT LT EQ LOAD STORE CALL RET DIV MOD "
-    "AND OR XOR LOADM STOREM EMIT NEW GETF SETF LEN CALLI".split())}
+    "AND OR XOR LOADM STOREM EMIT NEW GETF SETF LEN CALLI CORO RESUME YIELD COSTATE SLICE TAS".split())}
 # How many values the simple instructions take and leave.
 SIMPLE = dict(ADD=(2, 1), SUB=(2, 1), MUL=(2, 1), DIV=(2, 1), MOD=(2, 1), LT=(2, 1), EQ=(2, 1),
               PRINT=(1, 0), DUP=(1, 2), DROP=(1, 0), SWAP=(2, 2), OVER=(2, 3), ROT=(3, 3),
@@ -17,6 +18,16 @@ PIECES = [("PUSH # LOADM", 0, 1), ("PUSH # SWAP STOREM", 1, 0), ("PUSH # EMIT", 
           ("PUSH 3 NEW DUP PUSH # PUSH # SETF", 0, 1), ("PUSH 3 NEW SWAP OVER SWAP PUSH # SWAP SETF", 1, 1),
           ("DUP PUSH # GETF", 1, 2), ("DUP LEN", 1, 2), ("PUSH # GETF", 1, 1), ("LEN", 1, 1), ("NEW", 1, 1),
           ("EMIT", 1, 0), ("LOADM", 1, 1), ("STOREM", 2, 0), ("GETF", 2, 1), ("SETF", 3, 0)]
+# The same for coroutines. Two of them are in memory, at 10 and 11, for all to use.
+THREADS = [("PUSH @ LOADM PUSH # RESUME", 0, 1), ("PUSH @ LOADM PUSH # RESUME", 0, 1),
+           ("PUSH @ LOADM PUSH # RESUME", 0, 1), ("PUSH @ LOADM OVER RESUME", 1, 2), ("YIELD", 1, 1),
+           ("YIELD", 1, 1), ("PUSH # YIELD", 0, 1), ("PUSH @ LOADM COSTATE", 0, 1), ("PUSH # TAS", 0, 1),
+           ("PUSH * SLICE", 0, 0), ("PUSH @ LOADM PUSH 1 NEW DROP PUSH # RESUME", 0, 1)]
+# These read and change what is saved.
+DAMAGE = [("PUSH @ LOADM PUSH 2 GETF PUSH ? GETF", 0, 1), ("PUSH @ LOADM PUSH ? GETF", 0, 1),
+          ("PUSH @ LOADM PUSH 2 GETF LEN", 0, 1), ("PUSH @ LOADM PUSH ? PUSH ? SETF", 0, 0),
+          ("PUSH @ LOADM PUSH 2 GETF PUSH ? PUSH ? SETF", 0, 0),
+          ("PUSH @ LOADM PUSH 2 PUSH ? NEW SETF", 0, 0), ("RESUME", 2, 1), ("COSTATE", 1, 1)]
 SMALL = [0, 0, 1, 1, 2, 2, 3, 65, 255, 4095, 4096, -1]
 SIZES = [0, 1, 2, 3, 10, 20000, 21843, 32766, 65534, 65535, -1]
 
@@ -113,12 +124,21 @@ def small(check, directory):
     print(f"OK    {accepted} programs verified and {len(PROGRAMS) - accepted} refused, and all run")
 
 
-def program(r):
+def program(r, threads=False):
     """Functions that keep count of their values, and in every third program some words that do not."""
     arity = [0] + [r.randint(0, 3) for _ in range(r.randint(0, 4))]
+    pieces = PIECES
+    if threads:
+        arity[1:3] = [1, 1]
+        pieces = r.choice([[], PIECES[:9]]) + THREADS + (DAMAGE if r.random() < 0.4 else [])
     faulty, code, start, calls = r.random() < 0.35, [], [], []
     for function, depth in enumerate(arity):
         start.append(len(code))
+        if threads and not function:
+            for place in 10, 11:
+                calls.append((len(code) + 3, r.randrange(1, len(arity))))
+                code += words(f"PUSH {place} CORO 0 STOREM")
+            code += words(f"PUSH {r.choice([0, 1, 2, 3, 5, 8, 20])} SLICE")
         before, open_jumps = {}, []
         for _ in range(r.randint(2, 25)):
             here = len(code)
@@ -129,7 +149,7 @@ def program(r):
                     open_jumps.remove(jump)
             x = r.random()
             if faulty and r.random() < 0.06:
-                code.append(r.choice([-5, 99, 200]) if r.random() < 0.2 else r.randrange(32))
+                code.append(r.choice([-5, 99, 200]) if r.random() < 0.2 else r.randrange(38 if threads else 32))
                 code += [r.randint(-2, 40) for _ in range(r.randint(0, 2))]
             elif x < 0.25 or depth == 0 and x < 0.6:
                 code += [CODES["PUSH"], r.choice([0, 1, 2, 3, -1, 7, 100, 70000, 2**31 - 1, -2**31])]
@@ -154,11 +174,13 @@ def program(r):
                 else:
                     open_jumps.append((here + 1, depth))
                     code += [CODES["JZ"], 0]
-            elif x < 0.8:
-                piece, takes, leaves = r.choice(PIECES)
+            elif x < 0.8 or threads and x < 0.93:
+                piece, takes, leaves = r.choice([p for p in pieces if function or "YIELD" not in p[0]])
                 if takes <= depth:
                     numbers = SIZES if piece == "PUSH # NEW" else SMALL
-                    code += words(re.sub("#", lambda _: str(r.choice(numbers)), piece))
+                    code += words(re.sub("[#@*?]", lambda m: str(
+                        r.choice(numbers) if m[0] == "#" else r.choice([10, 11]) if m[0] == "@"
+                        else r.randint(0, 9) if m[0] == "*" else r.randint(-1, 6)), piece))
                     depth += leaves - takes
             elif x < 0.81 and len(arity) > 1:
                 called = r.randrange(1, len(arity))
@@ -181,6 +203,37 @@ def program(r):
     for place, called in calls:
         code[place] = start[called]
     return code
+
+
+def compare_threads(check, vm, seed, count, directory):
+    r = random.Random(seed)
+    paths = [os.path.join(directory, f"{i}.vm") for i in range(count)]
+    for path in paths:
+        write(path, program(r, True))
+
+    def one(path):
+        c = run([vm, "-g", "copy", "-s", path])
+        if c[0] == 4:
+            return path, None, None, False
+        # The statistics come last.
+        errors = [line for line in c[2].decode().splitlines(True) if not re.match("gc: |co: ", line)]
+        switched = not re.search(rb"co: 0 switches", c[2])
+        c = c[0], c[1], "".join(errors).encode()
+        return path, run([check, "-T", path]) == c, re.sub(r"trap: | at .*\s*", "", c[2].decode()) or "halted", switched
+
+    endless, switches, ends = 0, 0, collections.Counter()
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        for path, same, end, switched in pool.map(one, paths):
+            if same is None:
+                endless += 1
+            elif not same:
+                sys.exit(f"FAIL: seed {seed}, program {os.path.basename(path)} with threads: {end}")
+            else:
+                switches += switched
+                ends[end] += 1
+    print(f"OK    {count - endless} random programs with threads do the same in C, and {switches} of them switch "
+          f"({endless} endless ones left out)")
+    print("      they end so: " + ", ".join(f"{end} {n}" for end, n in ends.most_common()))
 
 
 def compare(check, vm, seed, count, directory):
@@ -219,5 +272,7 @@ def compare(check, vm, seed, count, directory):
 with tempfile.TemporaryDirectory() as directory:
     if len(sys.argv) == 2:
         small(sys.argv[1], directory)
+    elif sys.argv[1] == "-T":
+        compare_threads(sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]), directory)
     else:
         compare(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), directory)

@@ -89,6 +89,8 @@ structure Mem where
 inductive Why
   | runOff | unknown | operand | jump | overflow | underflow | noLocal | args | frames | noCall | zero
   | notNumber | notReference | noAddress | notCharacter | badSize | noRoom | bounds
+  /- These are only for coroutines and threads. -/
+  | notCoroutine | notReady | nested | noCoroutine | badSlice
   deriving DecidableEq, Repr
 
 /-- Why an instruction did not finish. -/

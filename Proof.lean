@@ -24,6 +24,7 @@ import Proof.Compile
 import Proof.CompileTests
 import Proof.Grow
 import Proof.GrowVerifier
+import Proof.GrowThreads
 import Proof.TypeTheory
 import Proof.Model
 import Proof.Consistency
