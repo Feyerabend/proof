@@ -18,75 +18,13 @@ converse for theorems. If either failed, the reader would turn down a file that 
 
 namespace LarkCheck.Grammar
 
+open Proof.Reading
+
 /-! ## What a reader takes and what it leaves -/
 
-abbrev toks (s : Toks) : List Tok := s.map (·.1)
+theorem _root_.Proof.Reading.Run.notBad (h : Run (bad l w u : Ps α) t r b) : False := h.no (f := fun _ => _)
 
-/-- `p` can go from the tokens `t` to the tokens `r` with the answer `a`. -/
-def Run (p : Ps α) (t r : List Tok) (a : α) : Prop :=
-  ∃ s s', toks s = t ∧ p s = .ok (a, s') ∧ toks s' = r
-
-/-- `p` always goes from `t` to `r` with the answer `a`. -/
-def Eats (p : Ps α) (t r : List Tok) (a : α) : Prop :=
-  ∀ s, toks s = t → ∃ s', p s = .ok (a, s') ∧ toks s' = r
-
-def Sound (p : Ps α) (R : List Tok → α → Prop) : Prop :=
-  ∀ t r a, Run p t r a → ∃ u, t = u ++ r ∧ R u a
-
-theorem Run.bind {p : Ps α} {f : α → Ps β} (h : Run (p >>= f) t r b) :
-    ∃ a t', Run p t t' a ∧ Run (f a) t' r b := by
-  obtain ⟨s, s', h1, h2, h3⟩ := h
-  simp only [Bind.bind, StateT.bind, Except.bind] at h2
-  split at h2
-  · cases h2
-  · next v hv => exact ⟨v.1, _, ⟨s, v.2, h1, hv, rfl⟩, ⟨v.2, s', rfl, h2, h3⟩⟩
-
-theorem Run.ret {a : α} (h : Run (pure a : Ps α) t r b) : a = b ∧ t = r := by
-  obtain ⟨s, s', h1, h2, h3⟩ := h
-  cases h2; exact ⟨rfl, h1.symm.trans h3⟩
-
-theorem Run.no {f : Toks → String} (h : Run (fun s => .error (f s) : Ps α) t r b) : False := by
-  obtain ⟨s, s', h1, h2, h3⟩ := h; cases h2
-
-theorem Run.notBad (h : Run (bad l w u : Ps α) t r b) : False := h.no (f := fun _ => _)
-
-theorem Run.line {f : Nat → Ps β} (h : Run (line >>= f) t r b) : ∃ l, Run (f l) t r b := by
-  replace h := h.bind
-  obtain ⟨a, t', ⟨s, s', h1, h2, h3⟩, h⟩ := h
-  cases h2; subst h1 h3; exact ⟨_, h⟩
-
-theorem Run.notDeep (h : Run (deep : Ps α) t r b) : False := by
-  replace h := h.line
-  obtain ⟨l, h⟩ := h
-  exact h.no (f := fun _ => _)
-
-theorem Run.pop {f : Tok → Ps β} (h : Run (pop >>= f) t r b) : ∃ a t', t = a :: t' ∧ Run (f a) t' r b := by
-  replace h := h.bind
-  obtain ⟨a, t', ⟨s, s', h1, h2, h3⟩, h⟩ := h
-  cases s with
-  | nil => cases h2
-  | cons x s => cases h2; exact ⟨_, _, by rw [← h1, ← h3]; rfl, h⟩
-
-theorem Run.snd {p : Ps α} {f : α → Ps β} (hp : Sound p R) (h : Run (p >>= f) t r b) :
-    ∃ a u t', t = u ++ t' ∧ R u a ∧ Run (f a) t' r b := by
-  replace h := h.bind
-  obtain ⟨a, t', h1, h⟩ := h
-  obtain ⟨u, h2, h3⟩ := hp _ _ _ h1
-  exact ⟨a, u, t', h2, h3, h⟩
-
-theorem Run.tryT {f : Bool → Ps β} (h : Run (tryT u >>= f) t r b) :
-    (∃ t', t = u :: t' ∧ Run (f true) t' r b) ∨ (t.head? ≠ some u ∧ Run (f false) t r b) := by
-  replace h := h.bind
-  obtain ⟨a, t', ⟨s, s', h1, h2, h3⟩, h⟩ := h
-  cases s with
-  | nil => cases h2; subst h1 h3; exact .inr ⟨by simp, h⟩
-  | cons x s =>
-    simp only [LarkCheck.tryT] at h2
-    split at h2
-    · next he => cases h2; subst h1 h3; exact .inl ⟨_, by simp_all, h⟩
-    · next he => cases h2; subst h1 h3; exact .inr ⟨by simp_all, h⟩
-
-theorem Run.tryS {f : Bool → Ps β} (h : Run (tryS u >>= f) t r b) :
+theorem _root_.Proof.Reading.Run.tryS {f : Bool → Ps β} (h : Run (tryS u >>= f) t r b) :
     (∃ t', t = .sym u :: t' ∧ Run (f true) t' r b) ∨ (t.head? ≠ some (.sym u) ∧ Run (f false) t r b) :=
   h.tryT
 
@@ -101,7 +39,7 @@ theorem want_sound : Sound (want w) (fun u _ => u = [.sym w]) := by
   · next hx => obtain ⟨_, rfl⟩ := h.ret; exact ⟨[x], rfl, by simpa using hx⟩
   · exact h.notBad.elim
 
-theorem Run.want {f : Unit → Ps β} (h : Run (want w >>= f) t r b) :
+theorem _root_.Proof.Reading.Run.want {f : Unit → Ps β} (h : Run (want w >>= f) t r b) :
     ∃ t', t = .sym w :: t' ∧ Run (f ()) t' r b := by
   replace h := h.snd want_sound
   obtain ⟨_, _, t', rfl, rfl, h⟩ := h
@@ -118,7 +56,7 @@ theorem name_sound : Sound name (fun u x => u = [.name x]) := by
   · obtain ⟨rfl, rfl⟩ := h.ret; exact ⟨_, rfl, rfl⟩
   · exact h.notBad.elim
 
-theorem Run.name {f : String → Ps β} (h : Run (name >>= f) t r b) :
+theorem _root_.Proof.Reading.Run.name {f : String → Ps β} (h : Run (name >>= f) t r b) :
     ∃ x t', t = .name x :: t' ∧ Run (f x) t' r b := by
   replace h := h.snd name_sound
   obtain ⟨x, _, t', rfl, rfl, h⟩ := h
@@ -135,7 +73,7 @@ theorem upper_sound : Sound upper (fun u x => u = [.upper x]) := by
   · obtain ⟨rfl, rfl⟩ := h.ret; exact ⟨_, rfl, rfl⟩
   · exact h.notBad.elim
 
-theorem Run.upper {f : String → Ps β} (h : Run (upper >>= f) t r b) :
+theorem _root_.Proof.Reading.Run.upper {f : String → Ps β} (h : Run (upper >>= f) t r b) :
     ∃ x t', t = .upper x :: t' ∧ Run (f x) t' r b := by
   replace h := h.snd upper_sound
   obtain ⟨x, _, t', rfl, rfl, h⟩ := h
@@ -218,7 +156,7 @@ theorem pattern_sound : ∀ n, Sound (pattern n) PatR
 
 /-! ## What is read is allowed: expressions and types -/
 
-theorem Run.oper1 {f : Option Bin → Ps β} (h : Run (oper1 ops >>= f) t r b) :
+theorem _root_.Proof.Reading.Run.oper1 {f : Option Bin → Ps β} (h : Run (oper1 ops >>= f) t r b) :
     (∃ s o t', t = .sym s :: t' ∧ (s, o) ∈ ops ∧ Run (f (some o)) t' r b) ∨ Run (f none) t r b := by
   replace h := h.bind
   obtain ⟨a, t', ⟨s, s', h1, h2, h3⟩, h⟩ := h
@@ -726,7 +664,7 @@ theorem decl_sound : Sound (decl n) ExportR := by
   · obtain ⟨u, rfl, hu⟩ := body_sound _ _ _ h; exact ⟨_, rfl, .export hu⟩
   · obtain ⟨u, rfl, hu⟩ := body_sound _ _ _ h; exact ⟨_, rfl, .plain hu⟩
 
-theorem Run.atEnd {f : Bool → Ps β} (h : Run (atEnd >>= f) t r b) :
+theorem _root_.Proof.Reading.Run.atEnd {f : Bool → Ps β} (h : Run (atEnd >>= f) t r b) :
     (t = [.eof] ∧ Run (f true) t r b) ∨ Run (f false) t r b := by
   replace h := h.bind
   obtain ⟨a, t', ⟨s, s', h1, h2, h3⟩, h⟩ := h
@@ -750,7 +688,7 @@ theorem decls_sound : ∀ m t r ds, Run (decls n m) t r ds → r = [.eof] ∧ De
       obtain ⟨rfl, rfl⟩ := h.ret
       exact ⟨rfl, .cons hd hds⟩
 
-theorem Run.header {f : Unit → Ps β} (h : Run (header >>= f) t r b) :
+theorem _root_.Proof.Reading.Run.header {f : Unit → Ps β} (h : Run (header >>= f) t r b) :
     (∃ m t', t = .sym "module" :: .upper m :: t' ∧ Run (f ()) t' r b) ∨ Run (f ()) t r b := by
   replace h := h.bind
   obtain ⟨_, t', h1, h⟩ := h
@@ -803,7 +741,7 @@ theorem side_sound : Sound (side n) SideR := by
     obtain ⟨e, u, t', rfl, he, h⟩ := h
     obtain ⟨rfl, rfl⟩ := h.ret; exact ⟨_, rfl, .plain he⟩
 
-theorem Run.tryN {f : Bool → Ps β} (h : Run (tryN u >>= f) t r b) :
+theorem _root_.Proof.Reading.Run.tryN {f : Bool → Ps β} (h : Run (tryN u >>= f) t r b) :
     (∃ t', t = .name u :: t' ∧ Run (f true) t' r b) ∨ (t.head? ≠ some (.name u) ∧ Run (f false) t r b) :=
   h.tryT
 
@@ -818,17 +756,17 @@ theorem Front.bind {p : Ps α} {f : α → Ps β} (hp : Front p) (hf : ∀ a, Fr
   obtain ⟨a, u, t', rfl, -, h⟩ := h
   obtain ⟨v, rfl, -⟩ := hf a _ _ _ h
   exact ⟨u ++ v, by simp, trivial⟩
-theorem Sound.front {p : Ps α} (h : Sound p R) : Front p := fun _ _ _ g =>
+theorem _root_.Proof.Reading.Sound.front {p : Ps α} (h : Sound p R) : Front p := fun _ _ _ g =>
   let ⟨u, h, _⟩ := h _ _ _ g; ⟨u, h, trivial⟩
 theorem Front.line : Front line := fun t r _ ⟨_, _, h1, h2, h3⟩ => by
   cases h2; exact ⟨[], h1.symm.trans h3, trivial⟩
 theorem Front.pop : Front pop := fun t r a h => by
-  replace h : Run (LarkCheck.pop >>= pure) t r a := by simpa using h
+  replace h : Run (Proof.Reading.pop >>= pure) t r a := by simpa using h
   replace h := h.pop
   obtain ⟨x, t', rfl, h⟩ := h
   obtain ⟨rfl, rfl⟩ := h.ret; exact ⟨[x], rfl, trivial⟩
 theorem Front.tryT : Front (tryT w) := fun t r a h => by
-  replace h : Run (LarkCheck.tryT w >>= pure) t r a := by simpa using h
+  replace h : Run (Proof.Reading.tryT w >>= pure) t r a := by simpa using h
   replace h := h.tryT
   rcases h with ⟨t', rfl, h⟩ | ⟨-, h⟩
   · obtain ⟨rfl, rfl⟩ := h.ret; exact ⟨[w], rfl, trivial⟩
@@ -953,59 +891,17 @@ theorem Starts.stop (h : Starts ws u) : Stop ws (u ++ v) := h.append.2
 theorem Starts.mono (h : Starts ws u) (hs : ∀ w ∈ vs, w ∈ ws) : Starts vs u := ⟨h.1, h.2.mono hs⟩
 theorem Starts.pos (h : Starts ws u) : 0 < u.length := List.length_pos_iff.2 h.1
 
-/-- `p` reads all that `R` allows, up to `N` tokens, when `F` holds for what follows. -/
-def Comp (p : Ps α) (R : List Tok → α → Prop) (F : List Tok → Prop) (N : Nat) : Prop :=
-  ∀ u r a, R u a → u.length ≤ N → F r → Eats p (u ++ r) r a
-
-theorem Eats.ret : Eats (pure a : Ps α) r r a := fun s h => ⟨s, rfl, h⟩
-
-theorem Eats.bind {p : Ps α} {f : α → Ps β} (h : Eats p t t' a) (h' : Eats (f a) t' r b) :
-    Eats (p >>= f) t r b := by
-  intro s hs
-  obtain ⟨s1, h1, h2⟩ := h s hs
-  obtain ⟨s2, h3, h4⟩ := h' s1 h2
-  exact ⟨s2, by simp only [Bind.bind, StateT.bind, Except.bind, h1]; exact h3, h4⟩
-
-theorem Eats.line {f : Nat → Ps β} (h : ∀ l, Eats (f l) t r b) : Eats (line >>= f) t r b := by
-  intro s hs
-  obtain ⟨s', h1, h2⟩ := h _ s hs
-  exact ⟨s', h1, h2⟩
-
-theorem Eats.pop {f : Tok → Ps β} (h : Eats (f a) t r b) : Eats (pop >>= f) (a :: t) r b := by
-  intro s hs
-  cases s with
-  | nil => cases hs
-  | cons x s =>
-    simp only [toks, List.map_cons, List.cons.injEq] at hs
-    obtain ⟨rfl, hs⟩ := hs
-    exact h s hs
-
-theorem Eats.tryY {f : Bool → Ps β} (h : Eats (f true) t r b) : Eats (tryT w >>= f) (w :: t) r b := by
-  refine .bind (a := true) (t' := t) (fun s hs => ?_) h
-  cases s with
-  | nil => cases hs
-  | cons x s =>
-    simp only [toks, List.map_cons, List.cons.injEq] at hs
-    exact ⟨s, by simp [tryT, hs.1], hs.2⟩
-
-theorem Eats.tryF {f : Bool → Ps β} (hw : t.head? ≠ some w) (h : Eats (f false) t r b) :
-    Eats (tryT w >>= f) t r b := by
-  refine .bind (a := false) (t' := t) (fun s hs => ?_) h
-  cases s with
-  | nil => exact ⟨[], rfl, hs⟩
-  | cons x s => subst hs; exact ⟨x :: s, by simp_all [tryT], rfl⟩
-
-theorem Eats.tryNo {f : Bool → Ps β} (hw : Stop ws t) (hm : w ∈ ws) (h : Eats (f false) t r b) :
+theorem _root_.Proof.Reading.Eats.tryNo {f : Bool → Ps β} (hw : Stop ws t) (hm : w ∈ ws) (h : Eats (f false) t r b) :
     Eats (tryS w >>= f) t r b := .tryF (hw w hm) h
 
-theorem Eats.want {f : Unit → Ps β} (h : Eats (f ()) t r b) : Eats (want w >>= f) (.sym w :: t) r b := by
+theorem _root_.Proof.Reading.Eats.want {f : Unit → Ps β} (h : Eats (f ()) t r b) : Eats (want w >>= f) (.sym w :: t) r b := by
   refine .bind (a := ()) (t' := t) (.line fun l => .pop ?_) h
   simp only [beq_self_eq_true, ite_true]; exact .ret
 
-theorem Eats.name {f : String → Ps β} (h : Eats (f x) t r b) : Eats (name >>= f) (.name x :: t) r b :=
+theorem _root_.Proof.Reading.Eats.name {f : String → Ps β} (h : Eats (f x) t r b) : Eats (name >>= f) (.name x :: t) r b :=
   .bind (a := x) (t' := t) (.line fun _ => .pop .ret) h
 
-theorem Eats.upper {f : String → Ps β} (h : Eats (f x) t r b) :
+theorem _root_.Proof.Reading.Eats.upper {f : String → Ps β} (h : Eats (f x) t r b) :
     Eats (upper >>= f) (.upper x :: t) r b :=
   .bind (a := x) (t' := t) (.line fun _ => .pop .ret) h
 
@@ -1556,14 +1452,6 @@ theorem Program.unique (h : Program t ds) (h' : Program t ds') : ds = ds' := by
 
 /-! ## Tokens -/
 
-theorem span_eq (p : α → Bool) (l : List α) : l.span p = (l.takeWhile p, l.dropWhile p) := by
-  have key : ∀ l acc, List.span.loop p l acc = (acc.reverse ++ l.takeWhile p, l.dropWhile p) := by
-    intro l
-    induction l with
-    | nil => simp [List.span.loop]
-    | cons x l ih => intro acc; cases h : p x <;> simp [List.span.loop, h, ih]
-  simp [List.span, key]
-
 theorem comment_sound (h : comment l d cs = .ok (l', cs')) : ∃ u, cs = u ++ cs' ∧ CommentR d u := by
   fun_induction comment l d cs with
   | case1 => cases h; exact ⟨[], rfl, .done⟩
@@ -1591,14 +1479,6 @@ theorem string_sound (h : string l acc cs = .ok (s, l', cs')) :
       | cons c cs => exact h2 c cs rfl rfl
     obtain ⟨u, w, rfl, hu, rfl⟩ := ih h
     exact ⟨_, _, rfl, .char (fun h => h1 h) hc hu, by simp⟩
-
-theorem longest_span (h : ∃ c cs', cs = c :: cs' ∧ p c) :
-    Longest p (cs.takeWhile p) (cs.dropWhile p) := by
-  obtain ⟨c, cs', rfl, hc⟩ := h
-  refine ⟨by simp [hc], fun x hx => ?_, fun x hx => ?_⟩
-  · exact List.all_eq_true.1 List.all_takeWhile x hx
-  · have := List.head?_dropWhile_not p (c :: cs')
-    rw [hx] at this; simpa using this
 
 theorem digits_front (h : Longest digit d v) (w : List Char) (hw : w = d ++ v) :
     ∃ c cs, w = c :: cs ∧ digit c := by

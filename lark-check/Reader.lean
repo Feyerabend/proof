@@ -1,3 +1,5 @@
+import Proof.Reading
+
 /-!
 # A reader for Lark
 
@@ -7,6 +9,8 @@ rules are those of Lark is not proved; `run.sh` compares the verdicts on whole f
 -/
 
 namespace LarkCheck
+
+open Proof.Reading (line pop deep tryT)
 
 /-! ## Trees -/
 
@@ -179,7 +183,7 @@ def token (thms : Bool) (l : Nat) : List Char → Err (Option Tok × Nat × List
       else if one.contains c then .ok (some (.sym c.toString), l, rest)
       else .error s!"line {l}: unexpected character {c}"
 
-abbrev Toks := List (Tok × Nat)
+abbrev Toks := Proof.Reading.Toks Tok
 
 /-- The tokens, each with the line it stands on. `n` limits the number of steps; the number of
 characters is enough, since every step takes at least one. -/
@@ -195,19 +199,10 @@ def lex (thms : Bool) : Nat → Nat → List Char → Array (Tok × Nat) → Err
 The functions follow the rules in `Grammar.lean`, where it is proved that they read what the
 rules allow. The number in a function limits how deep it goes. The number of tokens is enough. -/
 
-abbrev Ps := StateT Toks Err
+abbrev Ps := Proof.Reading.Ps Tok
 
-def line : Ps Nat := fun s => .ok ((s.head?.map (·.2)).getD 0, s)
-def pop : Ps Tok
-  | [] => .error "the text has no end"
-  | (t, _) :: s => .ok (t, s)
 def bad (l : Nat) (what : String) (t : Tok) : Ps α :=
   fun _ => .error s!"line {l}: expected {what}, found {t.show}"
-def deep : Ps α := do let l ← line; fun _ => .error s!"line {l}: the text is too deep"
-
-def tryT (t : Tok) : Ps Bool
-  | (u, l) :: s => if u == t then .ok (true, s) else .ok (false, (u, l) :: s)
-  | [] => .ok (false, [])
 def tryS (s : String) : Ps Bool := tryT (.sym s)
 def want (s : String) : Ps Unit := do
   let l ← line

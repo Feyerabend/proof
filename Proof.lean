@@ -1,6 +1,7 @@
 import Proof.Kernel
 import Proof.Identity
 import Proof.Language
+import Proof.Reading
 import Proof.Lark
 import Proof.Descend
 import Proof.CEK
@@ -21,6 +22,8 @@ import Proof.WhileTests
 import Proof.Stack
 import Proof.Compile
 import Proof.CompileTests
+import Proof.Grow
+import Proof.GrowVerifier
 import Proof.TypeTheory
 import Proof.Model
 import Proof.Consistency

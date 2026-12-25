@@ -1,6 +1,6 @@
 name = "proof"
 defaultTargets = ["Proof", "Cubical", "cubical", "LarkCheck", "larkcheck", "LcoreCheck", "lcorecheck",
-  "LcoreProve", "lcoreprove", "WhileCheck", "whilecheck"]
+  "LcoreProve", "lcoreprove", "WhileCheck", "whilecheck", "GrowCheck", "growcheck"]
 
 [[lean_lib]]
 name = "Proof"
@@ -60,9 +60,19 @@ needs = ["base", "library"]
 [[lean_lib]]
 name = "WhileCheck"
 srcDir = "while-check"
-roots = ["WhileReader", "WhileLcore"]
+roots = ["WhileReader", "WhileGrammar", "WhileGrammarProof", "WhileLcore"]
 
 [[lean_exe]]
 name = "whilecheck"
 root = "WhileCli"
 srcDir = "while-check"
+
+[[lean_lib]]
+name = "GrowCheck"
+srcDir = "grow-check"
+roots = ["GrowFile"]
+
+[[lean_exe]]
+name = "growcheck"
+root = "GrowCli"
+srcDir = "grow-check"

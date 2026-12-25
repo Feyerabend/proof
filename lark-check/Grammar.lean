@@ -10,6 +10,8 @@ read by people. `GrammarProof.lean` proves that `Reader.lean` reads what they al
 
 namespace LarkCheck.Grammar
 
+open Proof.Reading (Longest)
+
 /-- One or more, with commas between. -/
 inductive Sep (R : List Tok → α → Prop) : List Tok → List α → Prop
   | one : R u x → Sep R u [x]
@@ -232,10 +234,6 @@ inductive StringR : List Char → List Char → Prop
   | done : StringR ['"'] []
   | esc : StringR u s → StringR ('\\' :: c :: u) (escaped c :: s)
   | char : c ≠ '"' → c ≠ '\\' → StringR u s → StringR (c :: u) (c :: s)
-
-/-- All of `u` satisfy `p`, and the character after them, in `v`, does not. -/
-def Longest (p : Char → Bool) (u v : List Char) : Prop :=
-  u ≠ [] ∧ (∀ c ∈ u, p c) ∧ ∀ c, v.head? = some c → p c = false
 
 /-- An exponent: `e` or `E`, perhaps a sign, and digits. -/
 inductive ExpoR : List Char → List Char → Prop

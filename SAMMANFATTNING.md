@@ -1,9 +1,10 @@
 # Sammanfattning på svenska
 
-Arkivet innehåller maskinkontrollerade bevis om tre små språk: **Lark**, ett funktionellt språk
-med förfiningstyper, **While**, ett språk med tilldelning och slingor, och **lcore**, en beviskärna
-för Martin-Löfs typteori (MLTT) och homotopitypteori (HoTT). Lark och lcore hör till koden i arkivet
-`stack`. Allt annat här är skrivet på brittisk engelska; [README.md](README.md) har detaljerna.
+Arkivet innehåller maskinkontrollerade bevis om fyra små språk: **Lark**, ett funktionellt språk
+med förfiningstyper, **While**, ett språk med tilldelning och slingor, koden för en **stackmaskin** med
+en verifierare, och **lcore**, en beviskärna för Martin-Löfs typteori (MLTT) och homotopitypteori
+(HoTT). Lark och lcore hör till koden i arkivet `stack`, och maskinen till boken *Growing a Machine*, i
+arkivet `grow`. Allt annat här är skrivet på brittisk engelska; [README.md](README.md) har detaljerna.
 Reglerna och satserna för språken står i vanlig matematisk notation i
 [spec/languages.pdf](spec/languages.pdf).
 
@@ -16,7 +17,7 @@ eftersom identitetsbevis är unika där.
 
 - Vad ett språk är sägs en gång, i `Proof/Language.lean`: tillstånd, steg och svar. Av det följer
   att ett program har högst ett svar, och när två språk ger samma svar. Lark, CEK-maskinen,
-  While och en stackmaskin är de språk som finns. Hur man lägger till ett nytt står i `README.md`.
+  While och två stackmaskiner är de språk som finns. Hur man lägger till ett nytt står i `README.md`.
 - Villkor på heltal, och frågan om ett villkor följer av ett annat, ligger i `Proof/Predicate.lean`.
   Ett ja är bevisat rätt, vad variablerna än står för. Kontrollerna för Lark och While använder det.
 
@@ -49,8 +50,18 @@ eftersom identitetsbevis är unika där.
 - Programmet `whilecheck` läser While-program från filer. Det som kontrollen inte klarar skrivs ut som
   satser om heltal i lcore. De kan bevisas för hand i en fil bredvid, och då godkänns programmet.
   Det är bevisat att satserna i lcore betyder samma sak som det som fattas, så löftet gäller även då.
+- En While-fil läses precis enligt grammatiken, som står som regler i `while-check/WhileGrammar.lean`: ett
+  program läses exakt när reglerna tillåter det, och en text har högst en betydelse.
 - While-program kan översättas till kod för stackmaskinen. Koden ger samma svar som programmet, stannar
   precis när programmet gör det och fastnar aldrig. Det som är visat om programmet gäller alltså koden.
+
+**Maskinen i Growing a Machine**
+
+- Modellen har instruktionerna 0–20: tal på 32 bitar, hopp, anrop och fel som stoppar maskinen. Den finns
+  med alla kontroller, och utan dem som boken hoppar över när verifieraren har godkänt ett program.
+- Ett godkänt program gör precis samma sak utan kontrollerna som med dem, och läser eller skriver aldrig
+  utanför stacken eller koden. Det kan bara stoppas av full stack, för många anrop eller division med noll.
+- Programmet `growcheck` läser bokens programfiler, verifierar dem och kör dem.
 
 **lcore**
 
@@ -72,14 +83,15 @@ eftersom identitetsbevis är unika där.
 
 - Att ett While-program som underkänns är fel. Kontrollen vet till exempel inte att en kvadrat aldrig
   är negativ. Sådant får bevisas för hand.
-- Att While-filer läses rätt.
 - Att koden för stackmaskinen skrivs ut rätt som text. Det är bara prövat.
+- Att C-koden i `vm.c` gör som modellen av maskinen. Det är prövat med bokens testsvit och 1 200 slumpade
+  program. Minnet, `CALLI` och trådar är inte med i modellen.
 - Att koden i Larks kompilator och i lcores C-kärna gör som modellerna här.
 - Att översättningen från en läst Lark-fil till modellen bevarar betydelsen. Bara uppdelningen av
   mönster är bevisad. Resten är prövad, bland annat mot Larks egen kontroll på 302 filer.
 - Att reglerna i `spec/languages.pdf` säger samma sak som de i Lean. Bara namnen jämförs, och att
   ingen regel saknas.
-- Att reglerna för grammatiken är Larks egna, och att läsaren tar emot varje fil som de tillåter.
+- Att reglerna för Larks grammatik är Larks egna, och att läsaren tar emot varje fil som de tillåter.
 - Att en sats översätts rätt till modellen. Det är prövat, bland annat med 23 satser som ska
   underkännas och som alla gör det.
 - Att den kubiska kärnan bara godtar riktiga bevis. Den är prövad med 208 falska satser, som alla
@@ -99,9 +111,10 @@ lake build               # kontrollerar alla Lean-bevis
 ./lcore-prove/run.sh     # bevisspråket och dess bibliotek, prövade av båda
 ./lcore-cubical/run.sh   # den kubiska kärnan
 ./lark-check/run.sh      # prövar Lark-filer
+./grow-check/run.sh      # verifierar och kör program för maskinen
 ./spec/run.sh            # bygger specifikationen, kräver också tectonic
 ```
 
 Det kräver Lean 4.37.1, en C-kompilator och Python 3. `lcore-probes/run.sh`,
 `lark-probes/run.sh` och `lark-check/run.sh stack` behöver också arkivet `stack`, i
-`../GitHub/stack`.
+`../GitHub/stack`. `grow-check/run.sh grow` behöver på samma sätt arkivet `grow`.

@@ -82,7 +82,8 @@ This is the specification for people to read. The definitions that the proofs us
 directory \texttt{Proof}, and they are what counts if the two should differ. Section~\ref{sec:language}
 says what every language has in common, and Section~\ref{sec:conditions} what the checkers for them
 share. Section~\ref{sec:lark} defines the first language, Lark, Section~\ref{sec:while} the second, While,
-and Section~\ref{sec:stack} the third, a stack machine that While programs are translated to.
+Section~\ref{sec:stack} the third, a stack machine that While programs are translated to, and
+Section~\ref{sec:grow} the fourth, a machine with calls, whose programs are verified before they run.
 
 Each rule has the same name here as in Lean, and theorems are followed by their Lean name. In Lean
 variables are numbers that count binders; here they have names, and bound variables may be renamed
@@ -834,12 +835,43 @@ Theorem~\ref{thm:while} hold without the assumption that $\fn{check}$ is yes.
 The proof shows that the library functions on integers and truth values compute what they should
 (\texttt{Proof/LcoreInt.lean}), and then gives the proof term the integers in a store and a proof of each thing
 known. The type in the theorem is a term in Lean (\lean{While.Question.term}). The command compares it with what
-lcore has read, so a mistake in the text for lcore can only lead to a no. That the file with the program is read
-correctly is not proved.
-
+lcore has read, so a mistake in the text for lcore can only lead to a no.
 A loop without a measure may run for ever, and then the first part promises nothing. A no means only that the
 checker did not find a proof. By itself it knows nothing about the sign of $x \cdot x$, and it misses what is true only
 because the numbers are integers. Conditions have no quantifiers and no division.
+
+\subsection{From a file to a program}
+
+\emph{In Lean:} \texttt{while-check/WhileGrammar.lean} and \texttt{while-check/WhileGrammarProof.lean}.
+
+As for Lark, the grammar is given as rules in two layers: which tokens a text is divided into, and which tokens are a
+way of writing a program. With $w^*$ for any number of $w$, $w^?$ for one or none, $n$ for a numeral and $x$ for a name
+that is not a keyword, the second layer is
+\begin{align*}
+\mathit{program} &::= (\kw{requires}\ \mathit{cond})^*\ (\kw{ensures}\ \mathit{cond})^*\ \mathit{commands} \\
+\mathit{commands} &::= \mathit{command} \mid \mathit{command}\ ;\ \mathit{commands} \\
+\mathit{command} &::= \kw{skip} \mid x := \mathit{num}
+  \mid \kw{if}\ \mathit{cond}\ \kw{then}\ \mathit{commands}\ (\kw{else}\ \mathit{commands})^?\ \kw{end} \\
+  &\quad\mid \kw{while}\ \mathit{cond}\ (\kw{invariant}\ \mathit{cond})^*\ (\kw{measure}\ \mathit{num})^?\
+  \kw{do}\ \mathit{commands}\ \kw{end} \\
+\mathit{cond} &::= \mathit{both} \mid \mathit{both}\ \kw{or}\ \mathit{cond} \\
+\mathit{both} &::= \mathit{test} \mid \mathit{test}\ \kw{and}\ \mathit{both} \\
+\mathit{test} &::= \kw{true} \mid \kw{false} \mid \mathit{num} \lhd \mathit{num} \mid \kw{not}\ \mathit{test}
+  \mid (\mathit{cond}) \\
+\mathit{num} &::= \mathit{term} \mid \mathit{num} + \mathit{term} \mid \mathit{num} - \mathit{term} \\
+\mathit{term} &::= \mathit{factor} \mid \mathit{term} * \mathit{factor} \\
+\mathit{factor} &::= n \mid x \mid -\mathit{factor} \mid (\mathit{num})
+\end{align*}
+where $\lhd$ is one of $<$, $\le$, $>$, $\ge$, $=$ and $\neq$, written \texttt{<}, \texttt{<=}, \texttt{>}, \texttt{>=}, \texttt{=} and \texttt{!=}.
+
+\begin{theorem} For the reader of While files:
+\begin{enumerate}
+  \item It gives the program $P$ for a text exactly when the text is divided into some tokens $u$ by the rules, and $u$
+    is a way of writing $P$. \hfill(\texttt{file\_iff})
+  \item A text is divided into tokens in only one way. \hfill(\texttt{Text.unique})
+  \item If $u$ is a way of writing both $P$ and $P'$, then $P = P'$. \hfill(\texttt{Program.unique})
+\end{enumerate}
+\end{theorem}
 
 \section{The stack machine}\label{sec:stack}
 
@@ -941,5 +973,121 @@ is a step in While with no instruction for it.
 \end{theorem}
 
 So what is shown about a program holds for its code too.
+
+\section{A machine with a verifier}\label{sec:grow}
+
+\emph{In Lean:} \texttt{Proof/Grow.lean} and \texttt{Proof/GrowVerifier.lean}.
+
+The fourth language is the code of the machine in the book \emph{Growing a Machine}, version 1. It has calls,
+numbers of 32 bits, and traps, which stop a program that does something wrong. A verifier looks at a
+program before it runs. What it accepts can run without most of the checks.
+
+\subsection{Instructions and steps}
+
+\begin{definition}[\lean{Grow.Mem}, \lean{Grow.State}]
+The code $C$ is an array of integers, and $|C|$ is its length. The memory of the machine is a position $i$ in
+$C$, a stack $s$, the number $f$ of values that lie below those of the current call, a list $r$ of frames
+$(i', f')$ for the calls being made, and what has been printed. A state is a memory and one of \emph{running},
+\emph{halted} and \emph{trapped}, the last with a reason. It is an answer if it is not running. At the start
+everything is empty and 0 (\lean{Grow.start}).
+\end{definition}
+
+The values of the current call are the ones from place $f$ on, counted from the bottom, and its local $k$ is
+the value at place $f + k$. Let $w(n)$ be the number in $[-2^{31}, 2^{31})$ that differs from $n$ by a
+multiple of $2^{32}$ (\lean{Grow.wrap}).
+
+An instruction is a number in $C$, its code, followed by its operands. In the table the top of the stack is to
+the right, as in the book (\lean{Grow.Op.exec}).
+
+\begin{center}\small
+\begin{tabular}{@{}r>{$}l<{$}>{$}l<{$}>{$}l<{$}l@{}}
+\toprule
+Code & \text{Instruction} & \text{Before} & \text{After} & \\
+\midrule
+0 & \kw{halt} & & & the machine has halted \\
+1 & \kw{push}\ n & & n & \\
+2, 3, 4 & \kw{add}, \kw{sub}, \kw{mul} & a\ b & w(a + b),\ w(a - b),\ w(a \cdot b) & \\
+5 & \kw{print} & a & & prints $a$ \\
+6 & \kw{jmp}\ t & & & goes to $t$ \\
+7 & \kw{jz}\ t & a & & goes to $t$ if $a = 0$ \\
+8, 9 & \kw{dup}, \kw{drop} & a & a\ a,\ \text{nothing} & \\
+10, 11 & \kw{swap}, \kw{over} & a\ b & b\ a,\ a\ b\ a & \\
+12 & \kw{rot} & a\ b\ c & b\ c\ a & \\
+13, 14 & \kw{lt}, \kw{eq} & a\ b & 1 \text{ or } 0 & whether $a < b$, $a = b$ \\
+15 & \kw{load}\ k & & a & $a$ is local $k$ \\
+16 & \kw{store}\ k & a & & local $k$ becomes $a$ \\
+17 & \kw{call}\ t\ n & & & see below \\
+18 & \kw{ret} & a & & see below \\
+19, 20 & \kw{div}, \kw{mod} & a\ b & w(q),\ w(a - b \cdot q) & $q$ is $a / b$ rounded towards 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$\kw{call}\ t\ n$ puts $(i', f)$ in front of $r$, where $i'$ is the position after the instruction. The $n$ values
+on top become the first ones of the new call, and the machine goes to $t$. $\kw{ret}$ takes the first frame
+$(i', f')$ from $r$, drops the values of the call, puts $a$ on the stack and goes to $i'$, with $f'$ as the
+new $f$.
+
+\begin{definition}[\lean{Grow.Why}, \lean{Grow.next}]
+The machine traps, and keeps the memory it had before the instruction,
+\begin{itemize}
+  \item at the end of the code, at a number that is no instruction, and at one without all its operands;
+  \item if $t$ is not a position in $C$;
+  \item if the call does not have the values that the instruction takes, the local $k$ or $n$ arguments;
+  \item at $\kw{ret}$ when $r$ is empty;
+  \item if there would be more than 256 values or 256 frames (\lean{Grow.limit});
+  \item if $b = 0$ in $\kw{div}$ and $\kw{mod}$.
+\end{itemize}
+The machine \emph{without checks} does not make those in the second, third and fourth points, nor does it look for
+missing operands or for a position beyond the end. Where that takes it outside $C$, $s$ or $r$ it has no next step.
+It can also use values that belong to another call.
+\end{definition}
+
+\begin{theorem} For every code $C$:
+\begin{enumerate}
+  \item With the checks, a running state always has a next state. \hfill(\lean{Grow.next\_total})
+  \item If the numbers in $C$ are in $[-2^{31}, 2^{31})$, so is every number on the stack and every one
+    printed. \hfill(\lean{Grow.fits})
+\end{enumerate}
+\end{theorem}
+
+\subsection{The verifier}
+
+The verifier follows every path through the code, and notes for each position $i$ that it comes to a pair
+$(d, g)$: the number of values that the current call has there, and where the function begins. It starts
+at $i = 0$ with $(0, 0)$. From $\kw{call}\ t\ n$ it goes on both to the next position, with $d - n + 1$ values, and
+to $t$, with $(n, t)$. From $\kw{jz}\ t$ it goes to both places. It stops at $\kw{halt}$ and $\kw{ret}$.
+
+\begin{definition}[\lean{Grow.verify}, \lean{Grow.flow}]
+A program is \emph{accepted} if none of this happens on the way:
+\begin{itemize}
+  \item the position is $|C|$ or more, or not one where an instruction begins when $C$ is read from the start;
+  \item it already has another pair;
+  \item the function at $t$ is called with different numbers of arguments;
+  \item the number there is no instruction, or an operand is missing;
+  \item $t$ is not a position in $C$, or $n$ is not in $[0, d]$;
+  \item the instruction takes more than $d$ values, or leaves more than 256;
+  \item $k$ is not in $[0, d)$, where for $\kw{store}$ the value it takes is not counted;
+  \item $\kw{ret}$ comes outside every function, that is, with $g = 0$.
+\end{itemize}
+\end{definition}
+
+It ends, since each position is noted at most once.
+
+\begin{theorem} If $C$ is accepted, then:
+\begin{enumerate}
+  \item With the checks, it can only trap because there would be more than 256 values or frames, or because of
+    division by 0. \hfill(\lean{Grow.verified\_safe})
+  \item After any number of steps from the start, the machines with and without checks have the same
+    memory. Both are running, both have halted, or both have trapped for the same reason.
+    \hfill(\lean{Grow.verified\_same})
+  \item Without the checks, a running state that it comes to has a next one.
+    \hfill(\lean{Grow.verified\_total})
+\end{enumerate}
+\end{theorem}
+
+The proof keeps one statement true at every step (\lean{Grow.Sound}): $i$ has a pair $(d, g)$, and there are
+$f + d$ values on the stack. The same holds for every frame in $r$ at the position it returns to, once the
+value is returned.
 
 \end{document}

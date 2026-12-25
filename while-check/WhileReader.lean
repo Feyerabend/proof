@@ -1,3 +1,4 @@
+import Proof.Reading
 import Proof.WhileChecker
 
 /-!
@@ -18,194 +19,274 @@ import Proof.WhileChecker
 `true`. The commands are `skip`, `x := e`, `c; d`, `if b then c else d end`, where `else` can be left
 out, and `while`. Conditions have `<= < >= > = !=`, `not`, `and`, `or`, `true` and `false`.
 Comments go from `--` to the end of the line.
+
+The rules are in `WhileGrammar.lean`. `WhileGrammarProof.lean` proves that this reader follows them.
 -/
 
 namespace Proof.While.Read
+
+open Proof.Reading
+
+/-! ## Words and symbols -/
 
 inductive Tok
   | word (s : String)
   | num (n : Nat)
   | sym (s : String)
-  deriving BEq
+  deriving DecidableEq
 
 def isStart (c : Char) : Bool := c.isAlpha
 def isWord (c : Char) : Bool := c.isAlphanum || c == '_'
 
-/-- The words and symbols of a text, each with its line. -/
-partial def tokens (line : Nat) : List Char → Except String (List (Nat × Tok))
-  | [] => .ok []
-  | '\n' :: cs => tokens (line + 1) cs
-  | '-' :: '-' :: cs => tokens line (cs.dropWhile (· != '\n'))
-  | ':' :: '=' :: cs => add ":=" cs
-  | '<' :: '=' :: cs => add "<=" cs
-  | '>' :: '=' :: cs => add ">=" cs
-  | '!' :: '=' :: cs => add "!=" cs
+/-- The number that the digits stand for. -/
+def numeral (cs : List Char) : Nat := cs.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0
+
+def two : List String := [":=", "<=", ">=", "!="]
+def one : List Char := "();<>=+-*".toList
+
+/-- One step: the token at the beginning, if it is not a blank or a comment, the line after it and
+the rest. -/
+def token (l : Nat) : List Char → Except String (Option Tok × Nat × List Char)
+  | [] => .ok (none, l, [])
+  | '\n' :: cs => .ok (none, l + 1, cs)
+  | '-' :: '-' :: cs => .ok (none, l, cs.dropWhile (· != '\n'))
   | c :: cs =>
-    if c.isWhitespace then tokens line cs
+    if c.isWhitespace then .ok (none, l, cs)
     else if isStart c then
       let (w, rest) := (c :: cs).span isWord
-      ((line, .word (String.ofList w)) :: ·) <$> tokens line rest
+      .ok (some (.word (String.ofList w)), l, rest)
     else if c.isDigit then
       let (w, rest) := (c :: cs).span Char.isDigit
-      if rest.head?.any isStart then .error s!"line {line}: a name cannot begin with a digit"
-      else ((line, .num (String.ofList w).toNat!) :: ·) <$> tokens line rest
-    else if "();<>=+-*".contains c then add (String.singleton c) cs
-    else .error s!"line {line}: unexpected character '{c}'"
-where add (s : String) (cs : List Char) := ((line, .sym s) :: ·) <$> tokens line cs
+      if rest.head?.any isStart then .error s!"line {l}: a name cannot begin with a digit"
+      else .ok (some (.num (numeral w)), l, rest)
+    else
+      let w := String.ofList ((c :: cs).take 2)
+      if two.contains w then .ok (some (.sym w), l, cs.drop 1)
+      else if one.contains c then .ok (some (.sym (String.singleton c)), l, cs)
+      else .error s!"line {l}: unexpected character '{c}'"
 
-abbrev R := StateT (List (Nat × Tok)) (Except String)
+/-- The words and symbols of a text, each with its line. `n` limits the number of steps. The number
+of characters is enough, since every step takes at least one. -/
+def tokens : Nat → Nat → List Char → Except String (Toks Tok)
+  | _, _, [] => .ok []
+  | 0, l, _ :: _ => .error s!"line {l}: the text is too long"
+  | n + 1, l, c :: cs => do
+    let (t, l', cs) ← token l (c :: cs)
+    let ts ← tokens n l' cs
+    return match t with
+      | some t => (t, l) :: ts
+      | none => ts
 
-def fail (s : String) : R α := do
-  match (← get).head? with
-  | some (l, t) =>
+/-! ## Reading tokens
+
+The number in a function limits how deep it goes. The number of tokens is enough. -/
+
+abbrev R := Ps Tok
+
+def fail (s : String) : R α := fun ts => .error <|
+  match ts.head? with
+  | some (t, l) =>
     let t := match t with | .word s | .sym s => s | .num n => toString n
-    throw s!"line {l}: {s}, but found '{t}'"
-  | none => throw s!"at the end of the file: {s}"
+    s!"line {l}: {s}, but found '{t}'"
+  | none => s!"at the end of the file: {s}"
 
-instance : Inhabited (R α) := ⟨fail ""⟩
+/-- The next token, which is not taken. -/
+def peek : R (Option Tok) := fun ts => .ok (ts.head?.map (·.1), ts)
 
-/-- Skip the word or symbol if it is next. -/
-def next? (t : Tok) : R Bool := do
-  if (← get).head?.any (·.2 == t) then modify (·.drop 1); return true else return false
-def key? (s : String) : R Bool := next? (.word s)
-def sym? (s : String) : R Bool := next? (.sym s)
-def key (s : String) : R Unit := do unless ← key? s do fail s!"expected '{s}'"
-def sym (s : String) : R Unit := do unless ← sym? s do fail s!"expected '{s}'"
+/-- Take the word or symbol if it is next. -/
+def key? (s : String) : R Bool := tryT (.word s)
+def sym? (s : String) : R Bool := tryT (.sym s)
+def key (s : String) : R Unit := do if ← key? s then return () else fail s!"expected '{s}'"
+def sym (s : String) : R Unit := do if ← sym? s then return () else fail s!"expected '{s}'"
 
 def keywords : List String :=
   ["requires", "ensures", "invariant", "measure", "skip", "if", "then", "else", "while", "do", "end",
    "not", "and", "or", "true", "false"]
+
+/-! ## Numbers and conditions -/
 
 /-- A parenthesis may hold a number or a condition, and which of them is known only afterwards. -/
 inductive Value
   | exp (a : Exp Name)
   | cond (p : Cond Name)
 
-instance : Inhabited Value := ⟨.cond .tt⟩
-
-def number (line : Nat) : Value → R (Exp Name)
+def number (l : Nat) : Value → R (Exp Name)
   | .exp a => return a
-  | .cond _ => throw s!"line {line}: expected a number, but found a condition"
+  | .cond _ => fun _ => .error s!"line {l}: expected a number, but found a condition"
 
-def truth (line : Nat) : Value → R (Cond Name)
+def truth (l : Nat) : Value → R (Cond Name)
   | .cond p => return p
-  | .exp _ => throw s!"line {line}: expected a condition, but found a number"
+  | .exp _ => fun _ => .error s!"line {l}: expected a condition, but found a number"
 
-def peek : R (Option Tok) := return (← get).head?.map (·.2)
-def line : R Nat := return ((← get).head?.map (·.1)).getD 0
-
+def mulOps : List (String × (Exp Name → Exp Name → Exp Name)) := [("*", .mul)]
+def addOps : List (String × (Exp Name → Exp Name → Exp Name)) := [("+", .add), ("-", .sub)]
 def comparisons : List (String × (Exp Name → Exp Name → Cond Name)) :=
   [("<=", .le), ("<", .lt), (">=", fun a b => .le b a), (">", fun a b => .lt b a), ("=", .eq),
    ("!=", fun a b => .not (.eq a b))]
 
-mutual
+/-- The operator that comes next, if it is one of these. -/
+def oper (ops : List (String × α)) : R (Option α)
+  | (.sym s, l) :: ts => match ops.lookup s with
+    | some f => .ok (some f, ts)
+    | none => .ok (none, (.sym s, l) :: ts)
+  | ts => .ok (none, ts)
 
-partial def atom : R Value := do
+/-- What a minus sign in front of `a` gives. -/
+def minus : Exp Name → Exp Name
+  | .lit n => .lit (-n)
+  | a => .sub (.lit 0) a
+
+def atom (value : R Value) : Nat → R Value
+  | 0 => deep
+  | n + 1 => do
+    let l ← line
+    match ← peek with
+    | some (.num k) => let _ ← pop; return .exp (.lit k)
+    | some (.word "true") => let _ ← pop; return .cond .tt
+    | some (.word "false") => let _ ← pop; return .cond (.not .tt)
+    | some (.word x) =>
+      if keywords.contains x then fail "expected a number or a condition"
+      else let _ ← pop; return .exp (.var x)
+    | some (.sym "(") => let _ ← pop; let v ← value; sym ")"; return v
+    | some (.sym "-") => let _ ← pop; let v ← atom value n; return .exp (minus (← number l v))
+    | _ => fail "expected a number or a condition"
+
+def leftGo (part : R Value) (ops : List (String × (Exp Name → Exp Name → Exp Name))) (l : Nat) :
+    Nat → Value → R Value
+  | 0, _ => deep
+  | n + 1, v => do
+    match ← oper ops with
+    | some f =>
+      let a ← number l v
+      let w ← part
+      let b ← number l w
+      leftGo part ops l n (.exp (f a b))
+    | none => return v
+
+/-- Operators that group to the left. -/
+def left (part : R Value) (ops : List (String × (Exp Name → Exp Name → Exp Name))) (n : Nat) :
+    R Value := do
   let l ← line
-  match ← peek with
-  | some (.num n) => modify (·.drop 1); return .exp (.lit n)
-  | some (.word "true") => modify (·.drop 1); return .cond .tt
-  | some (.word "false") => modify (·.drop 1); return .cond (.not .tt)
-  | some (.word x) =>
-    if keywords.contains x then fail "expected a number or a condition"
-    modify (·.drop 1); return .exp (.var x)
-  | some (.sym "(") => modify (·.drop 1); let v ← value; sym ")"; return v
-  | some (.sym "-") =>
-    modify (·.drop 1)
-    return .exp <| match ← number l (← atom) with
-      | .lit n => .lit (-n)
-      | a => .sub (.lit 0) a
-  | _ => fail "expected a number or a condition"
+  let v ← part
+  leftGo part ops l n v
 
-partial def product : R Value := do
+def comparison (sum : R Value) : Nat → R Value
+  | 0 => deep
+  | n + 1 => do
+    let l ← line
+    if ← key? "not" then
+      let v ← comparison sum n
+      return .cond (.not (← truth l v))
+    else
+      let v ← sum
+      match ← oper comparisons with
+      | some f =>
+        let a ← number l v
+        let w ← sum
+        return .cond (f a (← number l w))
+      | none => return v
+
+/-- `and` or `or`, which group to the right. -/
+def chain (part : R Value) (w : String) (f : Cond Name → Cond Name → Cond Name) : Nat → R Value
+  | 0 => deep
+  | n + 1 => do
+    let l ← line
+    let v ← part
+    if ← key? w then
+      let p ← truth l v
+      let v ← chain part w f n
+      return .cond (f p (← truth l v))
+    else return v
+
+def value : Nat → R Value
+  | 0 => deep
+  | n + 1 =>
+    let sum := left (left (atom (value n) (n + 1)) mulOps (n + 1)) addOps (n + 1)
+    chain (chain (comparison sum (n + 1)) "and" .and (n + 1)) "or" .or (n + 1)
+
+def exp (n : Nat) : R (Exp Name) := do
   let l ← line
-  let mut v ← atom
-  while ← sym? "*" do v := .exp (.mul (← number l v) (← number l (← atom)))
-  return v
-
-partial def sum : R Value := do
+  let v ← value n
+  number l v
+def cond (n : Nat) : R (Cond Name) := do
   let l ← line
-  let mut v ← product
-  repeat
-    if ← sym? "+" then v := .exp (.add (← number l v) (← number l (← product)))
-    else if ← sym? "-" then v := .exp (.sub (← number l v) (← number l (← product)))
-    else break
-  return v
+  let v ← value n
+  truth l v
 
-partial def comparison : R Value := do
-  let l ← line
-  if ← key? "not" then return .cond (.not (← truth l (← comparison)))
-  let v ← sum
-  for (s, f) in comparisons do
-    if ← sym? s then return .cond (f (← number l v) (← number l (← sum)))
-  return v
+/-! ## Programs -/
 
-partial def conjunction : R Value := do
-  let l ← line
-  let v ← comparison
-  if ← key? "and" then return .cond (.and (← truth l v) (← truth l (← conjunction)))
-  return v
+/-- All the conditions that come after `s`. -/
+def every (s : String) (n : Nat) : Nat → R (List (Cond Name))
+  | 0 => deep
+  | m + 1 => do
+    if ← key? s then
+      let p ← cond n
+      return p :: (← every s n m)
+    else return []
 
-partial def value : R Value := do
-  let l ← line
-  let v ← conjunction
-  if ← key? "or" then return .cond (.or (← truth l v) (← truth l (← value)))
-  return v
-
-end
-
-def exp : R (Exp Name) := do number (← line) (← value)
-def cond : R (Cond Name) := do truth (← line) (← value)
-
-/-- All the conditions that come after `s`, together. -/
-partial def every (s : String) : R (Cond Name) := do
-  unless ← key? s do return .tt
-  let p ← cond
-  return match ← every s with
+/-- Several conditions as one. -/
+def all : List (Cond Name) → Cond Name
+  | [] => .tt
+  | p :: ps => match all ps with
     | .tt => p
     | q => .and p q
 
-mutual
-
-partial def command : R Com := do
-  if ← key? "skip" then return .skip
-  if ← key? "if" then
-    let b ← cond
+def command (commands : R Com) (n : Nat) : R Com := do
+  match ← peek with
+  | some (.word "skip") => let _ ← pop; return .skip
+  | some (.word "if") =>
+    let _ ← pop
+    let b ← cond n
     key "then"
     let c ← commands
-    let d ← if ← key? "else" then commands else pure .skip
-    key "end"
-    return .ite b c d
-  if ← key? "while" then
-    let b ← cond
-    let inv ← every "invariant"
-    let dec ← if ← key? "measure" then some <$> exp else pure none
-    key "do"
-    let c ← commands
-    key "end"
-    return .loop b inv dec c
-  match ← peek with
+    if ← key? "else" then
+      let d ← commands
+      key "end"
+      return .ite b c d
+    else
+      key "end"
+      return .ite b c .skip
+  | some (.word "while") =>
+    let _ ← pop
+    let b ← cond n
+    let ps ← every "invariant" n n
+    if ← key? "measure" then
+      let e ← exp n
+      key "do"
+      let c ← commands
+      key "end"
+      return .loop b (all ps) (some e) c
+    else
+      key "do"
+      let c ← commands
+      key "end"
+      return .loop b (all ps) none c
   | some (.word x) =>
     if keywords.contains x then fail "expected a command"
-    modify (·.drop 1)
-    sym ":="
-    return .assign x (← exp)
+    else
+      let _ ← pop
+      sym ":="
+      return .assign x (← exp n)
   | _ => fail "expected a command"
 
-partial def commands : R Com := do
-  let c ← command
-  if ← sym? ";" then return .seq c (← commands)
-  return c
+def commands : Nat → R Com
+  | 0 => deep
+  | n + 1 => do
+    let c ← command (commands n) n
+    if ← sym? ";" then return .seq c (← commands n)
+    else return c
 
-end
+def program (n : Nat) : R Spec := do
+  let ps ← every "requires" n n
+  let qs ← every "ensures" n n
+  let body ← commands n
+  match ← peek with
+  | none => return { pre := all ps, body, post := all qs }
+  | some _ => fail "expected ';' or the end of the file"
 
 def file (text : String) : Except String Spec := do
-  let read : R Spec := do
-    let pre ← every "requires"
-    let post ← every "ensures"
-    let body ← commands
-    unless (← get).isEmpty do fail "expected ';' or the end of the file"
-    return { pre, body, post }
-  return (← read.run (← tokens 1 text.toList)).1
+  let ts ← tokens text.length 1 text.toList
+  let (p, _) ← program (ts.length + 1) ts
+  return p
 
 end Proof.While.Read

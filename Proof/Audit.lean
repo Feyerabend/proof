@@ -13,6 +13,7 @@ import Proof.WhileQuestion
 import Proof.LarkCalls
 import Proof.LarkQuestion
 import Proof.CompileTests
+import Proof.GrowVerifier
 import Cubical.Interval
 
 /-!
@@ -237,3 +238,15 @@ those stated here. The three that occur are Lean's usual ones.
 
 /-- info: 'Proof.Lark.Book.theorems_true' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.Lark.Book.theorems_true
+
+/-- info: 'Proof.Grow.fits' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Grow.fits
+
+/-- info: 'Proof.Grow.verified_safe' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Grow.verified_safe
+
+/-- info: 'Proof.Grow.verified_same' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Grow.verified_same
+
+/-- info: 'Proof.Grow.verified_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Grow.verified_total

@@ -1,9 +1,10 @@
 # proof
 
-Machine-checked proofs about three small languages: **Lark**, a functional language with
-refinement types, **While**, a language with assignment and loops, and **lcore**, a proof kernel
-for Martin-Löf type theory (MLTT) and homotopy type theory (HoTT). Lark and lcore belong to the
-companion code of a book, in the repository `stack`.
+Machine-checked proofs about four small languages: **Lark**, a functional language with
+refinement types, **While**, a language with assignment and loops, the code of a **stack machine**
+with a verifier, and **lcore**, a proof kernel for Martin-Löf type theory (MLTT) and homotopy type
+theory (HoTT). Lark and lcore belong to the companion code of a book, in the repository `stack`, and
+the machine to that of another, *Growing a Machine*, in `grow`.
 
 The definitions and theorems about the languages are written out for people to read in
 [spec/languages.pdf](spec/languages.pdf). A short summary in Swedish is in
@@ -32,15 +33,17 @@ lake build                 # checks all the Lean proofs
 ./lcore-prove/run.sh       # the proof language and its library, checked by both
 ./lark-check/run.sh        # checks Lark files with the proved type checker
 ./while-check/run.sh       # checks While files, with proofs by hand of what is left
+./grow-check/run.sh        # verifies and runs small programs for the machine
 ./spec/run.sh              # builds the specification; needs tectonic too
 ```
 
-These also need `stack`, at `../GitHub/stack` relative to this directory. They write nothing there.
+These also need `stack` or `grow`, in `../GitHub` relative to this directory. They write nothing there.
 
 ```
 ./lcore-probes/run.sh      # tries three proofs of Empty on lcore, which must reject them
 ./lark-probes/run.sh       # runs a shadowing program in every Lark runtime
 ./lark-check/run.sh stack  # compares with Lark's own checker on every Lark file
+./grow-check/run.sh grow   # runs the book's test suite, and compares with the machine in C
 ```
 
 ## Contents
@@ -64,12 +67,15 @@ These also need `stack`, at `../GitHub/stack` relative to this directory. They w
 | `Proof/Simplify.lean` | Simplification by unfolding definitions, choosing cases and using known equations |
 | `Proof/Theorems.lean` | A small kernel for theorems about Lark programs. What it accepts is true when the program runs |
 | `Proof/CheckerTests.lean` | Programs that the checker accepts, and faulty ones that it rejects |
+| `Proof/Reading.lean` | What it means that a reader gives only what a grammar allows, and all of it. Shared by the readers for Lark and While |
 | `Proof/While.lean` | A language with assignment and loops, and its steps |
 | `Proof/WhileChecker.lean` | A checker for While programs with conditions at the start and end. What it accepts is proved to keep them |
 | `Proof/WhileTests.lean` | While programs that the checker accepts, and faulty ones that it rejects |
 | `Proof/Stack.lean` | A stack machine, and its steps |
 | `Proof/Compile.lean` | A compiler from While to the stack machine, with a proof that the code does what the program does |
 | `Proof/CompileTests.lean` | The While programs again, run on the machine, and machines that are stuck |
+| `Proof/Grow.lean` | The machine of *Growing a Machine*: calls, 32-bit numbers and traps, with its checks and without them |
+| `Proof/GrowVerifier.lean` | The verifier for its programs. What it accepts is proved to do the same without the checks |
 | `Proof/Substitution.lean` | The terms of lcore, and substitution in them |
 | `Proof/TypeTheory.lean` | The type theory of lcore as an object: computation steps and rules |
 | `Proof/Model.lean` | A model in which types are relations between terms |
@@ -81,11 +87,14 @@ These also need `stack`, at `../GitHub/stack` relative to this directory. They w
 | `Proof/LarkCalls.lean` | The calls that a computation in Lark makes. Values that those calls cannot tell apart give results that cannot be told apart |
 | `Proof/LarkQuestion.lean` | What a theorem about a Lark program says, as types in lcore. If lcore accepts a proof of each, the theorem is true |
 | `Proof/Audit.lean` | The build fails if a listed theorem rests on `sorry` or an unexpected axiom |
-| `spec/` | The specification in LaTeX: what a language is, and the rules and theorems of Lark, While and the stack machine |
+| `spec/` | The specification in LaTeX: what a language is, and the rules and theorems of Lark, While and the stack machines |
 | `lark-check/` | Reads Lark files, translates them into programs for the checker, checks them and the theorems in them, can run them, and can write the theorems for lcore and let it judge them |
 | `lark-check/Grammar.lean` | The grammar of Lark as rules, from characters to programs |
 | `lark-check/GrammarProof.lean` | What the reader for Lark files gives is what the grammar allows |
 | `while-check/` | Reads While files and checks them, with proofs in the proof language of what the arithmetic cannot show; its tests |
+| `while-check/WhileGrammar.lean` | The grammar of While as rules, from characters to programs |
+| `while-check/WhileGrammarProof.lean` | The reader for While files gives a program exactly when the grammar allows it |
+| `grow-check/` | Reads program files for the machine of *Growing a Machine*, verifies them and runs them; its tests |
 | `lcore-check/` | Reads files in the language of lcore and checks them with the proved checker; its tests |
 | `lcore-prove/` | A language for definitions and proofs, which writes terms for the proved checker; its tests |
 | `lcore-prove/LANGUAGE.md` | What the proof language is: grammar, terms, steps, files and limits |
@@ -105,7 +114,7 @@ most one next step. It then gets, among others:
 - `Simulation.sound`, `Simulation.complete`: if each step of one language is either bookkeeping
   or a step of another, the two give the same answers.
 
-Lark, its CEK machine, While and a stack machine are such languages. Languages with threads or random choices do
+Lark, its CEK machine, While and two stack machines are such languages. Languages with threads or random choices do
 not fit, since their steps are not unique.
 
 `Proof/Predicate.lean` is for the checkers. `entail p q` computes whether the condition `q` follows
@@ -396,8 +405,16 @@ checked by the proved checker against the question, whatever the file says that 
 
 The question is written as text for lcore, but nothing depends on the text being right. `whilecheck`
 compares the type that lcore has read with `Question.term`, the type in the theorem above, and says no
-if they differ. So when it accepts a program it has a proof in Lean of the promise. That the file with
-the program is read correctly is not proved.
+if they differ. So when it accepts a program it has a proof in Lean of the promise.
+
+The reader is proved to follow the grammar, which is written as rules in `while-check/WhileGrammar.lean`:
+
+- `file_iff`: the reader gives a program for a text exactly when the text is a way of writing that program,
+  by the rules for characters, tokens and commands. So it turns down only what the rules do not allow.
+- `Text.unique`, `Program.unique`: a text is divided into tokens in only one way, and the tokens are a
+  way of writing only one program.
+
+The rules themselves have to be read to see that they say what is meant.
 
 ### On the stack machine
 
@@ -415,6 +432,37 @@ stack of integers and jumps to positions in the code.
 
 The first writes the code and the second runs it. The proof is about the code as a value in Lean, not
 about the text that `--code` writes. `while-check/run.sh` runs that text with a small interpreter in awk.
+
+## The machine of *Growing a Machine*
+
+`Proof/Grow.lean` is a model of the machine in version 1 of the book's specification, instructions 0 to
+20: 32-bit numbers, jumps, calls with frames, and traps. The machine comes in two forms. One makes every
+check. The other leaves out those that `ch21-verify` leaves out for a program that its verifier has
+accepted, and has no next step where the C code would read or write outside its arrays.
+
+`Proof/GrowVerifier.lean` is that verifier. It follows every path through a program once and counts the
+values that a call has on the stack. For a program that it accepts:
+
+- `verified_safe`: with the checks, only three traps can occur: a full stack, too many nested calls and
+  division by zero.
+- `verified_same`: after any number of steps, the machine without the checks is in the same state as the
+  one with them, and has printed the same.
+- `verified_total`: without the checks there is always a next step until the machine stops.
+
+`fits` says that every number stays within 32 bits, for any program.
+
+```bash
+.lake/build/bin/growcheck program.vm
+```
+
+This verifies a program file and runs it, without the checks if it is accepted. `-C` always makes the
+checks, `-V` refuses to run a program that is not accepted, and `-n` before many files only says what the
+verifier answers.
+
+The proof is about the model, not about `vm.c`. `grow-check/run.sh grow` compares them: both forms pass
+the book's test suite, and on 1200 random programs the two verifiers give the same answer and the same
+reason at the same address, and the machines the same output. The heap, `CALLI` and threads are not in
+the model.
 
 ## lcore
 
