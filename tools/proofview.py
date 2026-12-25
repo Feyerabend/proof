@@ -20,7 +20,7 @@ ROOT = os.path.dirname(HERE)
 OUT = os.path.join(HERE, "proofview.html")
 
 # The folders in the order in which README.md presents them.
-ORDER = ["Common", "While", "Grow", "Enkel", "Lark", "Lcore", "spec", "tools"]
+ORDER = ["Common", "While", "Grow", "Enkel", "Basal", "Lark", "Lcore", "spec", "tools"]
 PARTS = ["Proof", "Check", "Prove", "hott", "Cubical", "tests", "probes"]
 KINDS = {".lean", ".lark", ".while", ".prove", ".lcore", ".cub", ".txt", ".c", ".h", ".md", ".sh", ".py",
          ".tex", ".toml"}

@@ -84,7 +84,8 @@ says what every language has in common, and Section~\ref{sec:conditions} what th
 share. Section~\ref{sec:lark} defines the first language, Lark, Section~\ref{sec:while} the second, While,
 Section~\ref{sec:stack} the third, a stack machine that While programs are translated to, and
 Section~\ref{sec:grow} the fourth, a machine with calls, whose programs are verified before they run.
-Section~\ref{sec:enkel} defines the fifth, enkel/0, which is translated to that machine.
+Section~\ref{sec:enkel} defines the fifth, enkel/0, and Section~\ref{sec:basal} the sixth, basal/0, which are both
+translated to that machine.
 
 Each rule has the same name here as in Lean, and theorems are followed by their Lean name. In Lean
 variables are numbers that count binders; here they have names, and bound variables may be renamed
@@ -1271,5 +1272,104 @@ So a program that runs for ever has code that runs for ever or is full. The seco
 steps for ever while the machine stands still, as at $\kw{skip}; s$. Each such step makes a number smaller
 (\lean{Enkel.Conf.weight}). For the third, the proof writes down the pair $(d, g)$ of every position in $\code{P}$, and
 shows that every pair the verifier finds is one of them.
+
+\section{basal/0}\label{sec:basal}
+
+\emph{In Lean:} \texttt{Language.lean}, \texttt{Compile.lean} and \texttt{Verifier.lean} in \texttt{Basal/Proof}.
+
+The sixth language, also from that book, is a small Basic. It has jumps to labels, and is translated to the same
+machine.
+
+\subsection{Programs and steps}
+
+\begin{definition}[\lean{Basal.Stmt}, \lean{Basal.Program}]
+Let $a$ be an address, $l$ a label and $b_1 \dots b_n$ bytes. The expressions $e$ and $c$ are those of
+Section~\ref{sec:enkel} without local variables and arrays (\lean{Basal.plain}).
+\[
+\begin{array}{r@{\ }c@{\ }l}
+s & ::= & \kw{skip} \mid \kw{label}\ l \mid [a] := e \mid \kw{print}\ e \mid \kw{put}\ e \mid
+  \kw{text}\ b_1 \dots b_n \mid s; s' \\
+  & \mid & \kw{if}\ c\ \kw{then}\ s \mid \ifte{c}{s}{s'} \mid \while{c}{s} \\
+  & \mid & \kw{goto}\ l \mid \kw{gosub}\ l \mid \kw{return} \mid \kw{end}
+\end{array}
+\]
+A program $P$ is a statement.
+\end{definition}
+
+$\kw{print}$ ends the line and $\kw{put}$ does not. \texttt{FOR} and \texttt{ON} are not here, since they are only other
+ways to write $\kw{while}$ and $\kw{if}$.
+
+What is left to do from a label $l$ is a list of statements, $\mathit{at}(l)$ (\lean{Basal.Program.at}). It is the rest of
+the innermost statement around $l$, then what comes after that one, and so on out to the whole program. For a loop
+around $l$, the loop itself is among them. If $l$ is there twice, the first one counts (\lean{Basal.Stmt.find}).
+
+\begin{definition}[\lean{Basal.Conf}, \lean{Basal.State}, \lean{Basal.next}]
+A state has a list $K$ of what is left to do, a list $r$ of such lists for the calls being made, the memory $\mu$, what has
+been printed, and one of \emph{running}, \emph{halted} and \emph{trapped}. It is an answer if it is not running. At
+the start $K$ is $P$, and everything else is empty and 0 (\lean{Basal.start}). A step takes the first statement
+of $K$. Assignments, $s; s'$, $\kw{if}$ and $\kw{while}$ do as in Section~\ref{sec:enkel}, and:
+\begin{itemize}
+  \item $\kw{label}\ l$ does nothing, and $\kw{goto}\ l$ puts $\mathit{at}(l)$ in the place of $K$;
+  \item $\kw{gosub}\ l$ does too, but first puts the rest of $K$ first in $r$;
+  \item $\kw{return}$ takes the first list in $r$ as $K$. If there is none, the program traps;
+  \item $\kw{end}$ makes $K$ empty;
+  \item $\kw{put}$ prints the bytes of the number (\lean{Basal.decimal}), and $\kw{text}$ prints one byte in each step.
+\end{itemize}
+If $K$ is empty the program has halted, also if $r$ is not empty. If a value is a reason to trap, the program traps for
+that reason.
+\end{definition}
+
+\begin{definition}[\lean{Basal.Program.Ok}]
+$P$ \emph{makes sense} if every label it uses is in it, every variable is at an address in memory, and every number in
+it has 32 bits.
+\end{definition}
+
+\begin{theorem}[\lean{Basal.trap\_why}] A program that makes sense only traps by dividing by zero, or at a $\kw{return}$
+when $r$ is empty.
+\end{theorem}
+
+\subsection{From basal/0 to the machine}
+
+The code $\code{P}$ (\lean{Basal.Program.compile}) is the code of the statement and then $\kw{halt}$. If there is a
+$\kw{put}$ in $P$, two functions that print a number byte by byte come last (\lean{Basal.putCode},
+\lean{Basal.digitsCode}). With $t$ the position of $l$ in the code (\lean{Basal.Stmt.pos}),
+\[ \code{\kw{goto}\ l} = \kw{jmp}\ t, \qquad \code{\kw{gosub}\ l} = \kw{call}\ t\ 0, \kw{drop}, \qquad
+   \code{\kw{return}} = \kw{push}\ 0, \kw{ret}. \]
+The rest is translated as in Section~\ref{sec:enkel} (\lean{Basal.Stmt.code}), and \emph{alike} and \emph{full} mean the
+same as there (\lean{Basal.Alike}).
+
+The verifier wants every position in the code to belong to one function. In $P$ the functions are the main program,
+which we call 0, and each label that a $\kw{gosub}$ in $P$ calls.
+
+\begin{definition}[\lean{Basal.Stmt.sound}, \lean{Basal.Program.Fits}]
+$P$ \emph{follows the rule} if each place in it that the program may get to can be given one function, so that
+\begin{itemize}
+  \item the program begins in 0, and a label that a $\kw{gosub}$ calls is in its own function;
+  \item two places are in the same function if the program can go from one to the other without $\kw{gosub}$ and
+    $\kw{return}$, whatever the conditions are;
+  \item no $\kw{return}$ is in 0.
+\end{itemize}
+It \emph{fits} if it follows the rule and the code of no statement needs more than 256 values on the stack.
+\end{definition}
+
+The function of each label is computed (\lean{Basal.Program.who}).
+
+\begin{theorem} Let $P$ be a program that makes sense, and let the machine run $\code{P}$ with the checks.
+\begin{enumerate}
+  \item For every state that $P$ comes to, the machine comes to one that is alike, or it is full and has printed the
+    beginning of the same. \hfill(\lean{Basal.compile\_forward})
+  \item For every state that the machine comes to, $P$ comes to a state $s$, such that the machine has printed all that is
+    printed at $s$, and no more than is printed at $s$ or at the next state. If the machine has stopped, it is
+    alike $s$, or full. \hfill(\lean{Basal.compile\_backward})
+\end{enumerate}
+If $P$ also fits, then:
+\begin{enumerate}[resume]
+  \item The verifier accepts $\code{P}$. \hfill(\lean{Basal.compile\_verified})
+  \item The first two hold for the machine without checks too.
+    \hfill(\lean{Basal.basal\_forward}, \lean{Basal.basal\_backward})
+\end{enumerate}
+\end{theorem}
+
+In the second point the machine can be in the middle of a number, which the program prints in one step.
 
 \end{document}

@@ -1,11 +1,11 @@
 # proof
 
-Machine-checked proofs about five small languages: **Lark**, a functional language with
+Machine-checked proofs about six small languages: **Lark**, a functional language with
 refinement types, **While**, a language with assignment and loops, the code of a **stack machine**
-with a verifier, **enkel/0**, a language with procedures and arrays that is compiled to that machine, and
-**lcore**, a proof kernel for Martin-Löf type theory (MLTT) and homotopy type theory (HoTT). Lark and
-lcore belong to the companion code of a book, in the repository `stack`, and the machine and enkel/0 to
-that of another, *Growing a Machine*, in `grow`.
+with a verifier, **enkel/0**, a language with procedures and arrays, and **basal/0**, a small Basic, which are
+both compiled to that machine, and **lcore**, a proof kernel for Martin-Löf type theory (MLTT) and homotopy
+type theory (HoTT). Lark and lcore belong to the companion code of a book, in the repository `stack`, and the machine, enkel/0 and
+basal/0 to that of another, *Growing a Machine*, in `grow`.
 
 The definitions and theorems about the languages are written out for people to read in
 [spec/languages.pdf](spec/languages.pdf). A short summary in Swedish is in
@@ -13,7 +13,7 @@ The definitions and theorems about the languages are written out for people to r
 
 ## The folders
 
-In a good order for reading, with the simplest language first. Each of the first six has a `README.md`
+In a good order for reading, with the simplest language first. Each of the first seven has a `README.md`
 that says what is proved there and what is not.
 
 | Folder | Contents |
@@ -22,6 +22,7 @@ that says what is proved there and what is not.
 | [`While/`](While/README.md) | Assignment and loops. A checker for conditions at the start and end, a stack machine and a compiler to it |
 | [`Grow/`](Grow/README.md) | The machine of *Growing a Machine*, its verifier, and its coroutines and threads |
 | [`Enkel/`](Enkel/README.md) | enkel/0, with procedures and arrays, and its compiler to that machine |
+| [`Basal/`](Basal/README.md) | basal/0, with `GOTO` and `GOSUB`, its compiler to the same machine, and which programs the verifier accepts |
 | [`Lark/`](Lark/README.md) | Functions, datatypes and refinement types. A type checker, and theorems about programs |
 | [`Lcore/`](Lcore/README.md) | The proof kernel: consistency, a proved checker, a proof language, univalence and the circle |
 | `spec/` | The specification in LaTeX: what a language is, and the rules and theorems of all but lcore |

@@ -1,10 +1,11 @@
 # Sammanfattning på svenska
 
-Arkivet innehåller maskinkontrollerade bevis om fem små språk: **Lark**, ett funktionellt språk
+Arkivet innehåller maskinkontrollerade bevis om sex små språk: **Lark**, ett funktionellt språk
 med förfiningstyper, **While**, ett språk med tilldelning och slingor, koden för en **stackmaskin** med
-en verifierare, **enkel/0**, ett språk med procedurer och fält som kompileras till den maskinen, och
-**lcore**, en beviskärna för Martin-Löfs typteori (MLTT) och homotopitypteori (HoTT). Lark och lcore hör till koden i arkivet `stack`, och maskinen och enkel/0 till boken *Growing a Machine*, i
-arkivet `grow`. Allt annat här är skrivet på brittisk engelska; [README.md](README.md) har detaljerna.
+en verifierare, **enkel/0**, ett språk med procedurer och fält, och **basal/0**, en liten Basic, som båda
+kompileras till den maskinen, och **lcore**, en beviskärna för Martin-Löfs typteori (MLTT) och
+homotopitypteori (HoTT). Lark och lcore hör till koden i arkivet `stack`, och maskinen, enkel/0 och basal/0 till boken *Growing a Machine*,
+i arkivet `grow`. Allt annat här är skrivet på brittisk engelska; [README.md](README.md) har detaljerna.
 Reglerna och satserna för språken står i vanlig matematisk notation i
 [spec/languages.pdf](spec/languages.pdf).
 
@@ -17,7 +18,8 @@ eftersom identitetsbevis är unika där.
 
 - Vad ett språk är sägs en gång, i `Common/Language.lean`: tillstånd, steg och svar. Av det följer
   att ett program har högst ett svar, och när två språk ger samma svar. Lark, CEK-maskinen,
-  While, enkel/0 och två stackmaskiner är de språk som finns. Hur man lägger till ett nytt står i `Common/README.md`.
+  While, enkel/0, basal/0 och två stackmaskiner är de språk som finns. Hur man lägger till ett nytt står i
+  `Common/README.md`.
 - Villkor på heltal, och frågan om ett villkor följer av ett annat, ligger i `Common/Predicate.lean`.
   Ett ja är bevisat rätt, vad variablerna än står för. Kontrollerna för Lark och While använder det.
 
@@ -82,6 +84,19 @@ eftersom identitetsbevis är unika där.
   då samma sak även utan maskinens kontroller.
 - Programmet `enkelcheck` läser enkel/0-filer, kör dem och kompilerar dem.
 
+**basal/0**
+
+- Språket kommer från kapitel 11 i samma bok och har `GOTO` och `GOSUB`. Ett hopp kan gå vart som helst, även in i
+  en slinga. Kompilatorn ger samma kod som bokens `basal.py`.
+- Den kompilerade koden skriver ut samma sak som programmet, och stannar när programmet gör det och av samma
+  skäl, om maskinen inte blir full först. Det gäller alla program när maskinen kör med sina kontroller.
+- Bara två fel kan stoppa ett program: division med noll, och `RETURN` utan `GOSUB`.
+- Verifieraren vill att varje instruktion hör till en enda funktion. Därför finns en regel, som går att räkna ut:
+  huvudprogrammet får inte rinna in i en subrutin eller innehålla `RETURN`, och två subrutiner får inte dela kod.
+  Verifieraren godkänner koden för alla program som följer regeln, om inget uttryck behöver mer än 256
+  värden. Koden gör då samma sak även utan maskinens kontroller.
+- Programmet `basalcheck` läser basal/0-filer, kör dem och kompilerar dem.
+
 **lcore**
 
 - Typteorin är konsistent: `Empty` har inget slutet bevis. Det gäller reglerna utan univalens
@@ -107,6 +122,9 @@ eftersom identitetsbevis är unika där.
   program, och 2 000 till med trådar. Skräpsamlingen är inte med i modellen.
 - Att en enkel/0-fil läses rätt. Beviset börjar med programmet som ett träd. Läsaren och kompilatorn är jämförda med
   `enkel.py` på bokens program, 2 000 slumpade och 2 000 med inlagda fel: samma kod eller samma felmeddelande.
+- Att en basal/0-fil läses rätt, och att `FOR` och `ON` skrivs om rätt till `WHILE` och `IF`. Det är jämfört med `basal.py`
+  på samma sätt.
+- Att verifieraren underkänner alla basal/0-program som bryter mot regeln. I proven gör den det.
 - Att trådarna i ett visst program samarbetar rätt, till exempel att bara en i taget är i ett kritiskt avsnitt.
 - Att koden i Larks kompilator och i lcores C-kärna gör som modellerna här.
 - Att översättningen från en läst Lark-fil till modellen bevarar betydelsen. Bara uppdelningen av
@@ -126,7 +144,7 @@ eftersom identitetsbevis är unika där.
 
 ## Mapparna
 
-Den enklaste ordningen att läsa i är `Common/`, `While/`, `Grow/`, `Enkel/`, `Lark/` och `Lcore/`. Varje mapp har
+Den enklaste ordningen att läsa i är `Common/`, `While/`, `Grow/`, `Enkel/`, `Basal/`, `Lark/` och `Lcore/`. Varje mapp har
 en egen `README.md`. I språkens mappar ligger modellen och satserna i `Proof/`, programmet som läser filer
 i `Check/` och det som prövas i `tests/` eller `tests.py`. Alla filer går att läsa i en webbläsare: öppna
 `tools/proofview.html`.

@@ -27,6 +27,20 @@ def load (b : ByteArray) : Except String (Array Int) := do
   if b.size > 8 + 4 * n.toNat then throw "extra bytes after the code"
   return Array.ofFn fun i : Fin n.toNat => word32 b (8 + 4 * i)
 
+/-- The number as four bytes, with the lowest first. -/
+def bytes32 (n : Int) : List UInt8 :=
+  let n := (n % 2 ^ 32).toNat
+  [0, 8, 16, 24].map fun k => .ofNat (n >>> k)
+
+/-- The file for some code. -/
+def vmFile (code : Array Int) : ByteArray :=
+  ⟨("SVM".toUTF8.data.push 1) ++ (((code.size : Int) :: code.toList).flatMap bytes32).toArray⟩
+
+/-- Prints as the machine does. -/
+def Out.write (out : IO.FS.Stream) : Out → IO Unit
+  | .number n => out.putStrLn (toString n)
+  | .byte b => out.write ⟨#[b]⟩
+
 def Why.text : Why → String
   | .runOff    => "ran off the end of the program"
   | .unknown   => "unknown instruction"

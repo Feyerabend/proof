@@ -1,11 +1,11 @@
-# Machine-checked proofs about five small languages.  make check runs all the tests here.
+# Machine-checked proofs about six small languages.  make check runs all the tests here.
 
 # where the code of the two books is, for make compare
 STACK ?= $(CURDIR)/../GitHub/stack
 GROW  ?= $(CURDIR)/../GitHub/grow
 export STACK GROW
 
-TESTS := While Grow Enkel Lark Lcore/Check Lcore/Prove Lcore/hott Lcore/Cubical
+TESTS := While Grow Enkel Basal Lark Lcore/Check Lcore/Prove Lcore/hott Lcore/Cubical
 
 build:
 	lake build
@@ -17,7 +17,7 @@ check: $(TESTS)
 $(TESTS): build
 	@./$@/run.sh
 
-compare: compare-grow compare-threads compare-enkel compare-lark probes
+compare: compare-grow compare-threads compare-enkel compare-basal compare-lark probes
 	@echo "all: ok"
 
 compare-grow: build
@@ -26,6 +26,8 @@ compare-threads: build
 	@./Grow/run.sh threads
 compare-enkel: build
 	@./Enkel/run.sh grow
+compare-basal: build
+	@./Basal/run.sh grow
 compare-lark: build
 	@./Lark/run.sh stack
 probes: build
@@ -38,4 +40,4 @@ spec: build
 view:
 	@python3 tools/proofview.py --no-open
 
-.PHONY: build check $(TESTS) compare compare-grow compare-threads compare-enkel compare-lark probes spec view
+.PHONY: build check $(TESTS) compare compare-grow compare-threads compare-enkel compare-basal compare-lark probes spec view

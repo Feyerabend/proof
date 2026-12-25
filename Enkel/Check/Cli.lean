@@ -9,22 +9,13 @@ it. -/
 
 open Proof Proof.Enkel
 
-def write (out : IO.FS.Stream) : Grow.Out → IO Unit
-  | .number n => out.putStrLn (toString n)
-  | .byte b => out.write ⟨#[b]⟩
-
 /-- Runs until the program stops, and prints what it prints. -/
 partial def go (out : IO.FS.Stream) (s : State p) : IO Grow.Status := do
   match next s with
   | none => return s.status
   | some s' =>
-    for v in s'.conf.out.reverse do write out v
+    for v in s'.conf.out.reverse do v.write out
     go out (⟨{ s'.conf with out := [] }, s'.status⟩ : State p)
-
-/-- The number as four bytes, with the lowest first. -/
-def bytes (n : Int) : List UInt8 :=
-  let n := (n % 2 ^ 32).toNat
-  [0, 8, 16, 24].map fun k => .ofNat (n >>> k)
 
 def main (args : List String) : IO UInt32 := do
   let (path, to) ← match args with
@@ -45,8 +36,7 @@ def main (args : List String) : IO UInt32 := do
   | some to =>
     let code := p.compile
     if code.size > Grow.maxCode then IO.eprintln s!"{path}: the code is too long"; return 1
-    IO.FS.writeBinFile to ⟨("SVM".toUTF8.data.push 1) ++
-      (((code.size : Int) :: code.toList).flatMap bytes).toArray⟩
+    IO.FS.writeBinFile to (Grow.vmFile code)
     if decide p.Fits then IO.println s!"{path}: the code does what the program does, and is verified"
     else IO.println s!"{path}: a call may need more values than the machine has room for"
     return 0

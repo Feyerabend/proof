@@ -1,6 +1,7 @@
 name = "proof"
-defaultTargets = ["Common", "Lark", "While", "Grow", "Enkel", "Lcore", "Audit",
-  "larkcheck", "whilecheck", "growcheck", "enkelcheck", "lcorecheck", "lcoreprove", "cubical"]
+defaultTargets = ["Common", "Lark", "While", "Grow", "Enkel", "Basal", "Lcore", "Audit",
+  "larkcheck", "whilecheck", "growcheck", "enkelcheck", "basalcheck",
+  "lcorecheck", "lcoreprove", "cubical"]
 
 # One library for each folder, with every file in it.
 [[lean_lib]]
@@ -22,6 +23,10 @@ globs = ["Grow.+"]
 [[lean_lib]]
 name = "Enkel"
 globs = ["Enkel.+"]
+
+[[lean_lib]]
+name = "Basal"
+globs = ["Basal.+"]
 
 [[lean_lib]]
 name = "Lcore"
@@ -57,6 +62,10 @@ root = "Grow.Check.Cli"
 [[lean_exe]]
 name = "enkelcheck"
 root = "Enkel.Check.Cli"
+
+[[lean_exe]]
+name = "basalcheck"
+root = "Basal.Check.Cli"
 
 [[lean_exe]]
 name = "lcorecheck"

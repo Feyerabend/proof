@@ -16,6 +16,7 @@ import While.Proof.CompileTests
 import Grow.Proof.Verifier
 import Grow.Proof.Threads
 import Enkel.Proof.Verifier
+import Basal.Proof.Verifier
 import Lcore.Cubical.Interval
 
 /-!
@@ -288,3 +289,21 @@ those stated here. The three that occur are Lean's usual ones.
 
 /-- info: 'Proof.Enkel.enkel_backward' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.Enkel.enkel_backward
+
+/-- info: 'Proof.Basal.compile_forward' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Basal.compile_forward
+
+/-- info: 'Proof.Basal.compile_backward' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Basal.compile_backward
+
+/-- info: 'Proof.Basal.trap_why' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Basal.trap_why
+
+/-- info: 'Proof.Basal.compile_verified' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Basal.compile_verified
+
+/-- info: 'Proof.Basal.basal_forward' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Basal.basal_forward
+
+/-- info: 'Proof.Basal.basal_backward' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Basal.basal_backward

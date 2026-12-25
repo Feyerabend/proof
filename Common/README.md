@@ -17,7 +17,7 @@ most one next step. It then gets, among others:
 - `Simulation.sound`, `Simulation.complete`: if each step of one language is either bookkeeping
   or a step of another, the two give the same answers.
 
-Lark, its CEK machine, While, enkel/0 and two stack machines are such languages. So is the
+Lark, its CEK machine, While, enkel/0, basal/0 and two stack machines are such languages. So is the
 machine of *Growing a Machine*, with threads too, since its time slices are counted in instructions. Languages where
 threads run in any order, or with random choices, do not fit, since their steps are not unique.
 
