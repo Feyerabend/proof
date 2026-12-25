@@ -57,6 +57,9 @@ class Decls where
   /-- The parameters of refinement number `q` of the datatype `d`. Only the refinements in
   `Proof.Descend` use them. -/
   pars : (d q : Nat) → List Ty := fun _ _ => [.int]
+  /-- A value of the datatype `d` may hold functions, and `Proof.Total` keeps track of whether
+  they always terminate. -/
+  funs : Nat → Bool := fun _ => false
 
 variable [Decls]
 
@@ -78,7 +81,9 @@ inductive Prim : Ty → Ty → Type
   | cat : Prim (.prod .str .str) .str
   /-- `char_to_string` -/
   | chr : Prim .int .str
-  /-- `==`, `<` and other comparisons of strings -/
+  /-- `==` on strings -/
+  | same : Prim (.prod .str .str) .bool
+  /-- `<` and other comparisons of strings -/
   | scmp (f : List UInt8 → List UInt8 → Bool) : Prim (.prod .str .str) .bool
 
 inductive Expr : Ctx → Ty → Type
@@ -314,6 +319,7 @@ def Prim.eval : Prim a b → Expr [] a → Expr [] b
   | .slice, x  => .litStr (Lark.slice x.fst.2.bytes x.snd.2.fst.2.toInt x.snd.2.snd.2.toInt)
   | .cat, x    => .litStr (x.fst.2.bytes ++ x.snd.2.bytes)
   | .chr, x    => .litStr [UInt8.ofNat (x.toInt % 256).toNat]
+  | .same, x   => .litBool (x.fst.2.bytes == x.snd.2.bytes)
   | .scmp f, x => .litBool (f x.fst.2.bytes x.snd.2.bytes)
 
 theorem Prim.eval_isVal (p : Prim a b) (x : Expr [] a) : IsVal (p.eval x) := by

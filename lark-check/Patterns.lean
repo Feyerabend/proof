@@ -280,7 +280,7 @@ def Tree.compile (I : Info) : {g : Ctx} → Nat → Cols g → List (Row g) → 
 /-- The question whether `v` is equal to the constant. `eq` gives the comparison of floats. -/
 def Lit.test (eq : Var g .float → String → M (A g .bool)) : Lit → {t : Ty} → Var g t → M (A g .bool)
   | .int n, .int, v => pure (.cmp .eq (.var v) (.litInt n))
-  | .str s, .str, v => pure (.prim (.scmp (· == ·)) (.pair (.var v) (.litStr (bytes s))))
+  | .str s, .str, v => pure (.prim .same (.pair (.var v) (.litStr (bytes s))))
   | .flt s, .float, v => eq v s
   | _, _, _ => bad' "constant"
 

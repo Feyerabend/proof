@@ -164,4 +164,10 @@ theorem map_same(f : Int -> Int, xs : List(Int)) : map(f, xs) = xs
 
 theorem twice_once(f : Int -> Int, n : Int) : twice(f, n) = f(n)
   by compute
+
+theorem swapped(g : (Int -> Int) -> Int, h : (Int -> Int) -> Int, f : Int -> Int) : g(f) = h(f)
+  by compute
+
+theorem either_way(f : Int -> Int, b : Bool, n : Int) : f(if b then n else 0) = f(n)
+  by cases b with | true => compute | false => compute end
 |*)

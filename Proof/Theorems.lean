@@ -406,7 +406,7 @@ def St.elab (s : St g) : Raw → Option ((t : Ty) × K g t)
 
 /-- The term is certainly smaller than the argument the induction is on. -/
 def St.small (s : St g) : K g t → Bool
-  | .var v => s.marks _ v == .lt
+  | .var v => s.marks _ v |>.small
   | _      => false
 
 theorem St.Ok.small {s : St g} {ρ : Env g} (h : s.Ok N ρ) (e : K g t) (hs : s.small e = true) :
@@ -414,19 +414,18 @@ theorem St.Ok.small {s : St g} {ρ : Env g} (h : s.Ok N ρ) (e : K g t) (hs : s.
   cases e with
   | var v =>
     have := h.marks _ v
-    rw [beq_iff_eq.1 hs] at this
-    exact this
+    exact Info.small_ok hs this
   | _ => cases hs
 
 /-- What is known of a part of `e`. -/
 def St.part (s : St g) : K g t → Info
-  | .var v => (s.marks _ v).part
+  | .var v => (s.marks _ v).part false
   | _      => .any
 
 theorem St.Ok.part {s : St g} {ρ : Env g} (h : s.Ok N ρ) (e : K g t) {w : Expr [] a}
     (hw : w.size < (den e ρ).1.size) : (s.part e).Ok N w := by
   cases e with
-  | var v => exact Info.part_ok (h.marks _ v) hw
+  | var v => exact Info.part_ok (h.marks _ v) hw fun h => by cases h
   | _ => trivial
 
 /-- The theorem for the arguments given. -/
@@ -496,26 +495,22 @@ def prove : {g : Ctx} → {t : Ty} → Prf → St g → K g t → K g t → Exce
           else if back then s.learn b a (prove p · l r) else s.learn a b (prove p · l r)
   | _, _, .one pos e names p, s, l, r => match s.elab e with
     | some ⟨.data d, e⟩ =>
-      if (Decls.body d).plain then
+      if usable d then
         (s.wk (Decls.body d) (s.part e) (names.headD "_")).learn e.wk (.con (.var .here))
           (prove p · l.wk r.wk)
       else .error { pos, what := "the parts cannot be used in a theorem" }
     | some ⟨.prod a b, e⟩ =>
-      if a.plain && b.plain then
-        ((s.wk a (s.part e) (names.headD "_")).wk b (s.part e) (names.tail.headD "_")).learn
-          e.wk.wk (.pair (.var (.there .here)) (.var .here)) (prove p · l.wk.wk r.wk.wk)
-      else .error { pos, what := "the parts cannot be used in a theorem" }
+      ((s.wk a (s.part e) (names.headD "_")).wk b (s.part e) (names.tail.headD "_")).learn
+        e.wk.wk (.pair (.var (.there .here)) (.var .here)) (prove p · l.wk.wk r.wk.wk)
     | some ⟨.unit, e⟩ => s.learn e .unit (prove p · l r)
     | _ => .error { pos, what := "there are no cases for this" }
   | _, _, .two pos e n n' p q, s, l, r => match s.elab e with
     | some ⟨.bool, e⟩ => do
       s.learn e (.bool true) (prove p · l r)
       s.learn e (.bool false) (prove q · l r)
-    | some ⟨.sum a b, e⟩ =>
-      if a.plain && b.plain then do
-        (s.wk a (s.part e) n).learn e.wk (.inl (.var .here)) (prove p · l.wk r.wk)
-        (s.wk b (s.part e) n').learn e.wk (.inr (.var .here)) (prove q · l.wk r.wk)
-      else .error { pos, what := "the parts cannot be used in a theorem" }
+    | some ⟨.sum a b, e⟩ => do
+      (s.wk a (s.part e) n).learn e.wk (.inl (.var .here)) (prove p · l.wk r.wk)
+      (s.wk b (s.part e) n').learn e.wk (.inr (.var .here)) (prove q · l.wk r.wk)
     | _ => .error { pos, what := "there are no cases for this" }
 
 theorem bind_ok {a b : Except Fail Unit} (h : (do a; b) = .ok ()) : a = .ok () ∧ b = .ok () := by
@@ -579,18 +574,14 @@ theorem prove_ok : ∀ (p : Prf) {g : Ctx} {t : Ty} {s : St g} {l r : K g t} {ρ
         rwa [den_wk, den_wk] at this
       · cases h
     · next a b e _ =>
-      split at h
-      · next hp =>
-        simp only [Bool.and_eq_true] at hp
-        obtain ⟨⟨x, y⟩, hx⟩ := D.pair_split hp.1 hp.2 (den e ρ)
-        have hw := (hs.wk (name := names.headD "_") (x := x) (i := s.part e)
-          (hs.part e (by rw [hx]; simp only [D.pair, Expr.size]; omega))).wk
-            (name := names.tail.headD "_") (x := y) (i := s.part e)
-          (hs.part e (by rw [hx]; simp only [D.pair, Expr.size]; omega))
-        obtain ⟨s', hs', h⟩ := hw.learn (by rw [den_wk, den_wk, hx]; rfl) h
-        have := ih hs' h
-        rwa [den_wk, den_wk, den_wk, den_wk] at this
-      · cases h
+      obtain ⟨⟨x, y⟩, hx⟩ := D.pair_split (den e ρ)
+      have hw := (hs.wk (name := names.headD "_") (x := x) (i := s.part e)
+        (hs.part e (by rw [hx]; simp only [D.pair, Expr.size]; omega))).wk
+          (name := names.tail.headD "_") (x := y) (i := s.part e)
+        (hs.part e (by rw [hx]; simp only [D.pair, Expr.size]; omega))
+      obtain ⟨s', hs', h⟩ := hw.learn (by rw [den_wk, den_wk, hx]; rfl) h
+      have := ih hs' h
+      rwa [den_wk, den_wk, den_wk, den_wk] at this
     · next e _ =>
       obtain ⟨s', hs', h⟩ := hs.learn (D.unit_eta _) h
       exact ih hs' h
@@ -608,22 +599,18 @@ theorem prove_ok : ∀ (p : Prf) {g : Ctx} {t : Ty} {s : St g} {l r : K g t} {ρ
       · obtain ⟨s', hs', h⟩ := hs.learn he.symm h.1
         exact ihp hs' h
     · next a b e _ =>
-      split at h
-      · next hp =>
-        simp only [Bool.and_eq_true] at hp
-        have h := bind_ok h
-        obtain ⟨x | x, hx⟩ := D.sum_split hp.1 hp.2 (den e ρ)
-        · have hw := hs.wk (name := n) (x := x) (i := s.part e)
-            (hs.part e (by rw [hx]; exact Nat.lt_succ_self _))
-          obtain ⟨s', hs', h⟩ := hw.learn (by rw [den_wk, hx]; rfl) h.1
-          have := ihp hs' h
-          rwa [den_wk, den_wk] at this
-        · have hw := hs.wk (name := n') (x := x) (i := s.part e)
-            (hs.part e (by rw [hx]; exact Nat.lt_succ_self _))
-          obtain ⟨s', hs', h⟩ := hw.learn (by rw [den_wk, hx]; rfl) h.2
-          have := ihq hs' h
-          rwa [den_wk, den_wk] at this
-      · cases h
+      have h := bind_ok h
+      obtain ⟨x | x, hx⟩ := D.sum_split (den e ρ)
+      · have hw := hs.wk (name := n) (x := x) (i := s.part e)
+          (hs.part e (by rw [hx]; exact Nat.lt_succ_self _))
+        obtain ⟨s', hs', h⟩ := hw.learn (by rw [den_wk, hx]; rfl) h.1
+        have := ihp hs' h
+        rwa [den_wk, den_wk] at this
+      · have hw := hs.wk (name := n') (x := x) (i := s.part e)
+          (hs.part e (by rw [hx]; exact Nat.lt_succ_self _))
+        obtain ⟨s', hs', h⟩ := hw.learn (by rw [den_wk, hx]; rfl) h.2
+        have := ihq hs' h
+        rwa [den_wk, den_wk] at this
     · cases h
 
 /-- What remains of the number after an argument. -/
@@ -637,7 +624,7 @@ def args : (t : Ty) → Option Nat → {g : Ctx} → St g → K g t → K g t �
     Except Fail Unit
   | .fn a b, o, _, s, l, r, ns, p =>
     args b (rest o)
-      (s.wk a (if o = some 0 then .le else .any) (ns.headD "_"))
+      (s.wk a (if o = some 0 then .le false else .any) (ns.headD "_"))
       (.app l.wk (.var .here)) (.app r.wk (.var .here)) ns.tail p
   | _, _, _, s, l, r, _, p => prove p s l r
 
@@ -651,9 +638,9 @@ theorem args_ok : ∀ {t : Ty} {o : Option Nat} {g : Ctx} {s : St g} {l r : K g 
     have step (x : D a) (hx : o = some 0 → x.1.size < N + 1) :
         Below (rest o) (N + 1) b
           (.ap (den l ρ) x) (.ap (den r ρ) x) := by
-      have hw := hs.wk (name := ns.headD "_") (x := x) (i := if o = some 0 then .le else .any)
+      have hw := hs.wk (name := ns.headD "_") (x := x) (i := if o = some 0 then .le false else .any)
         (by split
-            · next e => exact Nat.le_of_lt_succ (hx e)
+            · next e => exact ⟨Nat.le_of_lt_succ (hx e), fun h => by cases h⟩
             · trivial)
       have := ih hw h
       simp only [den, den_wk] at this

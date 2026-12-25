@@ -9,9 +9,13 @@ itself with a part of one of its own arguments. `total_ok` says that such a func
 value for every argument.
 
 `Tot t v` is what is proved, by recursion on the type: a function is total if it gives a total
-value for every total argument. For data there is nothing to say, because a value is already
-computed. So a function hidden inside a datatype may be anything, and `Info` keeps track of
-which variables are known to be total.
+value for every total argument. A pair is total if both its parts are, and a value of a datatype
+if the functions in it are. The latter cannot be a recursion on the type, since a datatype may
+hold values of its own type, so it is one on the value (`Leaves`). There the functions may not
+themselves take or give a datatype that holds functions. `Decls.funs` says for which datatypes
+this is kept track of. In the others a function may be anything.
+
+`Info` is what is known of the variables.
 -/
 
 namespace Proof.Lark.Checker
@@ -90,10 +94,145 @@ end Ev
 
 /-! ## Total values -/
 
-/-- `v` gives a total value for every total argument. -/
+/-- A value of this type is not itself a function. -/
+def _root_.Proof.Lark.Ty.plain : Ty → Bool
+  | .fn _ _ => false
+  | _       => true
+
+/-- The type has nothing to do with datatypes that hold functions. -/
+def _root_.Proof.Lark.Ty.clean : Ty → Bool
+  | .fn a b | .prod a b | .sum a b => a.clean && b.clean
+  | .data d                        => !Decls.funs d
+  | _                              => true
+
+/-- The functions in a value of this type neither take nor give a datatype that holds functions. -/
+def _root_.Proof.Lark.Ty.opens : Ty → Bool
+  | .fn a b              => a.clean && b.clean
+  | .prod a b | .sum a b => a.opens && b.opens
+  | _                    => true
+
+/-- The functions in a value of the datatype `d` are known to be total. -/
+def opened (d : Nat) : Bool := Decls.funs d && (Decls.body d).opens
+
+/-- A value of this type has no functions in it that anything is known about. -/
+def _root_.Proof.Lark.Ty.first : Ty → Bool
+  | .fn _ _              => false
+  | .prod a b | .sum a b => a.first && b.first
+  | .data d              => !opened d
+  | _                    => true
+
+/-- `Tot`, when nothing is said of what is inside a datatype. -/
+def Tot₀ : (t : Ty) → Expr [] t → Prop
+  | .fn a b,   v => ∀ x, IsVal x → Tot₀ a x → ∃ w, Ev (.app v x) w ∧ Tot₀ b w
+  | .prod a b, v => ∀ x y, v = .pair x y → Tot₀ a x ∧ Tot₀ b y
+  | .sum a b,  v => (∀ x, v = .inl x → Tot₀ a x) ∧ ∀ y, v = .inr y → Tot₀ b y
+  | _,         _ => True
+
+/-- The functions in a value are total. -/
+inductive Leaves : {t : Ty} → Expr [] t → Prop
+  | fn   : Tot₀ (.fn a b) v → Leaves v
+  | base : t.first = true → Leaves (t := t) v
+  | pair : Leaves x → Leaves y → Leaves (.pair x y)
+  | inl  : Leaves x → Leaves (.inl x)
+  | inr  : Leaves y → Leaves (.inr y)
+  | con {x : Expr [] (Decls.body d)} : Leaves x → Leaves (.con x)
+
+/-- `v` gives a total value for every total argument, and so do the functions in it. -/
 def Tot : (t : Ty) → Expr [] t → Prop
-  | .fn a b, v => ∀ x, IsVal x → Tot a x → ∃ w, Ev (.app v x) w ∧ Tot b w
-  | _,       _ => True
+  | .fn a b,   v => ∀ x, IsVal x → Tot a x → ∃ w, Ev (.app v x) w ∧ Tot b w
+  | .prod a b, v => ∀ x y, v = .pair x y → Tot a x ∧ Tot b y
+  | .sum a b,  v => (∀ x, v = .inl x → Tot a x) ∧ ∀ y, v = .inr y → Tot b y
+  | .data d,   v => opened d = true → Leaves v
+  | _,         _ => True
+
+theorem Tot.first : ∀ {t : Ty}, t.first = true → ∀ v : Expr [] t, Tot t v
+  | .prod _ _, h, _ => by
+    simp only [Ty.first, Bool.and_eq_true] at h
+    exact fun x y _ => ⟨Tot.first h.1 x, Tot.first h.2 y⟩
+  | .sum _ _, h, _ => by
+    simp only [Ty.first, Bool.and_eq_true] at h
+    exact ⟨fun x _ => Tot.first h.1 x, fun y _ => Tot.first h.2 y⟩
+  | .data _, h, _ => fun h' => by simp [Ty.first, h'] at h
+  | .fn _ _, h, _ => by cases h
+  | .int, _, _ | .float, _, _ | .bool, _, _ | .str, _, _ | .unit, _, _ => trivial
+
+theorem Tot.pair {x : Expr [] a} {y : Expr [] b} (hx : Tot a x) (hy : Tot b y) :
+    Tot (.prod a b) (.pair x y) := fun _ _ h => by cases h; exact ⟨hx, hy⟩
+
+theorem Tot.inl {x : Expr [] a} (h : Tot a x) : Tot (.sum a b) (.inl x) :=
+  ⟨fun _ e => by cases e; exact h, fun _ e => by cases e⟩
+
+theorem Tot.inr {y : Expr [] b} (h : Tot b y) : Tot (.sum a b) (.inr y) :=
+  ⟨fun _ e => (by cases e), fun _ e => by cases e; exact h⟩
+
+theorem Tot.clean : ∀ {t : Ty}, t.clean = true → ∀ v : Expr [] t, Tot t v ↔ Tot₀ t v
+  | .fn a b, h, v => by
+    simp only [Ty.clean, Bool.and_eq_true] at h
+    simp only [Tot, Tot₀, Tot.clean h.1, Tot.clean h.2]
+  | .prod a b, h, v => by
+    simp only [Ty.clean, Bool.and_eq_true] at h
+    simp only [Tot, Tot₀, Tot.clean h.1, Tot.clean h.2]
+  | .sum a b, h, v => by
+    simp only [Ty.clean, Bool.and_eq_true] at h
+    simp only [Tot, Tot₀, Tot.clean h.1, Tot.clean h.2]
+  | .data d, h, v => by
+    simp only [Ty.clean, Bool.not_eq_true'] at h
+    simp [Tot, Tot₀, opened, h]
+  | .int, _, _ | .float, _, _ | .bool, _, _ | .str, _, _ | .unit, _, _ => Iff.rfl
+
+theorem Tot.leaves : ∀ {t : Ty}, t.opens = true → ∀ {v : Expr [] t}, IsVal v → Tot t v → Leaves v
+  | .fn _ _, h, v, _, tv => by
+    simp only [Ty.opens] at h
+    exact .fn ((Tot.clean (by simpa only [Ty.clean] using h) v).1 tv)
+  | .prod _ _, h, _, hv, tv => by
+    simp only [Ty.opens, Bool.and_eq_true] at h
+    cases hv with
+    | pair hx hy => exact .pair ((tv _ _ rfl).1.leaves h.1 hx) ((tv _ _ rfl).2.leaves h.2 hy)
+  | .sum _ _, h, _, hv, tv => by
+    simp only [Ty.opens, Bool.and_eq_true] at h
+    cases hv with
+    | inl hx => exact .inl ((tv.1 _ rfl).leaves h.1 hx)
+    | inr hx => exact .inr ((tv.2 _ rfl).leaves h.2 hx)
+  | .data d, _, _, _, tv => by
+    cases hd : opened d with
+    | false => exact .base (by simp [Ty.first, hd])
+    | true => exact tv hd
+  | .int, _, _, _, _ | .float, _, _, _, _ | .bool, _, _, _, _ | .str, _, _, _, _
+  | .unit, _, _, _, _ => .base rfl
+
+theorem Leaves.tot : ∀ {t : Ty}, t.opens = true → ∀ {v : Expr [] t}, Leaves v → Tot t v
+  | .fn _ _, h, v, l => by
+    simp only [Ty.opens] at h
+    refine (Tot.clean (by simpa only [Ty.clean] using h) v).2 ?_
+    cases l with
+    | fn t => exact t
+    | base h => cases h
+  | .prod _ _, h, _, l => by
+    simp only [Ty.opens, Bool.and_eq_true] at h
+    cases l with
+    | base h => exact .first h _
+    | pair hx hy => exact .pair (hx.tot h.1) (hy.tot h.2)
+  | .sum _ _, h, _, l => by
+    simp only [Ty.opens, Bool.and_eq_true] at h
+    cases l with
+    | base h => exact .first h _
+    | inl hx => exact .inl (hx.tot h.1)
+    | inr hx => exact .inr (hx.tot h.2)
+  | .data _, _, _, l => fun _ => l
+  | .int, _, _, _ | .float, _, _, _ | .bool, _, _, _ | .str, _, _, _ | .unit, _, _, _ => trivial
+
+theorem Tot.con {x : Expr [] (Decls.body d)} (hv : IsVal x) (hx : Tot _ x) :
+    Tot (.data d) (.con x) := fun h => by
+  simp only [opened, Bool.and_eq_true] at h
+  exact .con (hx.leaves h.2 hv)
+
+theorem Tot.opened {x : Expr [] (Decls.body d)} (h : opened d = true)
+    (hx : Tot (.data d) (.con x)) : Tot _ x := by
+  cases hx h with
+  | base h' => simp [Ty.first, h] at h'
+  | con l =>
+    simp only [Checker.opened, Bool.and_eq_true] at h
+    exact l.tot h.2
 
 /-- After `k` more arguments comes one that has to be smaller than `N`. -/
 def Rec : Nat → Nat → (t : Ty) → Expr [] t → Prop
@@ -101,24 +240,16 @@ def Rec : Nat → Nat → (t : Ty) → Expr [] t → Prop
       ∀ x, IsVal x → Tot a x → x.size < N → ∃ w, Ev (.app v x) w ∧ Tot b w
   | k + 1, N, .fn a b, v =>
       ∀ x, IsVal x → Tot a x → ∃ w, Ev (.app v x) w ∧ Rec k N b w
-  | _,     _, _,       _ => True
-
-/-- A value of this type is not itself a function. -/
-def _root_.Proof.Lark.Ty.plain : Ty → Bool
-  | .fn _ _ => false
-  | _       => true
-
-theorem Tot.plain (h : t.plain = true) (v : Expr [] t) : Tot t v := by
-  cases t <;> first | trivial | cases h
+  | _,     _, t,       v => Tot t v
 
 /-- What is known about the value of a variable. -/
 inductive Info
   | any
   | total
-  /-- At most as large as the argument the recursion is on. -/
-  | le
+  /-- At most as large as the argument the recursion is on. With `true` it is also total. -/
+  | le (tot : Bool)
   /-- Smaller than that argument. -/
-  | lt
+  | lt (tot : Bool)
   /-- The function being defined, after which `k` arguments remain before the smaller one. -/
   | self (k : Nat)
   deriving DecidableEq
@@ -126,33 +257,71 @@ inductive Info
 def Info.Ok (N : Nat) (v : Expr [] t) : Info → Prop
   | .any    => True
   | .total  => Tot t v
-  | .le     => v.size ≤ N
-  | .lt     => v.size < N
+  | .le b   => v.size ≤ N ∧ (b = true → Tot t v)
+  | .lt b   => v.size < N ∧ (b = true → Tot t v)
   | .self k => Rec k N t v
 
+def Info.known : Info → Bool
+  | .total       => true
+  | .le b | .lt b => b
+  | _            => false
+
+def Info.small : Info → Bool
+  | .lt _ => true
+  | _     => false
+
 /-- The information says that the value is total. -/
-def Info.tot (t : Ty) (i : Info) : Bool := t.plain || i == .total
+def Info.tot (t : Ty) (i : Info) : Bool := t.first || i.known
+
+theorem Info.known_ok {i : Info} {v : Expr [] t} (h : i.known = true) (hi : i.Ok N v) : Tot t v := by
+  cases i with
+  | total => exact hi
+  | le b | lt b => exact hi.2 h
+  | any | self => cases h
 
 theorem Info.tot_ok {i : Info} {v : Expr [] t} (h : i.tot t = true) (hi : i.Ok N v) : Tot t v := by
-  simp only [Info.tot, Bool.or_eq_true, beq_iff_eq] at h
-  rcases h with h | rfl
-  · exact .plain h v
-  · exact hi
+  simp only [Info.tot, Bool.or_eq_true] at h
+  exact h.elim (Tot.first · v) (known_ok · hi)
 
-/-- What is known about a part. -/
-def Info.part : Info → Info
-  | .le | .lt => .lt
-  | _         => .any
+theorem Info.small_ok {i : Info} {v : Expr [] t} (h : i.small = true) (hi : i.Ok N v) :
+    v.size < N := by
+  cases i with
+  | lt b => exact hi.1
+  | _ => cases h
+
+/-- Known to be total, if `b`. -/
+def Info.when (b : Bool) : Info := if b then .total else .any
+
+theorem Info.when_ok {b : Bool} {v : Expr [] t} (h : b = true → Tot t v) : (Info.when b).Ok N v := by
+  cases b with
+  | false => trivial
+  | true => exact h rfl
+
+/-- What is known about a part. With `b`, a part of something total is total. -/
+def Info.part (b : Bool) : Info → Info
+  | .le t | .lt t => .lt (t && b)
+  | i             => .when (i.known && b)
 
 theorem Info.part_ok {i : Info} {v : Expr [] t} {w : Expr [] s} (hi : i.Ok N v)
-    (h : w.size < v.size) : i.part.Ok N w := by
-  cases i <;> simp only [Info.part, Info.Ok] at * <;> omega
+    (h : w.size < v.size) (hb : b = true → Tot t v → Tot s w) : (i.part b).Ok N w := by
+  cases i with
+  | le t | lt t =>
+    refine ⟨by have := hi.1; omega, fun e => ?_⟩
+    rw [Bool.and_eq_true] at e
+    exact hb e.2 (hi.2 e.1)
+  | any | total | self =>
+    refine when_ok fun e => ?_
+    rw [Bool.and_eq_true] at e
+    exact hb e.2 (known_ok e.1 hi)
 
 abbrev Infos (g : Ctx) := ∀ t, Var g t → Info
 
 def Infos.cons (i : Info) (I : Infos g) : Infos (s :: g)
   | _, .here    => i
   | _, .there v => I _ v
+
+/-- What is known when it is one of the two. -/
+def Info.join (t : Ty) (i j : Info) : Info := if i = j then i else .when (i.tot t && j.tot t)
 
 /-- What is known about the value of `e`, if it is certain that there is one. -/
 def tot : {g : Ctx} → {t : Ty} → Infos g → A g t → Option Info
@@ -164,32 +333,36 @@ def tot : {g : Ctx} → {t : Ty} → Infos g → A g t → Option Info
     | none   => none
   | _, _, _, .recfn _ => none
   | _, _, I, .app (a := a) f x => match tot I f, tot I x with
-    | some .total,          some i => if i.tot a then some .total else none
-    | some (.self 0),       some i => if i.tot a && i == .lt then some .total else none
+    | some (.self 0),       some i => if i.tot a && i.small then some .total else none
     | some (.self (k + 1)), some i => if i.tot a then some (.self k) else none
+    | some j,               some i => if j.known && i.tot a then some .total else none
     | _,                    _      => none
   | _, _, I, .letE e b => match tot I e with
     | some i => tot (I.cons i) b
     | none   => none
-  | _, _, I, .ite c x y => match tot I c, tot I x, tot I y with
-    | some _, some i, some j => some (if i = j then i else .any)
+  | _, t, I, .ite c x y => match tot I c, tot I x, tot I y with
+    | some _, some i, some j => some (i.join t j)
     | _,      _,      _      => none
   | _, _, I, .prim _ x => (tot I x).map fun _ => .any
-  | _, _, I, .arith _ x y | _, _, I, .cmp _ x y | _, _, I, .pair x y =>
-    match tot I x, tot I y with
+  | _, _, I, .arith _ x y | _, _, I, .cmp _ x y => match tot I x, tot I y with
     | some _, some _ => some .any
     | _,      _      => none
-  | _, _, I, .inl x | _, _, I, .inr x | _, _, I, .con x => (tot I x).map fun _ => .any
+  | _, _, I, .pair (a := a) (b := b) x y => match tot I x, tot I y with
+    | some i, some j => some (.when (i.tot a && j.tot b))
+    | _,      _      => none
+  | _, _, I, .inl (a := a) x => (tot I x).map fun i => .when (i.tot a)
+  | _, _, I, .inr (b := b) x => (tot I x).map fun i => .when (i.tot b)
+  | _, _, I, .con (d := d) x => (tot I x).map fun i => .when (i.tot (Decls.body d))
   | _, _, I, .split e b => match tot I e with
-    | some i => tot ((I.cons i.part).cons i.part) b
+    | some i => tot ((I.cons (i.part true)).cons (i.part true)) b
     | none   => none
-  | _, _, I, .case e x y => match tot I e with
-    | some i => match tot (I.cons i.part) x, tot (I.cons i.part) y with
-      | some i, some j => some (if i = j then i else .any)
+  | _, t, I, .case e x y => match tot I e with
+    | some i => match tot (I.cons (i.part true)) x, tot (I.cons (i.part true)) y with
+      | some i, some j => some (i.join t j)
       | _,      _      => none
     | none   => none
-  | _, _, I, .open e b => match tot I e with
-    | some i => tot (I.cons i.part) b
+  | _, _, I, .open (d := d) e b => match tot I e with
+    | some i => tot (I.cons (i.part (opened d))) b
     | none   => none
   | _, _, I, .ann e _ | _, _, I, .at e _ => tot I e
 
@@ -205,10 +378,13 @@ theorem Infos.Ok.cons {I : Infos g} {γ : Subst g []} (h : I.Ok N γ) {v : Expr 
   | there x => exact h _ x
 
 theorem Info.join_ok {i j : Info} {v : Expr [] t} (h : i.Ok N v ∨ j.Ok N v) :
-    (if i = j then i else Info.any).Ok N v := by
+    (i.join t j).Ok N v := by
+  unfold Info.join
   split
   · next e => subst e; exact h.elim id id
-  · trivial
+  · refine Info.when_ok fun e => ?_
+    rw [Bool.and_eq_true] at e
+    exact h.elim (tot_ok e.1) (tot_ok e.2)
 
 theorem tot_ok : ∀ {g : Ctx} {t : Ty} (e : A g t) {I : Infos g} {γ : Subst g []} {i : Info},
     I.Ok N γ → tot I e = some i → ∃ v, Ev (e.erase.subst γ) v ∧ i.Ok N v := by
@@ -242,20 +418,10 @@ theorem tot_ok : ∀ {g : Ctx} {t : Ty} (e : A g t) {I : Infos g} {γ : Subst g 
       split at h
       · next ht =>
         cases h
+        simp only [Bool.and_eq_true] at ht
         obtain ⟨v, hv, tv⟩ := ihf hγ hf
         obtain ⟨y, hy, iy⟩ := ihx hγ hx
-        obtain ⟨w, hw, tw⟩ := tv y hy.1 (Info.tot_ok ht iy)
-        exact ⟨w, .app hv hy hw, tw⟩
-      · cases h
-    · next hf hx =>
-      split at h
-      · next ht =>
-        cases h
-        simp only [Bool.and_eq_true, beq_iff_eq] at ht
-        obtain ⟨ht, rfl⟩ := ht
-        obtain ⟨v, hv, tv⟩ := ihf hγ hf
-        obtain ⟨y, hy, iy⟩ := ihx hγ hx
-        obtain ⟨w, hw, tw⟩ := tv y hy.1 (Info.tot_ok ht iy) iy
+        obtain ⟨w, hw, tw⟩ := tv y hy.1 (Info.tot_ok ht.1 iy) (Info.small_ok ht.2 iy)
         exact ⟨w, .app hv hy hw, tw⟩
       · cases h
     · next hf hx =>
@@ -265,6 +431,16 @@ theorem tot_ok : ∀ {g : Ctx} {t : Ty} (e : A g t) {I : Infos g} {γ : Subst g 
         obtain ⟨v, hv, tv⟩ := ihf hγ hf
         obtain ⟨y, hy, iy⟩ := ihx hγ hx
         obtain ⟨w, hw, tw⟩ := tv y hy.1 (Info.tot_ok ht iy)
+        exact ⟨w, .app hv hy hw, tw⟩
+      · cases h
+    · next hf hx =>
+      split at h
+      · next ht =>
+        cases h
+        rw [Bool.and_eq_true] at ht
+        obtain ⟨v, hv, iv⟩ := ihf hγ hf
+        obtain ⟨y, hy, iy⟩ := ihx hγ hx
+        obtain ⟨w, hw, tw⟩ := Info.known_ok ht.1 iv y hy.1 (Info.tot_ok ht.2 iy)
         exact ⟨w, .app hv hy hw, tw⟩
       · cases h
     · cases h
@@ -327,28 +503,30 @@ theorem tot_ok : ∀ {g : Ctx} {t : Ty} (e : A g t) {I : Infos g} {γ : Subst g 
     split at h
     · next hx hy =>
       cases h
-      obtain ⟨v, hv, -⟩ := ihx hγ hx
-      obtain ⟨w, hw, -⟩ := ihy hγ hy
-      exact ⟨_, .pair hv hw, trivial⟩
+      obtain ⟨v, hv, iv⟩ := ihx hγ hx
+      obtain ⟨w, hw, iw⟩ := ihy hγ hy
+      refine ⟨_, .pair hv hw, Info.when_ok fun e => ?_⟩
+      rw [Bool.and_eq_true] at e
+      exact .pair (Info.tot_ok e.1 iv) (Info.tot_ok e.2 iw)
     · cases h
   | inl x ih =>
     intro I γ i hγ h
     simp only [tot, Option.map_eq_some_iff] at h
     obtain ⟨_, hx, rfl⟩ := h
-    obtain ⟨v, hv, -⟩ := ih hγ hx
-    exact ⟨_, .inl hv, trivial⟩
+    obtain ⟨v, hv, iv⟩ := ih hγ hx
+    exact ⟨_, .inl hv, Info.when_ok fun e => .inl (Info.tot_ok e iv)⟩
   | inr x ih =>
     intro I γ i hγ h
     simp only [tot, Option.map_eq_some_iff] at h
     obtain ⟨_, hx, rfl⟩ := h
-    obtain ⟨v, hv, -⟩ := ih hγ hx
-    exact ⟨_, .inr hv, trivial⟩
+    obtain ⟨v, hv, iv⟩ := ih hγ hx
+    exact ⟨_, .inr hv, Info.when_ok fun e => .inr (Info.tot_ok e iv)⟩
   | con x ih =>
     intro I γ i hγ h
     simp only [tot, Option.map_eq_some_iff] at h
     obtain ⟨_, hx, rfl⟩ := h
-    obtain ⟨v, hv, -⟩ := ih hγ hx
-    exact ⟨_, .con hv, trivial⟩
+    obtain ⟨v, hv, iv⟩ := ih hγ hx
+    exact ⟨_, .con hv, Info.when_ok fun e => .con hv.1 (Info.tot_ok e iv)⟩
   | split e b ihe ihb =>
     intro I γ i hγ h
     simp only [tot] at h
@@ -357,8 +535,10 @@ theorem tot_ok : ∀ {g : Ctx} {t : Ty} (e : A g t) {I : Infos g} {γ : Subst g 
       obtain ⟨v, hv, iv⟩ := ihe hγ he
       obtain ⟨x, y, hx, hy, rfl⟩ : ∃ x y, IsVal x ∧ IsVal y ∧ v = .pair x y := by
         cases hv.1; exact ⟨_, _, ‹_›, ‹_›, rfl⟩
-      have ix : j.part.Ok N x := Info.part_ok iv (by simp only [Expr.size]; omega)
-      have iy : j.part.Ok N y := Info.part_ok iv (by simp only [Expr.size]; omega)
+      have ix : (j.part true).Ok N x :=
+        Info.part_ok iv (by simp only [Expr.size]; omega) fun _ t => (t _ _ rfl).1
+      have iy : (j.part true).Ok N y :=
+        Info.part_ok iv (by simp only [Expr.size]; omega) fun _ t => (t _ _ rfl).2
       obtain ⟨w, hw, iw⟩ := ihb ((hγ.cons hx ix).cons hy iy) h
       exact ⟨w, .split hv (by rw [subst_inst₂]; exact hw), iw⟩
     · cases h
@@ -376,10 +556,12 @@ theorem tot_ok : ∀ {g : Ctx} {t : Ty} (e : A g t) {I : Infos g} {γ : Subst g 
           cases hv.1
           · exact .inl ⟨_, ‹_›, rfl⟩
           · exact .inr ⟨_, ‹_›, rfl⟩
-        · have ix : j.part.Ok N x := Info.part_ok iv (by simp only [Expr.size]; omega)
+        · have ix : (j.part true).Ok N x :=
+            Info.part_ok iv (by simp only [Expr.size]; omega) fun _ t => t.1 _ rfl
           obtain ⟨w, hw, iw⟩ := ihl (hγ.cons hx ix) hl
           exact ⟨w, .caseL hv (by rw [subst_inst]; exact hw), Info.join_ok (.inl iw)⟩
-        · have ix : j.part.Ok N x := Info.part_ok iv (by simp only [Expr.size]; omega)
+        · have ix : (j.part true).Ok N x :=
+            Info.part_ok iv (by simp only [Expr.size]; omega) fun _ t => t.2 _ rfl
           obtain ⟨w, hw, iw⟩ := ihr (hγ.cons hx ix) hr
           exact ⟨w, .caseR hv (by rw [subst_inst]; exact hw), Info.join_ok (.inr iw)⟩
       · cases h
@@ -391,7 +573,8 @@ theorem tot_ok : ∀ {g : Ctx} {t : Ty} (e : A g t) {I : Infos g} {γ : Subst g 
     · next j he =>
       obtain ⟨v, hv, iv⟩ := ihe hγ he
       obtain ⟨x, hx, rfl⟩ : ∃ x, IsVal x ∧ v = .con x := by cases hv.1; exact ⟨_, ‹_›, rfl⟩
-      have ix : j.part.Ok N x := Info.part_ok iv (by simp only [Expr.size]; omega)
+      have ix : (j.part (opened _)).Ok N x :=
+        Info.part_ok iv (by simp only [Expr.size]; omega) .opened
       obtain ⟨w, hw, iw⟩ := ihb (hγ.cons hx ix) h
       exact ⟨w, .open hv (by rw [subst_inst]; exact hw), iw⟩
     · cases h
@@ -413,7 +596,7 @@ theorem bare_ok : (e : A g t) → (bare e).erase = e.erase
 
 /-- `e` is a function where argument number `k` is the one that gets smaller. -/
 def peel : Nat → {g : Ctx} → {t : Ty} → Infos g → A g t → Bool
-  | 0,     _, _, I, .lam (b := b) e => match tot (I.cons .le) e with
+  | 0,     _, _, I, .lam (b := b) e => match tot (I.cons (.le true)) e with
     | some i => i.tot b
     | none   => false
   | k + 1, _, _, I, .lam e => peel k (I.cons .total) (bare e)
@@ -431,7 +614,7 @@ theorem peel_ok : ∀ (k : Nat) {g : Ctx} {t : Ty} {e : A g t} {I : Infos g} {γ
       split at h
       · next i hi =>
         refine ⟨_, .val .lam, fun x hx tx hN => ?_⟩
-        obtain ⟨w, hw, iw⟩ := tot_ok e ((hγ _ hN).cons (i := .le) hx (Nat.le_refl _)) hi
+        obtain ⟨w, hw, iw⟩ := tot_ok e ((hγ _ hN).cons (i := .le true) hx ⟨Nat.le_refl _, fun _ => tx⟩) hi
         exact ⟨w, .step (.beta hx) (by rw [subst_inst]; exact hw), Info.tot_ok h iw⟩
       · cases h
     | _ => simp [peel] at h
@@ -447,7 +630,7 @@ theorem peel_ok : ∀ (k : Nat) {g : Ctx} {t : Ty} {e : A g t} {I : Infos g} {γ
 
 /-- `fn f(x₀)…(xₙ) = e` where every call of `f` in `e` has a smaller argument number `k`. -/
 def dec : Nat → Infos g → A (a :: .fn a b :: g) b → Bool
-  | 0,     I, e => match tot ((I.cons (.self 0)).cons .le) e with
+  | 0,     I, e => match tot ((I.cons (.self 0)).cons (.le true)) e with
     | some i => i.tot b
     | none   => false
   | k + 1, I, e => peel k ((I.cons (.self (k + 1))).cons .total) (bare e)
@@ -460,8 +643,8 @@ theorem Rec.tot : ∀ {k : Nat} {t : Ty} {v : Expr [] t}, (∀ N, Rec k N t v) �
     refine ⟨w, hw, Rec.tot (k := k) fun N => ?_⟩
     obtain ⟨w', hw', r⟩ := h N x hx tx
     exact hw.unique hw' ▸ r
-  | _, .int, _, _ | _, .float, _, _ | _, .bool, _, _ | _, .str, _, _ | _, .unit, _, _
-  | _, .prod _ _, _, _ | _, .sum _ _, _, _ | _, .data _, _, _ => trivial
+  | k, .int, _, h | k, .float, _, h | k, .bool, _, h | k, .str, _, h | k, .unit, _, h
+  | k, .prod _ _, _, h | k, .sum _ _, _, h | k, .data _, _, h => by cases k <;> exact h 0
 
 theorem dec_ok {k : Nat} {I : Infos g} {γ : Subst g []} {e : A (a :: .fn a b :: g) b}
     (hγ : ∀ N, I.Ok N γ) (h : dec k I e = true) :
@@ -476,7 +659,8 @@ theorem dec_ok {k : Nat} {I : Infos g} {γ : Subst g []} {e : A (a :: .fn a b ::
       · next i hi =>
         intro x hx tx hN
         obtain ⟨w, hw, iw⟩ := tot_ok e
-          (((hγ _).cons (i := .self 0) .recfn (ih _ hN)).cons (i := .le) hx (Nat.le_refl _)) hi
+          (((hγ _).cons (i := .self 0) .recfn (ih _ hN)).cons (i := .le true) hx
+            ⟨Nat.le_refl _, fun _ => tx⟩) hi
         exact ⟨w, .step (.betaRec hx) (by rw [subst_inst₂]; exact hw), Info.tot_ok h iw⟩
       · cases h
     | succ k =>

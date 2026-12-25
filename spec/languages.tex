@@ -259,7 +259,8 @@ Function & \text{Type} & Answer \\
 \rl{Prim}{slice} & \Str \times (\Int \times \Int) \to \Str & the bytes from $a$ up to but not including $b$ (*) \\
 \rl{Prim}{cat}   & \Str \times \Str \to \Str & the first followed by the second \\
 \rl{Prim}{chr}   & \Int \to \Str & the single byte $n \bmod 256$ \\
-\rl{Prim}{scmp}  & \Str \times \Str \to \Bool & any comparison of two strings \\
+\rl{Prim}{same}  & \Str \times \Str \to \Bool & whether the two strings are equal \\
+\rl{Prim}{scmp}  & \Str \times \Str \to \Bool & any other comparison of two strings \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -668,10 +669,32 @@ says that the two sides are equal (\lean{Lark.Book.questions}).
 program runs. \hfill(\lean{Lark.Book.theorems\_true})
 \end{theorem}
 
-A variable may stand for a function, if its arguments and its result are plain values. The theorem is then true for
+A variable may stand for a function. The theorem is then true for
 every total function in Lark, also one that has no counterpart in lcore: the two sides call it only finitely many
-times, and a table of those calls can be written in lcore. Variables that take functions are not covered, nor are
-datatypes that contain functions, text and decimal numbers.
+times, and a table of those calls can be written in lcore. The function may itself take functions, and datatypes may
+contain them. Its result must be of a type with a plain value, such as a number or a list. Text is a list of bytes in
+lcore. Nothing is known about a value of type $\ty{Float}$, so it can only be passed on.
+
+\subsection{From a file to a program}
+
+\emph{In Lean:} \texttt{lark-check/Grammar.lean} and \texttt{lark-check/GrammarProof.lean}.
+
+The grammar of Lark files is given as rules in two layers. One says which
+tokens a text is divided into, and the other which tokens are a way of writing an expression, a type, a declaration
+or a program.
+
+\begin{theorem} For the reader of Lark files:
+\begin{enumerate}
+  \item If it gives the program $P$ for a text, then the text is divided into some tokens $u$ by the rules, and $u$ is a
+    way of writing $P$. \hfill(\texttt{parse\_sound})
+  \item It gives $P$ for the tokens $u$ exactly when $u$ is a way of writing $P$. \hfill(\texttt{program\_iff})
+  \item If $u$ is a way of writing both $P$ and $P'$, then $P = P'$. \hfill(\texttt{Program.unique})
+\end{enumerate}
+\end{theorem}
+
+The first part also holds for files with theorems (\texttt{parseThms\_sound}), except for the steps in their proofs.
+The program that is read is then translated to the expressions of this section. That the translation keeps the
+meaning is tested and not proved, apart from the patterns in a \texttt{match}.
 
 \section{While}\label{sec:while}
 

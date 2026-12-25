@@ -28,5 +28,6 @@ import Proof.Conversion
 import Proof.LcoreChecker
 import Proof.LcoreInt
 import Proof.WhileQuestion
+import Proof.LarkCalls
 import Proof.LarkQuestion
 import Proof.Audit

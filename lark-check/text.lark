@@ -1,0 +1,60 @@
+module Text
+
+(* Theorems about text for `larkcheck --kernel` and `--lcore`. Those that begin with bad_ are not
+   true, and must have no answer. Some of the others are too much for plain `larkcheck`, which does
+   not compute with text. *)
+
+type Lines = | End | Line of String, Lines
+
+fn hi(s : String) : String = "Hi, " + s + "!"
+fn size(s : String) : Int = string_length(s)
+fn kind(s : String) : Int = match s with | "on" => 1 | "off" => 0 | _ => 2 end
+fn number(n : Int) : Int = match n with | 0 => 5 | 7 => 6 | m => m end
+fn join(ls : Lines) : String =
+  match ls with
+  | End => ""
+  | Line(s, r) => s + join(r)
+  end
+fn glue(ls : Lines, ms : Lines) : Lines =
+  match ls with
+  | End => ms
+  | Line(s, r) => Line(s, glue(r, ms))
+  end
+fn one(x : Float) : Float = 1.0
+fn two(x : Float) : Float = 2.0
+fn keep(x : Float, n : Int) : Int = n
+
+(*|
+theorem hi_you(s : String) : hi("you") = "Hi, you!"
+  by compute
+theorem hi_text(s : String) : hi(s) = "Hi, " + s + "!"
+  by compute
+theorem letters(n : Int) : size("åäö") = 6
+  by compute
+theorem kind_on(n : Int) : kind("on") = 1
+  by compute
+theorem kind_text(n : Int) : kind("o" + "ff") = 0
+  by compute
+theorem number_seven(n : Int) : number(7) = 6
+  by compute
+theorem join_line(s : String, r : Lines) : join(Line(s, r)) = s + join(r)
+  by compute
+theorem glue_end(ls : Lines) : glue(ls, End) = ls
+  by induction ls with
+  | End => compute
+  | Line(_, r) => compute, rewrite glue_end(r)
+  end
+theorem kept(x : Float, n : Int) : keep(x, n) = n
+  by compute
+
+theorem bad_hi(s : String) : hi(s) = "Ho, " + s + "!"
+  by compute
+theorem bad_size(n : Int) : size("abcd") = 5
+  by compute
+theorem bad_kind(s : String) : kind(s) = 2
+  by compute
+theorem bad_order(s : String, t : String) : s + t = t + s
+  by compute
+theorem bad_float(x : Float) : one(x) = two(x)
+  by compute
+|*)

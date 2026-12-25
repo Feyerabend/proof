@@ -58,20 +58,34 @@ partial def stuck (t : Tm) : Tm :=
   | (.con .wrec, _ :: _ :: s :: _) | (.con .fst, s :: _) | (.con .snd, s :: _) => stuck s
   | _ => t
 
+/-- The outermost condition that the evaluation of `t` stops at, if it is not a variable. -/
+partial def cond? (t : Tm) : Option Tm :=
+  match spine (head t) with
+  | (.con .boolrec, _ :: _ :: _ :: s :: _) => match head s with
+    | .var _ => none
+    | _ => some s
+  | (.con .natrec, _ :: _ :: _ :: s :: _) | (.con .case, _ :: _ :: _ :: s :: _)
+  | (.con .unitrec, _ :: _ :: s :: _) | (.con .wrec, _ :: _ :: s :: _)
+  | (.con .fst, s :: _) | (.con .snd, s :: _) => cond? s
+  | _ => none
+
+/-- `t` with `k` fewer variables, if it does not use the first `k`. -/
+def lower (k : Nat) (t : Tm) : Option Tm :=
+  let u := t.sub fun i => .var (i - k)
+  if (u.sub fun i => .var (i + k)) == t then some u else none
+
 /-- What two terms need before they can be equal. `ok` says that they look equal. -/
 inductive Need
   | ok
-  /-- Split this variable. -/
-  | split (i : Nat)
-  /-- Split this term. -/
-  | term (t : Tm)
+  /-- Split one of these variables, or one of these conditions. -/
+  | split (is : List Nat) (cs : List Tm)
   | no
   deriving Inhabited
 
 def Need.and : Need → Need → Need
   | .no, _ | _, .no => .no
-  | .ok, x => x
-  | x, _ => x
+  | .ok, x | x, .ok => x
+  | .split is cs, .split js ds => .split (is ++ js) (cs ++ ds)
 
 /-- Compare `a` and `b` under `k` binders. -/
 partial def need (k : Nat) (a b : Tm) : Need :=
@@ -79,10 +93,15 @@ partial def need (k : Nat) (a b : Tm) : Need :=
   let (a, b) := (head a, head b)
   if a == b then .ok else
   let blocked : Need :=
-    let at' (t : Tm) : Option Need := match stuck t with
-      | .var i => if i ≥ k && (match t with | .var _ => false | _ => true) then some (.split (i - k)) else none
-      | _ => none
-    ((at' a).orElse fun _ => at' b).getD .no
+    let at' (t : Tm) : List Nat × List Tm :=
+      (match t, stuck t with
+        | .var _, _ => []
+        | _, .var i => if i ≥ k then [i - k] else []
+        | _, _ => [],
+       ((cond? t).bind (lower k)).toList)
+    match at' a, at' b with
+    | ([], []), ([], []) => .no
+    | (is, cs), (js, ds) => .split (is ++ js) (cs ++ ds)
   match a, b with
   | .con .star, _ | _, .con .star => .ok
   | .lam a, .lam b => need (k + 1) a b
@@ -100,6 +119,44 @@ partial def need (k : Nat) (a b : Tm) : Need :=
     else blocked
 
 def alike (A B : Tm) : Bool := match need 0 A B with | .ok => true | _ => false
+
+/-- Evaluate `t`, but stop at the constructors `cs`. -/
+partial def show' (cs : List Tm) (t : Tm) : Tm :=
+  if cs.contains (spine t).1 then t else match kstep t with
+  | some t => show' cs t
+  | none => t
+
+/-- `t` with `x` for the condition `c`, wherever evaluation gets to it, or nothing if it does not. -/
+partial def swap (cs : List Tm) (c x t : Tm) : Option Tm :=
+  if t.free == 0 then none else
+  let t := show' cs t
+  match t with
+  | .lam b => (swap cs c.wk x.wk b).map .lam
+  | _ =>
+    let (f, as) := spine t
+    let new := as.zipIdx.map fun (a, i) =>
+      if f == Tm.con .boolrec && i == 3 && alike a c then some x
+      -- What is done in each round of a recursion stays as it is.
+      else if (f == Tm.con .wrec || f == Tm.con .natrec) && i < 2 then none else swap cs c x a
+    if new.all (·.isNone) then none
+    else some ((new.zip as).foldl (fun f (n, a) => .app f (n.getD a)) f)
+
+/-- Make `p` into `t` by choosing its free variables, which are the first `n` under `k` binders. -/
+partial def fit (n k : Nat) (p t : Tm) (xs : List (Option Tm)) : Option (List (Option Tm)) :=
+  if p.free ≤ k then (if p == t || (match need k p t with | .ok => true | _ => false) then some xs else none) else
+  let parts (p t : Tm) : Option (List (Option Tm)) := match p, t with
+    | .var i, t => if i < k then none else do
+      let t ← lower k t
+      match xs.getD (i - k) none with
+      | some u => if alike u t then some xs else none
+      | none => some (xs.set (i - k) (some t))
+    | .app f a, .app g b => do fit n k a b (← fit n k f g xs)
+    | .lam a, .lam b => fit n (k + 1) a b xs
+    | .bind _ A B, .bind _ A' B' => do fit n (k + 1) B B' (← fit n k A A' xs)
+    | _, _ => none
+  (parts p t).orElse fun _ =>
+    let (p', t') := (head p, head t)
+    if p' == p && t' == t then none else parts p' t'
 
 def numeral : Tm → Bool
   | .con .zero => true
@@ -133,7 +190,10 @@ partial def up (T : Table) (Γ : Ctx) (t : Tm) : List (Src × Tm) :=
     | .con .star => [(.star, .unit)]
     | .app (.con .succ) n => do return (.succ (← down T Γ n .nat), .nat)
     | .app (.con .inl) n | .app (.con .inr) n =>
-      if numeral n then do return (.ann (← down T Γ t int) (.sum (.base .nat) (.base .nat)), int) else []
+      -- Most likely an integer.
+      if numeral n || (up T Γ n).any (head ·.2 == .nat) then do
+        return (.ann (← down T Γ t int) (.sum (.base .nat) (.base .nat)), int)
+      else []
     | .app (.con .fst) p => do
       let (p', A) ← up T Γ p
       let .bind .sig A _ := head A | []
@@ -202,6 +262,38 @@ partial def down (T : Table) (Γ : Ctx) (t A : Tm) : List Src :=
         | _ => []
 end
 
+/-- A function, how many arguments it takes, and what it becomes when it is applied to variables. -/
+structure Fun where
+  term : Tm
+  args : Nat
+  body : Tm
+
+def Fun.of (d : Def) : Option Fun := do
+  let n := count (← d.type)
+  let body := head ((List.range n).foldl (fun f i => .app f (.var i)) d.term)
+  -- Only a call that waits for an argument can be recognized.
+  match (spine body).1 with
+  | .con .wrec => return ⟨d.term, n, body⟩
+  | _ => none
+where count : Tm → Nat
+  | .bind .pi _ B => count B + 1
+  | _ => 0
+
+/-- Evaluation leaves the inside of a function where the function calls itself. Here the calls come
+back, since the checker cannot see a type for what is inside. -/
+partial def refold (T : Table) (F : List Fun) (Γ : Ctx) (t : Tm) : Tm :=
+  if !(up T Γ t).isEmpty then t else
+  if !(up T Γ (head t)).isEmpty then head t else
+  let calls := F.findSome? fun f => do
+    let xs ← (← fit f.args 0 f.body t (List.replicate f.args none)).mapM id
+    let u := xs.foldl .app f.term
+    if alike u t then some (f.term, xs) else none
+  match calls with
+  | some (f, xs) => xs.foldl (fun f x => .app f (refold T F Γ x)) f
+  | none => match t with
+    | .app f a => .app (refold T F Γ f) (refold T F Γ a)
+    | t => t
+
 /-! ## Asking lcore -/
 
 abbrev Res := Except String
@@ -240,38 +332,130 @@ structure Shape where
   elim : Elim
   cons : List (Proven × List (Tm × Bool))
 
+/-- The terms `ts`, with a new variable for the condition `c`. -/
+def swaps (T : Table) (S : List Shape) (F : List Fun) (Γ : Ctx) (c : Tm) (ts : List Tm) : Option (List Tm) :=
+  if let .var i := c then some (ts.map fun t => t.sub fun j => .var (if j = i then 0 else j + 1)) else
+  let new := ts.map fun t => swap (S.flatMap (·.cons.map (·.1.term))) c.wk (.var 0) t.wk
+  if new.all (·.isNone) then none
+  else some ((new.zip ts).map fun (n, t) => refold T F (.bool :: Γ) (n.getD t.wk))
+
+/-- A proof that `Id A l r` follows from `Id A l' r'`, when they differ only in where the choices are. -/
+partial def follows (T : Table) (S : List Shape) (F : List Fun) (fuel : Nat) (Γ : Ctx) (A l' r' l r : Tm) : Res Src := do
+  let onCond (fuel : Nat) (c : Tm) : Res Src := do
+    let some [k', s', k, s] := swaps T S F Γ c [l', r', l, r] | throw "a condition that is not seen"
+    let P ← one "the goal with a condition" (tyS T (.bool :: Γ) (.pi (.Id A.wk k' s') (.Id A.wk.wk k.wk s.wk)))
+    let c' ← one "the condition" (down T Γ (refold T F Γ c) .bool)
+    let arm (b : Tm) := follows T S F fuel Γ A (put b k') (put b s') (put b k) (put b s)
+    return .boolrec (.lam P) (← arm .tt) (← arm .ff) c'
+  match (need 0 l' l).and (need 0 r' r), fuel with
+  | .ok, _ => return .lam (.var 0)
+  | .split is cs, fuel + 1 =>
+    let bools := (is.filter fun i => (look Γ i).any (head ·.1 == .bool)).map Tm.var
+    match bools ++ cs with
+    | c :: _ => onCond fuel c
+    | [] => throw "the theorem says something else in lcore"
+  | _, _ => throw "the theorem says something else in lcore"
+
+/-- One step at the head of `t`, if it is a function with its argument or a choice that is made. -/
+partial def expose (t : Tm) : Tm :=
+  match spine t with
+  | (.lam b, a :: as) => expose (as.foldl .app (put a b))
+  | (.con .boolrec, _ :: x :: y :: c :: as) => match expose c with
+    | .con .tt => expose (as.foldl .app x)
+    | .con .ff => expose (as.foldl .app y)
+    | _ => t
+  | _ => t
+
+/-- `follows` for a theorem with a condition: a proof that `Id A l r` follows from
+`Id .bool c tt → Id A l' r'`, where `l` is `r` when the condition is false. -/
+partial def followsIf (T : Table) (S : List Shape) (F : List Fun) (fuel : Nat) (Γ : Ctx) (A c l' r' l r : Tm) : Res Src := do
+  let shift (m : Nat) (t : Tm) : Tm := t.sub fun i => .var (i + m)
+  let H : Tm := .pi (.Id .bool c .tt) (.Id (shift 1 A) (shift 1 l') (shift 1 r'))
+  let given (b : Src) : Res Src := do
+    return .ann (.lam b) (← one "the theorem" (tyS T Γ (.pi H (.Id (shift 1 A) (shift 1 l) (shift 1 r)))))
+  -- From `Id A l' r'`, with `m` more variables.
+  let same (m : Nat) (l : Tm) (h : Src) : Res Src := do
+    let (l', r', r) := (shift m l', shift m r', shift m r)
+    match (need 0 l' l).and (need 0 r' r) with
+    | .ok => return h
+    | _ => return .app (← follows T S F fuel (Nat.repeat (.unit :: ·) m Γ) (shift m A) l' r' l r) h
+  if alike c .tt then return ← given (← same 1 (shift 1 l) (.app (.var 0) (.refl .tt)))
+  match spine (expose l), fuel with
+  | (.con .boolrec, [P, x, y, d]), fuel + 1 =>
+    let c' ← one "the condition" (down T Γ (refold T F Γ d) .bool)
+    if alike c d then
+      let G (z : Tm) (m : Nat) := Tm.Id (shift m A) (.boolrec (shift m P) (shift m x) (shift m y) z) (shift m r)
+      let Γ' := H :: Γ
+      let motive ← one "the condition" (tyS T (.bool :: Γ') (.pi (.Id .bool (shift 2 d) (.var 0)) (G (.var 1) 3)))
+      let c' ← one "the condition" (down T Γ' (refold T F Γ' (shift 1 d)) .bool)
+      let r' ← one "the right side" (down T (.unit :: Γ') (shift 2 r) (shift 2 A))
+      let h ← same 2 (shift 2 x) (.app (.var 1) (.var 0))
+      given (.app (.boolrec (.lam motive) (.lam h) (.lam (.refl r')) c') (.refl c'))
+    else
+      let some [k, m', s', m, s] := swaps T S F Γ d [c, l', r', l, r] | throw "a condition that is not seen"
+      let (Γ', A') := ((Tm.bool :: Γ), shift 1 A)
+      let goal : Tm := .pi (.pi (.Id .bool k .tt) (.Id (shift 1 A') (shift 1 m') (shift 1 s'))) (.Id (shift 1 A') (shift 1 m) (shift 1 s))
+      let P ← one "the goal with a condition" (tyS T Γ' goal)
+      let arm (b : Tm) := followsIf T S F fuel Γ A (put b k) (put b m') (put b s') (put b m) (put b s)
+      return .boolrec (.lam P) (← arm .tt) (← arm .ff) c'
+  | _, _ => if alike l r then given (.refl (← one "a side" (down T (H :: Γ) (shift 1 l) (shift 1 A)))) else throw "the condition is not seen"
+
 /-- A proof of the type `G`, which is `Π .. Id A l r`. -/
-partial def split (T : Table) (S : List Shape) (fuel : Nat) (Γ : Ctx) (G : Tm) : Res Src := do
+partial def split (T : Table) (S : List Shape) (F : List Fun) (fuel : Nat) (Γ : Ctx) (G : Tm) : Res Src := do
   match G with
-  | .bind .pi A B => return .lam (← split T S fuel (A :: Γ) B)
+  | .bind .pi A B => return .lam (← split T S F fuel (A :: Γ) B)
   | .app (.app (.app (.con .id) A) l) r =>
+    -- Split the condition `c`: both sides are evaluated until they show it.
+    let onCond (fuel : Nat) (c : Tm) : Res Src := do
+      let some [l', r'] := swaps T S F Γ c [l, r] | throw "a condition that is not seen"
+      let H : Tm := .Id A.wk l' r'
+      let P ← one "the goal with a condition" (tyS T (.bool :: Γ) H)
+      let c' ← one "the condition" (down T Γ (refold T F Γ c) .bool)
+      return .boolrec (.lam P) (← split T S F fuel Γ (put .tt H)) (← split T S F fuel Γ (put .ff H)) c'
     match need 0 l r, fuel with
-    | .split i, fuel + 1 =>
-      let some ⟨X, _⟩ := look Γ i | throw "a variable without a type"
-      -- `G` with `c` for the variable, under `m` new binders
-      let new (m : Nat) (c : Tm) := G.sub fun j => if j = i then c else .var (j + m)
-      let P ← one "the goal" (tyS T (X :: Γ) (new 1 (.var 0)))
-      match head X with
-      | .base .bool =>
-        return .boolrec (.lam P) (← split T S fuel Γ (new 0 .tt)) (← split T S fuel Γ (new 0 .ff)) (.var i)
-      | .base .unit => return .unitrec (.lam P) (← split T S fuel Γ (new 0 .star)) (.var i)
-      | .app (.app (.con .sum) A) B =>
-        return .case (.lam P) (.lam (← split T S fuel (A :: Γ) (new 1 (.inl (.var 0)))))
-          (.lam (← split T S fuel (B :: Γ) (new 1 (.inr (.var 0))))) (.var i)
-      | _ =>
-        let some s := S.find? (·.type.term == X) | throw "a type that cannot be split"
-        let mut arms := []
-        for (c, fs) in s.cons do
-          -- Each field, and after it the answer for it if it has the type itself, which is not used.
-          let (Δ, xs) := fs.foldl (init := (Γ, ([] : List Nat))) fun (Δ, xs) (A, own) =>
-            let xs := 0 :: xs.map (· + 1)
-            if own then (.unit :: A :: Δ, xs.map (· + 1)) else (A :: Δ, xs)
-          let m := Δ.length - Γ.length
-          let t := xs.reverse.foldl (fun t x => Tm.app t (.var x)) c.term
-          let b ← split T S fuel Δ (new m t)
-          arms := (Nat.fold m (fun _ _ b => Src.lam b) b) :: arms
-        let P := Src.ann (.lam P) (.bind .pi (Proven.src s.type) (.U 0))
-        return arms.reverse.foldl .app (.elim s.elim (.var i) P)
+    | .split is cs, fuel + 1 =>
+      let onVar (i : Nat) : Res Src := do
+        let some ⟨X, _⟩ := look Γ i | throw "a variable without a type"
+        -- `G` with `c` for the variable, under `m` new binders
+        let new (m : Nat) (c : Tm) := G.sub fun j => if j = i then c else .var (j + m)
+        let P ← one "the goal" (tyS T (X :: Γ) (new 1 (.var 0)))
+        match head X with
+        | .base .bool =>
+          return .boolrec (.lam P) (← split T S F fuel Γ (new 0 .tt)) (← split T S F fuel Γ (new 0 .ff)) (.var i)
+        | .base .unit => return .unitrec (.lam P) (← split T S F fuel Γ (new 0 .star)) (.var i)
+        | .app (.app (.con .sum) A) B =>
+          return .case (.lam P) (.lam (← split T S F fuel (A :: Γ) (new 1 (.inl (.var 0)))))
+            (.lam (← split T S F fuel (B :: Γ) (new 1 (.inr (.var 0))))) (.var i)
+        | _ =>
+          let some s := S.find? (·.type.term == X) | throw "a type that cannot be split"
+          let mut arms := []
+          for (c, fs) in s.cons do
+            -- Each field, and after it the answer for it if it has the type itself, which is not used.
+            let (Δ, xs) := fs.foldl (init := (Γ, ([] : List Nat))) fun (Δ, xs) (A, own) =>
+              let xs := 0 :: xs.map (· + 1)
+              if own then (.unit :: A :: Δ, xs.map (· + 1)) else (A :: Δ, xs)
+            let m := Δ.length - Γ.length
+            let t := xs.reverse.foldl (fun t x => Tm.app t (.var x)) c.term
+            let b ← split T S F fuel Δ (new m t)
+            arms := (Nat.fold m (fun _ _ b => Src.lam b) b) :: arms
+          let P := Src.ann (.lam P) (.bind .pi (Proven.src s.type) (.U 0))
+          return arms.reverse.foldl .app (.elim s.elim (.var i) P)
+      let isBool (i : Nat) := (look Γ i).any (head ·.1 == .bool)
+      let splits (i : Nat) := (look Γ i).any fun X => S.any (·.type.term == X.1) || (match head X.1 with
+        | .base .unit | .app (.app (.con .sum) _) _ => true
+        | _ => false)
+      if let some i := is.find? isBool then return ← onVar i
+      let mut error := "nothing to split"
+      for c in cs do
+        match onCond fuel c with
+        | .ok p => return p
+        | .error e => error := e
+      for i in is.eraseDups do
+        if splits i then
+          match onVar i with
+          | .ok p => return p
+          | .error e => error := e
+      throw error
     | _, _ => return .refl (← one "a side" (down T Γ l A))
   | _ => throw "not an equality"
 
@@ -283,7 +467,9 @@ open Data (B lam app apps ann pi)
 structure Shelf where
   table  : Table := {}
   shapes : List Shape := []
-  book   : Book := ⟨[], []⟩
+  book   : Book := ⟨[], [], [], [], none⟩
+  /-- The functions on text. -/
+  funs   : List Fun := []
 
 /-- All pairs in a type. -/
 def pairs : Ty → List (Ty × Ty)
@@ -301,7 +487,7 @@ def Shelf.parts (s : Shelf) (what : String) (ty : Proven) (con elim : Src)
   let e ← prove s.table s!"{what}: the eliminator" (elimTy tri) elim
   let tri : Tri := ⟨ty.term, c.term, e.term⟩
   let T := (s.table.push (Proven.def c)).push (Proven.def e)
-  let q ← prove T s!"{what}: the proof" (eqTy tri) (← split T s.shapes 50 [] (eqTy tri))
+  let q ← prove T s!"{what}: the proof" (eqTy tri) (← split T s.shapes [] 50 [] (eqTy tri))
   return (⟨ty, c, e, q⟩, T)
 
 /-- Split the pairs in `x`, whose type is `fields ts`. -/
@@ -371,7 +557,7 @@ structure Written where
   fam  : Data.Family
 
 /-- The types that the writer wrote. The names come first, since the types can use each other. -/
-def shelf (T : Table) (ws : List Written) : Res Shelf := do
+def shelf (T : Table) (ws : List Written) (words : Option (Proven × Proven × Proven)) : Res Shelf := do
   let mut s : Shelf := { table := T }
   let mut named : List (Written × Proven) := []
   for w in ws do
@@ -385,16 +571,18 @@ def shelf (T : Table) (ws : List Written) : Res Shelf := do
     done.data ++ named.filterMap fun (w, p) => match w.ty with
       | .data d => some (d, dummy p) | _ => none,
     done.prod ++ named.filterMap fun (w, p) => match w.ty with
-      | .prod a b => some ((a, b), dummy p) | _ => none⟩
+      | .prod a b => some ((a, b), dummy p) | _ => none, [], [],
+    named.findSome? fun (w, p) => match w.ty with
+      | .str => some ⟨dummy p, p, p, p, []⟩ | _ => none⟩
   let mut shapes := []
   for (w, p) in named do
-    let I := (early ⟨[], []⟩).interp
+    let I := (early ⟨[], [], [], [], none⟩).interp
     -- A field with a pair in it needs the type of the pair, which is made below.
     let cs ← (w.fam.constructors.zip w.cons).mapM fun ((_, c), ts) => do
       return (← proven c, ts.map fun t => (I.ty t, t == w.ty))
     shapes := shapes ++ [⟨p, w.fam.elim, cs⟩]
   s := { s with shapes }
-  let mut done : Book := ⟨[], []⟩
+  let mut done : Book := ⟨[], [], [], [], none⟩
   for (w, p) in named do
     if let .prod a b := w.ty then
       let I := (early done).interp
@@ -409,11 +597,12 @@ def shelf (T : Table) (ws : List Written) : Res Shelf := do
   s := { s with book := early done }
   for (w, _) in named do
     for (a, b) in (w.cons.map LarkCheck.fields).flatMap pairs do s ← s.addPair a b
+    if w.ty == .str then s ← s.addPair .str .str
   -- The pairs without the names that `early` added.
   let own := done.prod.length
   done := { done with prod := done.prod ++ s.book.prod.drop (2 * own) }
   for (w, p) in named do
-    if let .data d := w.ty then
+    if w.ty matches .data _ | .str then
       let I := s.book.interp
       let X := I.ty (LarkCheck.bodyOf w.cons)
       let some S := shapes.find? (·.type.term == p.term) | throw "a type is missing"
@@ -425,40 +614,52 @@ def shelf (T : Table) (ws : List Written) : Res Shelf := do
       let elim := lam (fun R => lam fun k => lam fun x => Shape.fold S R x fun i xs =>
         app k (inject i w.cons.length (tuple s.book ((w.cons.getD i []).zip xs)))) 0
       let (q, T) ← s.parts "a datatype" p con elim (·.conTy X) (·.elimTy X) (·.eqTy X)
-      done := { done with data := done.data ++ [(d, q)] }
       s := { s with table := T }
+      if let .data d := w.ty then done := { done with data := done.data ++ [(d, q)] }
+      else
+        let some (cat, len, eq) := words | throw "the functions on text are missing"
+        let funs := [cat, len, eq].filterMap (Fun.of ∘ Proven.def)
+        let l : Letters := ⟨q, cat, len, eq, []⟩
+        let eqs ← (l.words.eqs (I.tri (.prod .int .str))).mapM fun X => do
+          prove T "a function on text" X (← split T s.shapes funs 50 [] X)
+        done := { done with text := some { l with eqs } }
+        s := { s with funs }
   return { s with book := done }
+
+/-- Take away the datatypes that `ok` does not hold for, until all are left. -/
+def keep (ok : List Nat → Nat → Bool) : Nat → List Nat → List Nat
+  | 0, _ => []
+  | n + 1, ds =>
+    let ds' := ds.filter (ok ds)
+    if ds'.length == ds.length then ds else keep ok n ds'
+
+/-- Which datatypes hold no functions, and which have only values that lcore can speak of. -/
+def _root_.Proof.Lark.Book.sorted [Decls] (B : Book) : Book :=
+  let ds := B.data.map (·.1)
+  let plain := keep (fun ds d => { B.interp with plain := ds }.fits (Decls.body d)) (ds.length + 1) ds
+  let I := { B.interp with plain }
+  { B with plain, whole := keep (fun ds d => { I with whole := ds }.holds (Decls.body d)) (ds.length + 1) ds }
 
 /-! ## The theorems -/
 
-/-- One step at the head of `t`, if it is a function with its argument or a choice that is made. -/
-partial def expose (t : Tm) : Tm :=
-  match spine t with
-  | (.lam b, a :: as) => expose (as.foldl .app (put a b))
-  | (.con .boolrec, _ :: x :: y :: c :: as) => match expose c with
-    | .con .tt => expose (as.foldl .app x)
-    | .con .ff => expose (as.foldl .app y)
-    | _ => t
-  | _ => t
-
 /-- A proof of what the program's theorem says, from the writer's theorem `p`. With a condition the
 program has a choice on the left side, and `p` wants to know that the condition is true. -/
-partial def fromThm (T : Table) (p : Src) (cond : Bool) (Γ : Ctx) (n : Nat) (G : Tm) : Res Src := do
+partial def fromThm (T : Table) (S : List Shape) (F : List Fun) (p : Src) (pTy : Tm) (cond : Bool) (Γ : Ctx) (n : Nat) (G : Tm) : Res Src := do
   match G with
-  | .bind .pi A B => return .lam (← fromThm T p cond (A :: Γ) (n + 1) B)
+  | .bind .pi A B => return .lam (← fromThm T S F p pTy cond (A :: Γ) (n + 1) B)
   | .app (.app (.app (.con .id) A) l) r =>
-    let use (m : Nat) := Nat.fold n (fun i _ f => Src.app f (.var (m + (n - 1 - i)))) p
-    if !cond then return use 0
-    match spine (expose l) with
-    | (.con .boolrec, [P, x, y, c]) =>
-      let G (z : Tm) (m : Nat) := Tm.Id (shift m A) (.boolrec (shift m P) (shift m x) (shift m y) z) (shift m r)
-      let motive ← one "the condition" (tyS T (.bool :: Γ) (.pi (.Id .bool (shift 1 c) (.var 0)) (G (.var 1) 2)))
-      let c' ← one "the condition" (down T Γ c .bool)
-      let r' ← one "the right side" (down T (.unit :: Γ) (shift 1 r) (shift 1 A))
-      return .app (.boolrec (.lam motive) (.lam (.app (use 1) (.var 0))) (.lam (.refl r')) c') (.refl c')
-    | _ => throw "the condition is not seen"
+    let h := Nat.fold n (fun i _ f => Src.app f (.var (n - 1 - i))) p
+    -- What `p` says about the variables.
+    let says := Nat.fold n (fun _ _ t => match t with | .bind _ _ B => B | t => t) pTy
+    if cond then
+      let .bind .pi (.app (.app (.app (.con .id) _) c') _) says := says | throw "the theorem has no condition in lcore"
+      let some (.app (.app (.app (.con .id) _) l') r') := lower 1 says | throw "the theorem is not an equality in lcore"
+      return .app (← followsIf T S F 20 Γ A c' l' r' l r) h
+    let .app (.app (.app (.con .id) _) l') r' := says | throw "the theorem is not an equality in lcore"
+    match (need 0 l' l).and (need 0 r' r) with
+    | .ok => return h
+    | _ => return .app (← follows T S F 20 Γ A l' r' l r) h
   | _ => throw "not an equality"
-where shift (m : Nat) (t : Tm) : Tm := t.sub fun i => .var (i + m)
 
 /-- The proofs that have been found, by what they prove. -/
 abbrev Proofs := List Proven
@@ -537,10 +738,18 @@ def answers (ds : List LarkCheck.Decl) (ts : List LarkCheck.ThmD) (v : Verdicts)
     let ty ← LarkCheck.runM (d.ty.toTy E)
     let cons ← match ty with
       | .prod a b => pure [[a, b]]
+      | .str => pure [[], [.int, .str]]
       | .data n => (·.map (·.2)) <$> LarkCheck.runM (LarkCheck.consOf E n)
       | _ => throw s!"the type {d.name} is not a datatype"
     ws := ws ++ [⟨ty, cons, F⟩]
-  let s ← shelf T ws
+  let word (o : String) : Option Proven := do
+    let d ← defn (← st.fns.find? (·.key == (s!"{o} of text", []))).name
+    (proven d).toOption
+  let words := do return (← word "+", ← word "string_length", ← word "==")
+  let s ← shelf T ws words
+  let s := { s with book := letI := declsOf D; s.book.sorted }
+  let funs := s.funs ++ w.reports.filterMap fun r => do
+    Fun.of (← defn (← st.fns.find? fun f => f.key == (r.name, r.tys.map (LarkCheck.ofTy E))).name)
   let mut known : Proofs := []
   let mut out := []
   let ask ps Ts := letI := declsOf D; s.book.questions ps Ts e
@@ -551,10 +760,20 @@ def answers (ds : List LarkCheck.Decl) (ts : List LarkCheck.ThmD) (v : Verdicts)
     let p : Plan := match st.fns.find? fun f => f.key == (r.name, r.tys.map (LarkCheck.ofTy E)) with
       | some f => match defn f.name with | some d => .given d.term | none => .skip
       | none => .skip
-    if (ask (use ++ [p]) []).isSome then use := use ++ [p]
-    else
-      use := use ++ [.skip]
-      lost := lost ++ [r.name]
+    -- What is asked about the functions so far does not depend on those that come later.
+    let found : Res Proofs := do
+      let some qs := ask (use ++ [p]) [] | throw s!"{r.name}: it has no counterpart"
+      let mut known := known
+      for q in qs do
+        if (answered known q).isNone then
+          let proof ← match q with
+            | .app (.app (.app (.con .id) A) f) _ => pure (.refl (← one r.name (down s.table [] f A)))
+            | _ => split s.table s.shapes funs 50 [] q
+          known := (← prove s.table r.name q proof) :: known
+      return known
+    match found with
+    | .ok ps => known := ps; use := use ++ [p]
+    | .error _ => use := use ++ [.skip]; lost := lost ++ [r.name]
   let plans (t : String) : List Plan := (w.reports.zip use).map fun (r, p) =>
     if r.name == s!"theorem {t}" then .direct else p
   for t in ts do
@@ -564,16 +783,18 @@ def answers (ds : List LarkCheck.Decl) (ts : List LarkCheck.ThmD) (v : Verdicts)
       let some k := st.thms.find? (·.src == t.name) | throw "it cannot be written for lcore"
       let some d := defn k.name | throw "lcore does not accept the proof"
       let some qs := ask (plans t.name) [T]
-        | throw <| if lost.isEmpty then "it has a parameter that takes a function, or something else that cannot be asked"
+        | throw <| if lost.isEmpty then "it has something that cannot be asked, such as an equality between functions"
             else s!"it may use something that has no counterpart: {", ".intercalate lost}"
       let mut known := known
       for (q, i) in qs.zipIdx do
         if (answered known q).isNone then
           let what := if i + 1 == qs.length then "the theorem" else "a function"
-          let proof ← if i + 1 == qs.length then fromThm s.table d.src t.cond.isSome [] 0 q
+          let proof ← if i + 1 == qs.length then do
+              let some ty := d.type | throw "a term without a type"
+              fromThm s.table s.shapes funs d.src ty t.cond.isSome [] 0 q
             else match q with
               | .app (.app (.app (.con .id) A) f) _ => pure (.refl (← one what (down s.table [] f A)))
-              | _ => split s.table s.shapes 50 [] q
+              | _ => split s.table s.shapes funs 50 [] q
           known := (← prove s.table what q proof) :: known
       let some _ := decide' D e s.book (plans t.name) [T] known | throw "an answer is missing"
       return known

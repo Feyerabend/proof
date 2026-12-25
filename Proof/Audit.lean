@@ -10,6 +10,7 @@ import Proof.CheckerTests
 import Proof.LcoreChecker
 import Proof.WhileTests
 import Proof.WhileQuestion
+import Proof.LarkCalls
 import Proof.LarkQuestion
 import Proof.CompileTests
 import Cubical.Interval
@@ -51,7 +52,7 @@ those stated here. The three that occur are Lean's usual ones.
 /-- info: 'Proof.Predicate.entail_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.Predicate.entail_sound
 
-/-- info: 'Proof.Lark.Step.det' depends on axioms: [propext, Classical.choice] -/
+/-- info: 'Proof.Lark.Step.det' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.Lark.Step.det
 
 /-- info: 'Proof.Lark.exists_form_fails' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -69,7 +70,7 @@ those stated here. The three that occur are Lean's usual ones.
 /-- info: 'Proof.Lark.int_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.Lark.int_sound
 
-/-- info: 'Proof.Lark.State.stuck_iff_done' depends on axioms: [propext, Classical.choice] -/
+/-- info: 'Proof.Lark.State.stuck_iff_done' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.Lark.State.stuck_iff_done
 
 /-- info: 'Proof.Lark.simulation' depends on axioms: [propext, Classical.choice, Quot.sound] -/

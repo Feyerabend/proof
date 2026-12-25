@@ -17,7 +17,7 @@ srcDir = "lcore-cubical"
 [[lean_lib]]
 name = "LarkCheck"
 srcDir = "lark-check"
-roots = ["Reader", "Base", "Patterns", "Translate", "Program", "Run", "Theorems", "Lcore", "Kernel"]
+roots = ["Reader", "Grammar", "GrammarProof", "Base", "Patterns", "Translate", "Program", "Run", "Theorems", "Lcore", "Kernel"]
 
 [[lean_exe]]
 name = "larkcheck"

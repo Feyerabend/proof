@@ -822,7 +822,7 @@ def _root_.Proof.Lark.Prim.dom : Prim a b → Option (S g a)
           (.le (.var (.here, 0)) (.var (.there (.there .here), 0)))))))
   | .cat    => some (.prod (.str .tt) (.str .tt))
   | .chr    => some (.int .tt)
-  | .scmp _ => some (.prod (.str .tt) (.str .tt))
+  | .same | .scmp _ => some (.prod (.str .tt) (.str .tt))
 
 /-- What is known about the answer, when the argument has the refinement `r`. -/
 def _root_.Proof.Lark.Prim.cod : Prim a b → S g a → S g b
@@ -830,6 +830,7 @@ def _root_.Proof.Lark.Prim.cod : Prim a b → S g a → S g b
     | .str p => .int (.and Pr.nonneg (asLen p))
     | _      => .int .tt
   | .index, _  => .int (.and Pr.nonneg (.lt (.var (.here, 0)) (.lit 256)))
+  | .same, _ => .bool
   | .scmp _, _ => .bool
   | _, _       => .top
 
@@ -1377,7 +1378,7 @@ theorem cod_ok {Γ : SCtx g} {F : Pr g} {e : Expr g a} {p : Prim a b} {r : S g a
     · intro η _ n hn
       simp only [P.holds, Tm.eval, IEnv.num, IEnv.cons, Obs.const]
       omega
-  | scmp => exact .sub .top .topBool
+  | same | scmp => exact .sub .top .topBool
   | slice | cat | chr => exact .top
 
 theorem some_inj {R : S g t} (h : Ok Γ F e R) : Good' Γ F e (some R) R :=

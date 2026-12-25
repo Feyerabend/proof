@@ -50,9 +50,10 @@ lark() {
   echo "$1: $yes theorems accepted, $no rejected"
 }
 lark theorems.lark 0 12 0
-lark lcore.lark 0 21 0
+lark lcore.lark 0 27 0
+lark text.lark 1 9 4
 # n / 0 - n / 0 = 0 holds in lcore, where x / 0 = 0. Lark asks for a divisor that is not 0.
-lark false.lark 1 1 6
+lark false.lark 1 1 8
 
 echo "library.lcore with one word changed at a time:"
 python3 mutate.py "$check" "$tmp/lcore" library.lcore > "$tmp/out"

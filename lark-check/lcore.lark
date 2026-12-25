@@ -1,10 +1,12 @@
 module Lcore
 
 (* Theorems that lcore checks too: names that mean something else in lcore, functions with type
-   parameters, functions as arguments, truth values, cases inside an induction, and division. *)
+   parameters, functions as arguments and in datatypes, truth values, cases inside an induction, and
+   division. *)
 
 type Tree a = | Leaf | Node of Tree(a), a, Tree(a)
 type Colour = | Red | Green | Blue
+type Box = | Box of Int -> Int, Int
 
 fn sym(base : List(a), loop : List(a)) : List(a) =
   match base with
@@ -62,6 +64,23 @@ fn fold(f : a -> b -> b, z : b, xs : List(a)) : b =
   | Cons(h, t) => f(h, fold(f, z, t))
   end
 fn same(n : Int) : Int = n
+fn put(f : Int -> Int, n : Int) : Box = Box(f, n)
+fn open_(b : Box) : Int = match b with | Box(f, n) => f(n) end
+fn run(fs : List(Int -> Int), n : Int) : List(Int) =
+  match fs with
+  | Nil => Nil
+  | Cons(f, t) => Cons(f(n), run(t, n))
+  end
+fn cap(xs : List(Int), m : Int) : List(Int) =
+  match xs with
+  | Nil => Nil
+  | Cons(h, t) => Cons(if h > m then m else h, cap(t, m))
+  end
+fn biggest(xs : List(Int), n : Int) : Int =
+  match xs with
+  | Nil => n
+  | Cons(h, t) => biggest(t, if h > n then h else n)
+  end
 
 (*|
 theorem flip_flip(b : Bool) : flip(flip(b)) = b
@@ -145,7 +164,39 @@ theorem map_from_lists(p : List(Int) -> Bool, xs : List(List(Int)), ys : List(Li
     map(p, sym(xs, ys)) = sym(map(p, xs), map(p, ys))
   by induction xs with | Nil => compute | Cons(_, t) => compute, rewrite map_from_lists(p, t, ys) end
 
-(* `larkcheck --kernel` has no answer when a parameter takes a function. *)
+theorem cap_sym(xs : List(Int), ys : List(Int), m : Int) : cap(sym(xs, ys), m) = sym(cap(xs, m), cap(ys, m))
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) => cases h > m with
+      | true => compute, rewrite cap_sym(t, ys, m)
+      | false => compute, rewrite cap_sym(t, ys, m)
+      end
+  end
+
+theorem biggest_sym(xs : List(Int), ys : List(Int), n : Int) : biggest(sym(xs, ys), n) = biggest(ys, biggest(xs, n))
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) => cases h > n with
+      | true => compute, rewrite biggest_sym(t, ys, h)
+      | false => compute, rewrite biggest_sym(t, ys, n)
+      end
+  end
+
+theorem either_way(f : Int -> Int, b : Bool, x : Int) : f(if b then x else x) = f(x)
+  by cases b with | true => compute | false => compute end
+
+theorem chosen(b : Bool, x : Int) : if (if b then x else 0) == x then same(if b then x else 0) = x
+  by cases b with | true => compute | false => compute, arith end
+
 theorem beside(g : (Int -> Int) -> Int, n : Int) : same(n) = n
   by compute
+
+theorem open_put(f : Int -> Int, n : Int) : open_(put(f, n)) = f(n)
+  by compute
+
+theorem run_sym(fs : List(Int -> Int), gs : List(Int -> Int), n : Int) : run(sym(fs, gs), n) = sym(run(fs, n), run(gs, n))
+  by induction fs with
+  | Nil => compute
+  | Cons(_, t) => compute, rewrite run_sym(t, gs, n)
+  end
 |*)

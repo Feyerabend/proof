@@ -18,8 +18,9 @@ with the types and functions they use. lcore then checks them without any help f
 | `arith` | theorems of its own about any integers, proved by the `arith` of `lcoreprove` |
 | a condition in front | an argument, which is a proof that the condition is `true` |
 
-There is no counterpart to decimal numbers and texts. Theorems that need them, or a step that is not
-found here, are left out with a comment that says why.
+A text is a list of bytes, and `+`, `string_length` and patterns use functions on it. The other functions
+on text have no counterpart, and nothing is known about a decimal number: it can only be passed on.
+Theorems that need more, or a step that is not found here, are left out with a comment that says why.
 
 In lcore `x / 0 = 0`. That a divisor is not 0 is checked by Lark's type checker, not by lcore.
 
@@ -131,6 +132,8 @@ partial def ty (E : Env) (t : Typ) : W String := do
   | .unit => return "Unit"
   | .con "Bool" [] => return "Bool"
   | .con "Int" [] => return "Int"
+  -- Nothing is known about a decimal number, so any type with a value will do.
+  | .con "Float" [] => return "Int"
   | .fn a b => return s!"(Π(_ : {← ty E a}). {← ty E b})"
   | .con .. | .tup .. => return (← dataOf E t).name
   | t => throw s!"the type {t.dump}"
@@ -141,6 +144,7 @@ partial def dataOf (E : Env) (t : Typ) : W Data := do
     return d
   let cs ← match t with
     | .tup ts => pure [("tuple", ts)]
+    | .con "String" [] => pure [("no_text", []), ("byte", [.con "Int" [], t])]
     | .con c as => match E.datas.lookup c with
       | some (ps, cs) =>
         cs.mapM fun (k, us) => return (k, ← us.mapM fun u => liftM (plainT E (u.sub (ps.zip as))))
@@ -219,6 +223,12 @@ partial def Tm.any (p : Tm → Bool) (e : Tm) : Bool := p e || match e with
   | .split _ _ e as => any p e || as.any fun a => any p a.2
   | _ => false
 
+def text : Typ := .con "String" []
+
+/-- A text that is written in the file. -/
+def Tm.text (s : String) : Tm :=
+  (bytes s).foldr (fun b t => .con Lcore.text 1 [.int b.toNat, t]) (.con Lcore.text 0 [])
+
 mutual
 /-- `e` has the type `t`. -/
 partial def term (E : Env) (ds : List Decl) (S : Scope) (t : Typ) (e : Ex) : W Tm := do
@@ -258,6 +268,18 @@ partial def term (E : Env) (ds : List Decl) (S : Scope) (t : Typ) (e : Ex) : W T
           | _ => throw "a pattern inside a pattern"
         throw "a case is missing"
       return .ite t e (← arm true) (← arm false)
+    if u == text || u == .con "Int" [] then
+      -- The constants are tried one after the other.
+      let rec tests : List (Pat × Ex) → W Tm
+        | [] => throw "a case is missing"
+        | (.wild, a) :: _ => term E ds S t a
+        | (.var x, a) :: _ => term E ds ((x, e, u) :: S) t a
+        | (.int n, a) :: as => do
+          return .ite t (.app (.lib "int_same") [e, .int n]) (← term E ds S t a) (← tests as)
+        | (.str s, a) :: as => do
+          return .ite t (.app (.fn (← onText E "==")) [e, .text s]) (← term E ds S t a) (← tests as)
+        | _ => throw "a pattern inside a pattern"
+      return ← tests as
     let d ← dataOf E u
     let src : List String := match u with
       | .con c _ => ((E.datas.lookup c).getD ([], [])).2.map (·.1)
@@ -277,6 +299,13 @@ partial def term (E : Env) (ds : List Decl) (S : Scope) (t : Typ) (e : Ex) : W T
   | .bin o a b =>
     let int := Typ.con "Int" []
     let u ← known (typeOf E S.types a <|> typeOf E S.types b)
+    if u == text then
+      let x ← term E ds S u a
+      let y ← term E ds S u b
+      match o with
+      | .add => return .app (.fn (← onText E "+")) [x, y]
+      -- Lark's interpreter has no comparisons for text, only patterns with it.
+      | _ => throw s!"{o.str} for a text"
     unless u == int do throw s!"arithmetic or a comparison for {u.dump}"
     let x ← term E ds S int a
     let y ← term E ds S int b
@@ -294,7 +323,8 @@ partial def term (E : Env) (ds : List Decl) (S : Scope) (t : Typ) (e : Ex) : W T
     | .eq => return call "int_same" x y
     | .ne => return .ite (.con "Bool" []) (call "int_same" x y) (.bool false) (.bool true)
     | .and | .or => throw "a truth value where a number is needed"
-  | .flt _ | .str _ => throw "a decimal number or a text"
+  | .str s => return .text s
+  | .flt _ => throw "a decimal number"
   | .lam .. => throw "a function without a name"
   | .app .. => throw "a call to something without a name"
 where
@@ -323,6 +353,12 @@ where
     unless ts.length == as.length do throw s!"{c} without all its fields"
     return .con t i (← (as.zip ts).mapM fun (a, t) => term E ds S t a)
   call (f : String) (as : List Ex) (t : Typ) : W Tm := do
+    if E.strs.contains f then
+      if f == "string_length" then
+        let i ← onText E f
+        if as.isEmpty then return .fn i
+        return .app (.fn i) (← args (.fn text (.con "Int" [])) as)
+      throw s!"the function {f}"
     let some s := E.sigs.lookup f | throw s!"{f} is not a function in the file"
     let mut u := s.ty
     let mut m : List (String × Typ) := []
@@ -338,6 +374,36 @@ where
     let i ← function E ds f ts whole
     if as.isEmpty then return .fn i
     return .app (.fn i) (← args whole as)
+
+/-- The number of `+`, `string_length` or `==`, which patterns need, for text. They are functions like
+others in lcore. The keys have a space in them, so no function in the file has the same. -/
+partial def onText (E : Env) (o : String) : W Nat := do
+  let key := (s!"{o} of text", [])
+  if let some i := (← get).fns.findIdx? (·.key == key) then return i
+  let (int, bool) := (Typ.con "Int" [], Typ.con "Bool" [])
+  let _ ← dataOf E text
+  let name ← newGlob (match o with | "+" => "text_add" | "==" => "text_same" | _ => "text_length")
+  let i := (← get).fns.size
+  ownVars do
+    let a ← newVar "a"
+    let b ← newVar "b"
+    let c ← newVar "c"
+    let r ← newVar "r"
+    let d ← newVar "d"
+    let s ← newVar "s"
+    let two : List (String × Typ) := [(a, text), (b, text)]
+    let (ps, ret, body) : List (String × Typ) × Typ × Tm := match o with
+      | "+" => (two, text, .split text text (.var a) [([], .var b),
+          ([c, r], .con text 1 [.var c, .app (.fn i) [.var r, .var b]])])
+      | "==" => (two, bool, .split text bool (.var a) [
+          ([], .split text bool (.var b) [([], .bool true), ([d, s], .bool false)]),
+          ([c, r], .split text bool (.var b) [([], .bool false),
+            ([d, s], .ite bool (.app (.lib "int_same") [.var c, .var d]) (.app (.fn i) [.var r, .var s]) (.bool false))])])
+      | _ => ([(a, text)], int, .split text int (.var a) [([], .int 0),
+          ([c, r], .app (.lib "int_add") [.int 1, .app (.fn i) [.var r]])])
+    modify fun s => { s with fns := s.fns.push ⟨key, name, ps, ret, body, false⟩ }
+    define E i ps ret body
+  return i
 
 /-- The number of the function `f`, used with the types `ts`. -/
 partial def function (E : Env) (ds : List Decl) (f : String) (ts : List Typ) (whole : Typ) :
@@ -848,6 +914,11 @@ def write (E : Env) (ds : List Decl) (ts : List ThmD) : Except String (List Stri
       out := out ++ ["", s!"-- theorem {T.name}"] ++ s.out.toList
       st := s
     | .error e => out := out ++ ["", s!"-- theorem {T.name}: left out: {e}"]
+  -- Whoever asks about text asks about all of it.
+  if st.datas.any (·.ty == text) then
+    let (_, s) ← (["+", "==", "string_length"].forM fun o => discard (onText E o)).run { st with out := #[] }
+    unless s.out.isEmpty do out := out ++ ["", "-- the rest of text"] ++ s.out.toList
+    st := s
   let used : Std.HashSet String := .ofList ((out.filter (!·.startsWith "--")).flatMap words)
   let lines ← if names.any fun x => x != "Int" && used.contains x then
       let (_, defs) ← st.library.get

@@ -78,10 +78,13 @@ These also need `stack`, at `../GitHub/stack` relative to this directory. They w
 | `Proof/LcoreChecker.lean` | A type checker for lcore. A yes carries a proof that the term has its type in the model |
 | `Proof/LcoreInt.lean` | The functions on integers in lcore's library compute what they should |
 | `Proof/WhileQuestion.lean` | A question about a While program as a type in lcore. If lcore accepts a proof of it, the question is true |
+| `Proof/LarkCalls.lean` | The calls that a computation in Lark makes. Values that those calls cannot tell apart give results that cannot be told apart |
 | `Proof/LarkQuestion.lean` | What a theorem about a Lark program says, as types in lcore. If lcore accepts a proof of each, the theorem is true |
 | `Proof/Audit.lean` | The build fails if a listed theorem rests on `sorry` or an unexpected axiom |
 | `spec/` | The specification in LaTeX: what a language is, and the rules and theorems of Lark, While and the stack machine |
 | `lark-check/` | Reads Lark files, translates them into programs for the checker, checks them and the theorems in them, can run them, and can write the theorems for lcore and let it judge them |
+| `lark-check/Grammar.lean` | The grammar of Lark as rules, from characters to programs |
+| `lark-check/GrammarProof.lean` | What the reader for Lark files gives is what the grammar allows |
 | `while-check/` | Reads While files and checks them, with proofs in the proof language of what the arithmetic cannot show; its tests |
 | `lcore-check/` | Reads files in the language of lcore and checks them with the proved checker; its tests |
 | `lcore-prove/` | A language for definitions and proofs, which writes terms for the proved checker; its tests |
@@ -183,10 +186,23 @@ stuck and that its answer satisfies its type. `matrix_correct` in `lark-check/Pa
 says that splitting up the patterns of a `match` always leads to the branch of the first row
 that fits, with the right value for each name.
 
-**What is tested but not proved.** The rest of the translation is tested against known verdicts
-for 130 functions, measures and global values, 7 uses of the minus sign, and 43 runs that give the same
-answers as Lark's interpreter. The verdicts are also compared with Lark's own checker
-(`comp/dev/08/src/refine.py` in `stack`) on 302 distinct files:
+The reader is proved to follow the grammar, which is written as rules in `lark-check/Grammar.lean`:
+
+- `parse_sound`, `parseThms_sound`: what is read from a text is a program that the text is a way of
+  writing, by the rules for characters, tokens and declarations. The statements of theorems are
+  included, but not the steps of their proofs. A step that is read wrongly can only make a proof fail.
+- `program_iff`, `Program.unique`: tokens that the rules allow as a program are always read, and they
+  have only one meaning.
+
+Three things are not proved about the reader: that it divides every text into tokens when the rules
+do, that it reads every file with theorems that the rules allow, and that the rules are those of Lark.
+The first two could only make it turn down a file that it should take.
+
+**What is tested but not proved.** The translation from what was read to the model is, apart from
+the patterns, only tested: that the program in the model means the same as the one in the file. It
+is tested against known verdicts for 130 functions, measures and global values, 7 uses of the minus
+sign, and 43 runs that give the same answers as Lark's interpreter. The verdicts are also compared
+with Lark's own checker (`comp/dev/08/src/refine.py` in `stack`) on 302 distinct files:
 
 | | Lark accepts | Lark cannot show everything | Lark refutes or gives a type error |
 |---|---|---|---|
@@ -259,7 +275,7 @@ fails, the answer gives its line, the reason, and what remains of the two sides.
 
 `lark-check/theorems.lark` has 12 theorems, among them that `append` is associative, that
 `reverse(reverse(xs)) = xs`, and that insertion sort gives a sorted list with the same elements.
-`lark-check/false.lark` has 21 theorems that must be turned down: false ones, circular proofs,
+`lark-check/false.lark` has 23 theorems that must be turned down: false ones, circular proofs,
 and three that could be shown only if a function without an answer had one.
 
 **What is proved.** `checkThms_ok` says that when the program runs in the model, by the relation
@@ -267,8 +283,8 @@ and three that could be shown only if a function without an answer had one.
 the functions the theorems use always give an answer.
 
 **What is not proved.** A theorem is turned into a function that gives the left side for
-`true` and the right side for `false`, and it is that function the kernel speaks about. The
-reading of the file and this translation are only tested.
+`true` and the right side for `false`, and it is that function the kernel speaks about. This
+translation is only tested.
 
 **Limits:**
 
@@ -285,18 +301,22 @@ reading of the file and this translation are only tested.
 use, as definitions for lcore. There a theorem is a type and its proof is a term: induction becomes
 `indrec`, `rewrite` becomes transport along an equality, and `compute` becomes `refl`. Integers come
 from the library of `lcoreprove`, whose `arith` also proves the steps with `arith`. A condition in
-front of a theorem becomes an argument: a proof that it is `true`. lcore checks the terms from scratch, so a proof that is written wrongly is turned down. Whether
-the types, the functions and the statements in the output say the same as the Lark file has to be read,
-or asked with `--kernel`.
+front of a theorem becomes an argument: a proof that it is `true`. lcore checks the terms from
+scratch, so a proof that is written wrongly is turned down. Whether the types, the functions and the
+statements in the output say the same as the Lark file has to be read, or asked with `--kernel`.
 
 lcore accepts all 12 theorems in `lark-check/theorems.lark`, among them that
 `reverse(reverse(xs)) = xs` and that insertion sort gives a sorted list with the same elements, and all
-21 in `lark-check/lcore.lark`. Of the 21 in `false.lark` seven can be written, and lcore turns six of
-them down. The seventh says that `n / 0 - n / 0 = 0`, which holds in lcore, where `x / 0 = 0`. That a
+27 in `lark-check/lcore.lark`. Of the 23 in `false.lark` nine can be written, and lcore turns eight of
+them down. The ninth says that `n / 0 - n / 0 = 0`, which holds in lcore, where `x / 0 = 0`. That a
 divisor is not 0 is checked by `larkcheck`, and there the theorem is turned down. The others are left
 out, with a comment that says why: a step does not go through, or something in them has no counterpart,
-such as a function that calls itself on something other than a part of its argument. To check a file by
-hand:
+such as a function that calls itself on something other than a part of its argument.
+
+Text is written as a list of bytes. `lark-check/text.lark` has 14 theorems about text and decimal numbers,
+nine true and five false. The kernel in C takes about 2^n steps to compare two numbers of size n, which is
+too much for letters, so the test does not give it the three theorems where a `match` compares text. Of the
+others it accepts seven and turns down three, and one is left out. To check a file by hand:
 
 ```bash
 cc -std=c11 -O2 -o /tmp/lcore lcore-hott/core/*.c
@@ -311,19 +331,20 @@ the proofs from what `--lcore` writes, and the proved checker for lcore judges t
 - `Book.theorems_true`: if lcore has accepted a proof of each of these types, the theorems are true
   when the program runs.
 
-So `true, by lcore` means that Lean has a proof of `Runs`, the same promise as in `checkThms_ok`, and a
-mistake in what is written for lcore can only lead to `no answer`. All 12 theorems in `theorems.lark` get a yes and
-20 of the 21 in `lcore.lark`.
+So `true, by lcore` means that Lean has a proof of `Runs`, the same promise as in `checkThms_ok`,
+and a mistake in what is written for lcore can only lead to `no answer`. All 12 theorems in
+`theorems.lark` get a yes, all 27 in `lcore.lark` and the 9 true ones in `text.lark`. None of the
+false ones there or in `false.lark` does.
 
 A theorem may have functions as parameters, and is then true for every Lark function that always gives an
 answer, also one that cannot be written in lcore. The proof uses that the two sides call the function
 only finitely many times: a table of those calls can be written in lcore, and there it does what the
-function does. The functions must take and give plain values. The last theorem in `lcore.lark` has a
-parameter that takes a function, and gets no answer. Neither do theorems about datatypes with functions
-in them, text or decimal numbers. An `if` that is an argument in a call can also be left without an
-answer. Division is covered: `Proof/LcoreInt.lean` proves
-that the division in lcore's library rounds towards zero, as in Lark. None in `false.lark` gets a
-yes. The reading of the file and the translation to the model are only tested, here too.
+function does. The functions may take functions themselves, and datatypes may hold functions, as in a list
+of them. Text can be joined, measured and matched on, but there is no counterpart to `string_index`,
+`string_slice` and `char_to_string`, or to comparing text outside a `match`. Nothing is known about a
+decimal number, so it can only be passed on. Division is covered: `Proof/LcoreInt.lean` proves
+that the division in lcore's library rounds towards zero, as in Lark. The
+translation to the model is only tested, here too.
 
 ## While
 
@@ -472,8 +493,9 @@ accepts those 4 and the C kernel does not. Two truncate a type above `Type_0`. T
 because `star` is the only element of `Unit`, and because `Empty` has no elements.
 
 The theorems about Lark programs that `larkcheck --lcore` can write go the same way: the checker accepts
-the 12 from `theorems.lark` and the 21 from `lcore.lark`. Of the 7 from `false.lark` it rejects all but
-the one about `n / 0`.
+the 12 from `theorems.lark`, the 27 from `lcore.lark` and the 9 true ones from `text.lark`. It rejects the 4
+false ones from `text.lark` that can be written, and of the 9 from `false.lark` all but the one about
+`n / 0`.
 
 **Outside the checker:** `ua`, `S1`, `weaken`, `fix` and holes. Whatever uses them is reported as outside.
 So are universes above `Type_1000`, declared types above `Type_0`, those with a parameter that changes in an

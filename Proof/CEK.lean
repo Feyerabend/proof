@@ -80,6 +80,7 @@ def Prim.val : Prim a b → Val a → Val b
   | .slice, .pair (.str s) (.pair (.int a) (.int b)) => .str (Lark.slice s a b)
   | .cat, .pair (.str s) (.str t) => .str (s ++ t)
   | .chr, .int n => .str [UInt8.ofNat (n % 256).toNat]
+  | .same, .pair (.str s) (.str t) => .bool (s == t)
   | .scmp f, .pair (.str s) (.str t) => .bool (f s t)
 
 inductive State (r : Ty) : Type
@@ -207,6 +208,7 @@ theorem Val.isVal : (v : Val t) → IsVal v.toExpr
 theorem Prim.val_toExpr : (p : Prim a b) → (v : Val a) → (p.val v).toExpr = p.eval v.toExpr
   | .len, .str _ | .chr, .int _ => by simp only [Prim.val, Val.toExpr]; rfl
   | .index, .pair (.str _) (.int _) | .cat, .pair (.str _) (.str _)
+  | .same, .pair (.str _) (.str _) => by simp only [Prim.val, Val.toExpr]; rfl
   | .scmp _, .pair (.str _) (.str _) => by simp only [Prim.val, Val.toExpr]; rfl
   | .slice, .pair (.str _) (.pair (.int _) (.int _)) => by
       simp only [Prim.val, Val.toExpr]; rfl

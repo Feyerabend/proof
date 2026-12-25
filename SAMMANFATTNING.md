@@ -26,15 +26,18 @@ eftersom identitetsbevis är unika där.
 - CEK-maskinen räknar ut samma sak som språkets reduktionsregler.
 - Insättningssortering och quicksort ger alltid ett svar, och det är listan i stigande ordning.
 - Uppdelningen av mönster i `match` leder alltid till den första rad som passar.
+- En Lark-fil läses enligt grammatiken, som står som regler i `lark-check/Grammar.lean`: det program
+  som läses är ett som reglerna tillåter för texten. En följd av tokens har högst en betydelse.
 - En Lark-fil kan innehålla satser om sina funktioner, med bevis i små steg. En sats som kärnan
   godkänner är sann när programmet körs i modellen, och funktionerna i den ger alltid ett svar.
   I `lark-check/theorems.lark` står bland annat att `reverse(reverse(xs)) = xs` och att
   insättningssorteringen ger en sorterad lista med samma element.
 - Satserna kan också skrivas ut som termer för lcore, som prövar dem på nytt. Det gäller alla i
-  `theorems.lark`, även sorteringen. Text och decimaltal har ingen motsvarighet där.
+  `theorems.lark`, även sorteringen. Text skrivs som en lista av byte.
 - Säger lcore ja till satsen, i den form som `larkcheck --kernel` räknar fram ur programmet, är den
-  sann när programmet körs. Det gäller alla 12 i `theorems.lark`. En sats får ha
-  funktioner som parametrar, men de får inte själva ta emot funktioner.
+  sann när programmet körs. Det gäller alla 12 i `theorems.lark`, alla 27 i
+  `lcore.lark` och de 9 sanna i `text.lark`. En sats får ha funktioner som parametrar, även sådana som
+  själva tar emot funktioner. Om decimaltal är inget känt, så de kan bara skickas vidare.
 
 **While**
 
@@ -72,12 +75,13 @@ eftersom identitetsbevis är unika där.
 - Att While-filer läses rätt.
 - Att koden för stackmaskinen skrivs ut rätt som text. Det är bara prövat.
 - Att koden i Larks kompilator och i lcores C-kärna gör som modellerna här.
-- Att hela översättningen från en Lark-fil till modellen bevarar betydelsen. Den är prövad, bland
-  annat mot Larks egen kontroll på 302 filer.
+- Att översättningen från en läst Lark-fil till modellen bevarar betydelsen. Bara uppdelningen av
+  mönster är bevisad. Resten är prövad, bland annat mot Larks egen kontroll på 302 filer.
 - Att reglerna i `spec/languages.pdf` säger samma sak som de i Lean. Bara namnen jämförs, och att
   ingen regel saknas.
-- Att en sats läses rätt ur filen. Det är prövat, bland annat med 21 satser som ska underkännas och
-  som alla gör det.
+- Att reglerna för grammatiken är Larks egna, och att läsaren tar emot varje fil som de tillåter.
+- Att en sats översätts rätt till modellen. Det är prövat, bland annat med 23 satser som ska
+  underkännas och som alla gör det.
 - Att den kubiska kärnan bara godtar riktiga bevis. Den är prövad med 208 falska satser, som alla
   underkänns.
 - Att `lcorecheck` läser filen rätt, eller att den hittar alla riktiga bevis. Ett nej kan vara fel.

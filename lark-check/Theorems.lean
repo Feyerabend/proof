@@ -56,12 +56,12 @@ partial def showK (E : Env) (ns : List String) : {g : Ctx} → {t : Ty} → Chec
   | _, _, .con (d := d) e => match (consOf E d).run' budget with
     | .ok cs => sum cs e
     | .error _ => s!"con({showK E ns e})"
-  | _, _, .split _ _ e _ | _, _, .case _ _ e _ _ | _, _, .open _ e _ =>
+  | _, _, .split e _ | _, _, .case e _ _ | _, _, .open _ e _ =>
     s!"(match {inner e} with .. end)"
 where
   /-- What is examined, without the inner steps of the translation. -/
   inner : {g : Ctx} → {t : Ty} → Checker.K g t → String
-    | _, _, .split _ _ e _ | _, _, .case _ _ e _ _ | _, _, .open _ e _ => inner e
+    | _, _, .split e _ | _, _, .case e _ _ | _, _, .open _ e _ => inner e
     | _, _, e => showK E ns e
   call : {g : Ctx} → {t : Ty} → Checker.K g t → List String → String
     | _, _, .app f x, as => call f (showK E ns x :: as)

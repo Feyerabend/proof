@@ -44,7 +44,7 @@ partial def nat : Nat → String
 
 /-- An integer in lcore, or in the language of `lcoreprove`. -/
 def int (lcore : Bool) (n : Int) : Except String String := do
-  if n.natAbs > 100 then throw s!"the number {n} is too large"
+  if n.natAbs > 255 then throw s!"the number {n} is too large"
   let (side, k) := if n < 0 then ("inr", n.natAbs - 1) else ("inl", n.natAbs)
   return if lcore then s!"({side} {nat k} : Int)" else s!"({side} {k})"
 

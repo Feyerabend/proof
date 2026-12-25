@@ -292,13 +292,13 @@ def simp (f : ∀ {g d t}, Cx d → Sub g d → K g t → Option (K d t)) :
   | _, _, _, c, σ, .inl x => .inl (simp f c σ x)
   | _, _, _, c, σ, .inr x => .inr (simp f c σ x)
   | _, _, _, c, σ, .con x => .con (simp f c σ x)
-  | _, _, _, c, σ, .split ha hb e b => match simp f c σ e with
+  | _, _, _, c, σ, .split e b => match simp f c σ e with
     | .pair x y => simp f c ((σ.cons x).cons y) b
-    | e         => look c.facts (.split ha hb e (simp f c.wk.wk σ.lift.lift b))
-  | _, _, _, c, σ, .case ha hb e x y => match simp f c σ e with
+    | e         => look c.facts (.split e (simp f c.wk.wk σ.lift.lift b))
+  | _, _, _, c, σ, .case e x y => match simp f c σ e with
     | .inl v => simp f c (σ.cons v) x
     | .inr v => simp f c (σ.cons v) y
-    | e      => look c.facts (.case ha hb e (simp f c.wk σ.lift x) (simp f c.wk σ.lift y))
+    | e      => look c.facts (.case e (simp f c.wk σ.lift x) (simp f c.wk σ.lift y))
   | _, _, _, c, σ, .open h e b => match simp f c σ e with
     | .con v => simp f c (σ.cons v) b
     | e      => look c.facts (.open h e (simp f c.wk σ.lift b))
@@ -359,7 +359,7 @@ theorem simp_ok {f : ∀ {g d t}, Cx d → Sub g d → K g t → Option (K d t)}
   | inl x ih => intro d c σ ρ hc; simp only [simp, den, ih hc]
   | inr x ih => intro d c σ ρ hc; simp only [simp, den, ih hc]
   | con x ih => intro d c σ ρ hc; simp only [simp, den, ih hc]
-  | split ha hb e b ihe ihb =>
+  | split e b ihe ihb =>
     intro d c σ ρ hc
     have he := ihe (σ := σ) hc
     simp only [simp, den, ← he]
@@ -368,7 +368,7 @@ theorem simp_ok {f : ∀ {g d t}, Cx d → Sub g d → K g t → Option (K d t)}
     · rw [look_ok hc.facts]
       simp only [den]
       rw [ihb ((hc.wk _).wk _), Sub.den_lift, Sub.den_lift]
-  | case ha hb e x y ihe ihx ihy =>
+  | case e x y ihe ihx ihy =>
     intro d c σ ρ hc
     have he := ihe (σ := σ) hc
     simp only [simp, den, ← he]

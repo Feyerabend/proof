@@ -1,9 +1,9 @@
 /-!
 # A reader for Lark
 
-Text → tokens → trees. The grammar is the one in `comp/dev/08/src/parser.py`. Nothing here
-is proved. What is read wrongly gives another program than the one in the file, and it is
-that other program that the checker then speaks about.
+Text → tokens → trees. The grammar is the one in `comp/dev/08/src/parser.py`, written as rules in
+`Grammar.lean`. `GrammarProof.lean` proves that what is read is what the rules allow. That the
+rules are those of Lark is not proved; `run.sh` compares the verdicts on whole files with Lark's.
 -/
 
 namespace LarkCheck
@@ -12,7 +12,7 @@ namespace LarkCheck
 
 inductive Bin
   | add | sub | mul | div | eq | ne | lt | le | gt | ge | and | or
-  deriving BEq, Repr, Inhabited
+  deriving DecidableEq, Repr, Inhabited
 
 def Bin.str : Bin → String
   | add => "+" | sub => "-" | mul => "*" | div => "/" | eq => "==" | ne => "!="
@@ -84,7 +84,7 @@ inductive Tok
   /-- Keywords and punctuation. -/
   | sym (s : String)
   | eof
-  deriving BEq, Repr, Inhabited
+  deriving DecidableEq, Repr, Inhabited
 
 def Tok.show : Tok → String
   | int n => toString n
@@ -121,344 +121,457 @@ def string (l : Nat) : List Char → List Char → Err (String × Nat × List Ch
   | _, [] => .error s!"line {l}: the string is not closed"
   | acc, c :: cs => string (if c == '\n' then l + 1 else l) (c :: acc) cs
 
-/-- With `thms`, `(*|` and `|*)` are tokens. Otherwise they begin and end a comment. -/
-partial def lex (thms : Bool) (l : Nat) (cs : List Char) (acc : Array (Tok × Nat)) : Err (Array (Tok × Nat)) := do
-  let two := ["==", "!=", "<=", ">=", "->", "=>"]
-  match cs with
-  | [] => return acc.push (.eof, l)
-  | '\n' :: cs => lex thms (l + 1) cs acc
-  | ' ' :: cs | '\t' :: cs | '\r' :: cs => lex thms l cs acc
+/-- The number that the digits stand for. -/
+def number (cs : List Char) : Nat := cs.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0
+
+/-- An exponent such as `e-7`, if there is one, and what follows. -/
+def expo : List Char → Err (List Char × List Char)
+  | [] => .ok ([], [])
+  | e :: cs =>
+    if e == 'e' || e == 'E' then
+      let (s, cs') := match cs with
+        | '+' :: cs => (['+'], cs)
+        | '-' :: cs => (['-'], cs)
+        | cs => ([], cs)
+      let (d, cs') := cs'.span digit
+      if d.isEmpty then .ok ([], e :: cs) else .ok (e :: s ++ d, cs')
+    else .ok ([], e :: cs)
+
+def two : List String := ["==", "!=", "<=", ">=", "->", "=>"]
+def one : String := "+-*/<>=|:,()[]{}"
+
+/-- One step: the token at the beginning, if it is not a blank or a comment, the line after it and
+the rest. With `thms`, `(*|` and `|*)` are tokens. Otherwise they begin and end a comment. -/
+def token (thms : Bool) (l : Nat) : List Char → Err (Option Tok × Nat × List Char)
+  | [] => .ok (none, l, [])
+  | '\n' :: cs => .ok (none, l + 1, cs)
+  | ' ' :: cs | '\t' :: cs | '\r' :: cs => .ok (none, l, cs)
   | '(' :: '*' :: '|' :: cs =>
-    if thms then lex thms l cs (acc.push (.sym "(*|", l))
-    else let (l, cs) ← comment l 1 cs; lex thms l cs acc
-  | '(' :: '*' :: cs => let (l, cs) ← comment l 1 cs; lex thms l cs acc
-  | '(' :: ')' :: cs => lex thms l cs (acc.push (.sym "()", l))
-  | '"' :: cs => let (s, l, cs) ← string l [] cs; lex thms l cs (acc.push (.str s, l))
+    if thms then .ok (some (.sym "(*|"), l, cs) else return (none, ← comment l 1 cs)
+  | '(' :: '*' :: cs => return (none, ← comment l 1 cs)
+  | '(' :: ')' :: cs => .ok (some (.sym "()"), l, cs)
+  | '"' :: cs => do let (s, l, cs) ← string l [] cs; return (some (.str s), l, cs)
   | c :: rest =>
     if digit c then
-      let (n, cs') := cs.span digit
+      let (n, cs') := (c :: rest).span digit
       match cs' with
       | '.' :: d :: cs'' =>
-        if digit d then
+        if digit d then do
           let (m, cs'') := (d :: cs'').span digit
           let (e, cs'') ← expo cs''
-          lex thms l cs'' (acc.push (.flt (String.ofList (n ++ '.' :: m ++ e)), l))
-        else lex thms l cs' (acc.push (.int (String.ofList n).toNat!, l))
-      | _ =>
+          return (some (.flt (String.ofList (n ++ '.' :: m ++ e))), l, cs'')
+        else return (some (.int (number n)), l, cs')
+      | _ => do
         let (e, cs'') ← expo cs'
-        if e.isEmpty then lex thms l cs' (acc.push (.int (String.ofList n).toNat!, l))
-        else lex thms l cs'' (acc.push (.flt (String.ofList (n ++ e)), l))
+        if e.isEmpty then return (some (.int (number n)), l, cs')
+        else return (some (.flt (String.ofList (n ++ e))), l, cs'')
     else if lower c || upperC c then
-      let (w, cs) := cs.span wordC
+      let (w, cs) := (c :: rest).span wordC
       let w := String.ofList w
-      let t := if keywords.contains w then Tok.sym w else if lower c then .name w else .upper w
-      lex thms l cs (acc.push (t, l))
+      .ok (some (if keywords.contains w then .sym w else if lower c then .name w else .upper w), l, cs)
     else if c == '_' then
-      if rest.head?.any wordC then throw s!"line {l}: a name may not begin with _"
-      else lex thms l rest (acc.push (.sym "_", l))
-    else if thms && cs.take 3 == ['|', '*', ')'] then
-      lex thms l (cs.drop 3) (acc.push (.sym "|*)", l))
+      if rest.head?.any wordC then .error s!"line {l}: a name may not begin with _"
+      else .ok (some (.sym "_"), l, rest)
+    else if thms && (c :: rest).take 3 == ['|', '*', ')'] then .ok (some (.sym "|*)"), l, rest.drop 2)
     else
-      let w := String.ofList (cs.take 2)
-      if two.contains w then lex thms l (cs.drop 2) (acc.push (.sym w, l))
-      else if "+-*/<>=|:,()[]{}".contains c then lex thms l rest (acc.push (.sym c.toString, l))
-      else throw s!"line {l}: unexpected character {c}"
-where
-  expo : List Char → Err (List Char × List Char)
-    | e :: cs => if e == 'e' || e == 'E' then
-        let (s, cs') := match cs with
-          | '+' :: cs => (['+'], cs)
-          | '-' :: cs => (['-'], cs)
-          | cs => ([], cs)
-        let (d, cs') := cs'.span digit
-        if d.isEmpty then .ok ([], e :: cs) else .ok (e :: s ++ d, cs')
-      else .ok ([], e :: cs)
-    | [] => .ok ([], [])
+      let w := String.ofList ((c :: rest).take 2)
+      if two.contains w then .ok (some (.sym w), l, rest.drop 1)
+      else if one.contains c then .ok (some (.sym c.toString), l, rest)
+      else .error s!"line {l}: unexpected character {c}"
 
-/-! ## Grammar -/
+abbrev Toks := List (Tok × Nat)
 
-structure PS where
-  toks : Array (Tok × Nat)
-  pos  : Nat := 0
+/-- The tokens, each with the line it stands on. `n` limits the number of steps; the number of
+characters is enough, since every step takes at least one. -/
+def lex (thms : Bool) : Nat → Nat → List Char → Array (Tok × Nat) → Err Toks
+  | _, l, [], acc => .ok (acc.push (.eof, l)).toList
+  | 0, l, _ :: _, _ => .error s!"line {l}: the text is too long"
+  | n + 1, l, c :: cs, acc => do
+    let (t, l', cs) ← token thms l (c :: cs)
+    lex thms n l' cs (match t with | some t => acc.push (t, l) | none => acc)
 
-abbrev Ps := StateT PS Err
+/-! ## Grammar
 
-def peek : Ps Tok := do let s ← get; return (s.toks.getD s.pos (.eof, 0)).1
-def line : Ps Nat := do let s ← get; return (s.toks.getD s.pos (.eof, 0)).2
-def skip : Ps Unit := modify fun s => { s with pos := s.pos + 1 }
-def bad (what : String) : Ps α := do
-  throw s!"line {← line}: expected {what}, found {(← peek).show}"
+The functions follow the rules in `Grammar.lean`, where it is proved that they read what the
+rules allow. The number in a function limits how deep it goes. The number of tokens is enough. -/
 
-def tryS (s : String) : Ps Bool := do
-  if (← peek) == .sym s then skip; return true else return false
-def want (s : String) : Ps Unit := do unless ← tryS s do bad s
-def name : Ps String := do match ← peek with
-  | .name s => skip; return s
-  | _ => bad "a name"
-def upper : Ps String := do match ← peek with
-  | .upper s => skip; return s
-  | _ => bad "a capitalised name"
+abbrev Ps := StateT Toks Err
 
-partial def sep (p : Ps α) : Ps (List α) := do
-  let x ← p
-  if ← tryS "," then return x :: (← sep p) else return [x]
+def line : Ps Nat := fun s => .ok ((s.head?.map (·.2)).getD 0, s)
+def pop : Ps Tok
+  | [] => .error "the text has no end"
+  | (t, _) :: s => .ok (t, s)
+def bad (l : Nat) (what : String) (t : Tok) : Ps α :=
+  fun _ => .error s!"line {l}: expected {what}, found {t.show}"
+def deep : Ps α := do let l ← line; fun _ => .error s!"line {l}: the text is too deep"
 
-partial def left (sub : Ps Ex) (ops : List (String × Bin)) : Ps Ex := do
-  let rec go (e : Ex) : Ps Ex := do
-    match ← peek with
-    | .sym s => match ops.lookup s with
-      | some o => skip; go (.bin o e (← sub))
-      | none => return e
-    | _ => return e
-  go (← sub)
+def tryT (t : Tok) : Ps Bool
+  | (u, l) :: s => if u == t then .ok (true, s) else .ok (false, (u, l) :: s)
+  | [] => .ok (false, [])
+def tryS (s : String) : Ps Bool := tryT (.sym s)
+def want (s : String) : Ps Unit := do
+  let l ← line
+  let t ← pop
+  if t == .sym s then return () else bad l s t
+def name : Ps String := do
+  let l ← line
+  match ← pop with
+  | .name s => return s
+  | t => bad l "a name" t
+def upper : Ps String := do
+  let l ← line
+  match ← pop with
+  | .upper s => return s
+  | t => bad l "a capitalised name" t
 
-partial def pattern : Ps Pat := do
-  let t ← peek
-  let neg ← tryS "-"
-  if neg then
-    match ← peek with
-    | .int n => skip; return .int (-n)
-    | .flt s => skip; return .flt ("-" ++ s)
-    | _ => bad "a number"
-  match t with
-  | .sym "_" => skip; return .wild
-  | .name x => skip; return .var x
-  | .int n => skip; return .int n
-  | .flt s => skip; return .flt s
-  | .str s => skip; return .str s
-  | .sym "true" => skip; return .bool true
-  | .sym "false" => skip; return .bool false
-  | .sym "()" => skip; return .unit
-  | .upper c =>
-    skip
-    if ← tryS "(" then
-      let ps ← sep pattern
-      want ")"
-      return .con c ps
-    else return .con c []
-  | .sym "(" =>
-    skip
-    let ps ← sep pattern
-    want ")"
-    return match ps with | [p] => p | ps => .tup ps
-  | _ => bad "a pattern"
+/-- One or more, with commas between. -/
+def sep (p : Ps α) : Nat → Ps (List α)
+  | 0 => deep
+  | n + 1 => do
+    let x ← p
+    if ← tryS "," then return x :: (← sep p n) else return [x]
 
-mutual
-partial def expr : Ps Ex := do
-  match ← peek with
-  | .sym "let" =>
-    skip
-    let x ← name
-    let t ← if ← tryS ":" then some <$> typ else pure none
-    want "="
-    let e ← expr
-    want "in"
-    return .letE x t e (← expr)
-  | .sym "if" =>
-    skip
-    let c ← expr
-    want "then"
-    let a ← expr
-    want "else"
-    return .ite c a (← expr)
-  | .sym "match" =>
-    skip
-    let e ← expr
-    want "with"
-    let mut arms := []
-    while ← tryS "|" do
-      let p ← pattern
-      want "=>"
-      arms := (p, ← expr) :: arms
-    want "end"
-    return .matchE e arms.reverse
-  | .sym "fn" =>
-    skip
-    let ps ← params
-    want "=>"
-    return .lam ps (← expr)
-  | _ => orE
+/-- As many as there are, when each begins with `t`. -/
+def many (t : Tok) (p : Ps α) : Nat → Ps (List α)
+  | 0 => deep
+  | n + 1 => do
+    if ← tryT t then
+      let x ← p
+      return x :: (← many t p n)
+    else return []
 
-partial def orE : Ps Ex := left andE [("or", .or)]
-partial def andE : Ps Ex := left cmpE [("and", .and)]
-partial def cmpE : Ps Ex :=
-  left addE [("==", .eq), ("!=", .ne), ("<", .lt), ("<=", .le), (">", .gt), (">=", .ge)]
-partial def addE : Ps Ex := left mulE [("+", .add), ("-", .sub)]
-partial def mulE : Ps Ex := left unary [("*", .mul), ("/", .div)]
+/-- The operator that comes next, if it is one of these. -/
+def oper1 (ops : List (String × Bin)) : Ps (Option Bin)
+  | (.sym s, l) :: ts => match ops.lookup s with
+    | some o => .ok (some o, ts)
+    | none => .ok (none, (.sym s, l) :: ts)
+  | ts => .ok (none, ts)
 
-partial def unary : Ps Ex := do
-  if ← tryS "-" then return .neg (← unary)
-  if ← tryS "not" then return .not (← unary)
-  let mut e ← atom
-  repeat
-    if ← tryS "()" then e := .app e []
-    else if ← tryS "(" then
-      if ← tryS ")" then e := .app e []
-      else
-        let as ← sep expr
+def leftGo (sub : Ps Ex) (ops : List (String × Bin)) : Nat → Ex → Ps Ex
+  | 0, _ => deep
+  | n + 1, a => do
+    match ← oper1 ops with
+    | some o => let b ← sub; leftGo sub ops n (.bin o a b)
+    | none => return a
+
+/-- Operators that group to the left. -/
+def left (sub : Ps Ex) (ops : List (String × Bin)) (n : Nat) : Ps Ex := do
+  let a ← sub
+  leftGo sub ops n a
+
+/-- What stands in brackets: one is itself, several are a tuple. -/
+def group (tup : List α → α) : List α → α
+  | [x] => x
+  | xs => tup xs
+
+def pattern : Nat → Ps Pat
+  | 0 => deep
+  | n + 1 => do
+    let l ← line
+    match ← pop with
+    | .sym "-" =>
+      let l ← line
+      match ← pop with
+      | .int n => return .int (-n)
+      | .flt s => return .flt ("-" ++ s)
+      | t => bad l "a number" t
+    | .sym "_" => return .wild
+    | .name x => return .var x
+    | .int n => return .int n
+    | .flt s => return .flt s
+    | .str s => return .str s
+    | .sym "true" => return .bool true
+    | .sym "false" => return .bool false
+    | .sym "()" => return .unit
+    | .upper c =>
+      if ← tryS "(" then
+        let ps ← sep (pattern n) (n + 1)
         want ")"
-        e := .app e as
-    else break
-  return e
+        return .con c ps
+      else return .con c []
+    | .sym "(" =>
+      let ps ← sep (pattern n) (n + 1)
+      want ")"
+      return group .tup ps
+    | t => bad l "a pattern" t
 
-partial def atom : Ps Ex := do
-  match ← peek with
-  | .int n => skip; return .int n
-  | .flt s => skip; return .flt s
-  | .str s => skip; return .str s
-  | .sym "true" => skip; return .bool true
-  | .sym "false" => skip; return .bool false
-  | .sym "()" => skip; return .unit
-  | .name x => skip; return .var x
-  | .upper c => skip; return .con c
+section
+variable (E : Ps Ex) (T : Ps Typ) (n : Nat)
+
+/-- What is between the brackets of a call, after `(`. -/
+def argsR : Ps (List Ex) := do
+  if ← tryS ")" then return []
+  let as ← sep E n
+  want ")"
+  return as
+
+def atom : Ps Ex := do
+  let l ← line
+  match ← pop with
+  | .int n => return .int n
+  | .flt s => return .flt s
+  | .str s => return .str s
+  | .sym "true" => return .bool true
+  | .sym "false" => return .bool false
+  | .sym "()" => return .unit
+  | .name x => return .var x
+  | .upper c => return .con c
   | .sym "(" =>
-    skip
-    let es ← sep expr
+    let es ← sep E n
     want ")"
-    return match es with | [e] => e | es => .tup es
-  | _ => bad "an expression"
+    return group .tup es
+  | t => bad l "an expression" t
 
-partial def params : Ps (List (String × Option Typ)) := do
+def calls : Nat → Ex → Ps Ex
+  | 0, _ => deep
+  | m + 1, f => do
+    if ← tryS "()" then calls m (.app f [])
+    else if ← tryS "(" then
+      let as ← argsR E n
+      calls m (.app f as)
+    else return f
+
+def unary : Nat → Ps Ex
+  | 0 => deep
+  | m + 1 => do
+    if ← tryS "-" then return .neg (← unary m)
+    else if ← tryS "not" then return .not (← unary m)
+    else
+      let a ← atom E n
+      calls E n n a
+
+def orOps : List (String × Bin) := [("or", .or)]
+def andOps : List (String × Bin) := [("and", .and)]
+def cmpOps : List (String × Bin) :=
+  [("==", .eq), ("!=", .ne), ("<", .lt), ("<=", .le), (">", .gt), (">=", .ge)]
+def addOps : List (String × Bin) := [("+", .add), ("-", .sub)]
+def mulOps : List (String × Bin) := [("*", .mul), ("/", .div)]
+
+def orE : Ps Ex :=
+  left (left (left (left (left (unary E n n) mulOps n) addOps n) cmpOps n) andOps n) orOps n
+
+/-- A type after a colon, if there is one. -/
+def optTyp : Ps (Option Typ) := do
+  if ← tryS ":" then return some (← T) else return none
+
+def param : Ps (String × Option Typ) := do
+  if ← tryS "_" then return ("_", none)
+  let x ← name
+  return (x, ← optTyp T)
+
+def params : Ps (List (String × Option Typ)) := do
   if ← tryS "()" then return []
   want "("
   if ← tryS ")" then return []
-  let ps ← sep do
-    if ← tryS "_" then return ("_", none)
-    let x ← name
-    return (x, ← if ← tryS ":" then some <$> typ else pure none)
+  let ps ← sep (param T) n
   want ")"
   return ps
 
-partial def typ : Ps Typ := do
-  let a ← atomT
-  if ← tryS "->" then return .fn a (← typ) else return a
+def arm : Ps (Pat × Ex) := do
+  let p ← pattern n
+  want "=>"
+  return (p, ← E)
 
-partial def atomT : Ps Typ := do
-  match ← peek with
+def atomT : Ps Typ := do
+  let l ← line
+  match ← pop with
   | .sym "{" =>
-    skip
     let v ← name
     want ":"
-    let t ← typ
+    let t ← T
     want "|"
-    let p ← expr
+    let p ← E
     want "}"
     return .refine v t p
-  | .sym "()" => skip; return .unit
-  | .name x => skip; return .var x
+  | .sym "()" => return .unit
+  | .name x => return .var x
   | .upper c =>
-    skip
     if ← tryS "(" then
-      let ts ← sep typ
+      let ts ← sep T n
       want ")"
       return .con c ts
     else return .con c []
   | .sym "(" =>
-    skip
-    let ts ← sep typ
+    let ts ← sep T n
     want ")"
-    return match ts with | [t] => t | ts => .tup ts
-  | _ => bad "a type"
+    return group .tup ts
+  | t => bad l "a type" t
 end
 
-partial def decl : Ps Decl := do
-  let _ ← tryS "export"
-  match ← peek with
+mutual
+def expr : Nat → Ps Ex
+  | 0 => deep
+  | n + 1 => do
+    if ← tryS "let" then
+      let x ← name
+      let t ← optTyp (typ n)
+      want "="
+      let e ← expr n
+      want "in"
+      return .letE x t e (← expr n)
+    else if ← tryS "if" then
+      let c ← expr n
+      want "then"
+      let a ← expr n
+      want "else"
+      return .ite c a (← expr n)
+    else if ← tryS "match" then
+      let e ← expr n
+      want "with"
+      let arms ← many (.sym "|") (arm (expr n) (n + 1)) (n + 1)
+      want "end"
+      return .matchE e arms
+    else if ← tryS "fn" then
+      let ps ← params (typ n) (n + 1)
+      want "=>"
+      return .lam ps (← expr n)
+    else orE (expr n) (n + 1)
+
+def typ : Nat → Ps Typ
+  | 0 => deep
+  | n + 1 => do
+    let a ← atomT (expr n) (typ n) (n + 1)
+    if ← tryS "->" then return .fn a (← typ n) else return a
+end
+
+/-- As many names as there are. -/
+def namesR : Nat → Ps (List String)
+  | 0 => deep
+  | n + 1 => fun
+    | (.name x, _) :: s => (do return x :: (← namesR n)) s
+    | s => .ok ([], s)
+
+/-- A bound such as `Show a`. -/
+def boundR : Ps Unit := do
+  let _ ← upper
+  let _ ← name
+
+def constr (T : Ps Typ) (n : Nat) : Ps (String × List Typ) := do
+  let k ← upper
+  if ← tryS "of" then return (k, ← sep T n) else return (k, [])
+
+def exposed : Ps String := do
+  let l ← line
+  match ← pop with
+  | .upper c => return c
+  | .name x => return x
+  | t => bad l "a name" t
+
+/-- The types in `impl C t … for`. -/
+def heads (A : Ps Typ) : Nat → Ps Unit
+  | 0 => deep
+  | n + 1 => do
+    if ← tryS "for" then return ()
+    let _ ← A
+    heads A n
+
+def method (T : Ps Typ) : Ps String := do
+  let f ← name
+  want ":"
+  let _ ← T
+  return f
+
+def methodI (E : Ps Ex) (T : Ps Typ) (n : Nat) : Ps String := do
+  let f ← name
+  let _ ← params T n
+  want "="
+  let _ ← E
+  return f
+
+def bounds (n : Nat) : Ps Bool := do
+  if ← tryS "[" then
+    let _ ← sep boundR n
+    want "]"
+    return true
+  else return false
+
+def body (n : Nat) : Ps Decl := do
+  let l ← line
+  match ← pop with
   | .sym "fn" =>
-    skip
     let f ← name
-    let bounds ← tryS "["
-    if bounds then
-      let _ ← sep do let _ ← upper; name
-      want "]"
-    let ps ← params
-    let r ← if ← tryS ":" then some <$> typ else pure none
+    let b ← bounds n
+    let ps ← params (typ n) n
+    let r ← optTyp (typ n)
     want "="
-    return .fn f bounds ps r (← expr)
+    return .fn f b ps r (← expr n)
   | .sym "let" =>
-    skip
     let x ← name
-    let t ← if ← tryS ":" then some <$> typ else pure none
+    let t ← optTyp (typ n)
     want "="
-    return .letD x t (← expr)
+    return .letD x t (← expr n)
   | .sym "type" =>
-    skip
     let c ← upper
-    let mut ps := []
-    repeat match ← peek with
-      | .name x => skip; ps := x :: ps
-      | _ => break
+    let ps ← namesR n
     want "="
-    let mut cs := []
-    if (← peek) == .sym "|" then
-      while ← tryS "|" do
-        let k ← upper
-        let ts ← if ← tryS "of" then sep typ else pure []
-        cs := (k, ts) :: cs
-      return .data c ps.reverse cs.reverse
-    return .alias c ps.reverse (← typ)
+    let cs ← many (.sym "|") (constr (typ n) n) n
+    if cs.isEmpty then return .alias c ps (← typ n)
+    else return .data c ps cs
   | .sym "import" =>
-    skip
     let c ← upper
-    let mut ns := []
     if ← tryS "exposing" then
       want "("
-      ns ← sep do match ← peek with
-        | .upper c => skip; return c
-        | _ => name
+      let ns ← sep exposed n
       want ")"
-    return .other s!"import {c}" ns
+      return .other s!"import {c}" ns
+    else return .other s!"import {c}" []
   | .sym "trait" =>
-    skip
     let c ← upper
-    repeat match ← peek with
-      | .name _ => skip
-      | _ => break
+    let _ ← namesR n
     want "="
     want "{"
-    let mut ns := []
-    while ← tryS "fn" do
-      ns := (← name) :: ns
-      want ":"
-      let _ ← typ
+    let ns ← many (.sym "fn") (method (typ n)) n
     want "}"
     return .other s!"trait {c}" ns
   | .sym "impl" =>
-    skip
     let c ← upper
-    while !(← tryS "for") do
-      let _ ← atomT
-    let _ ← atomT
+    heads (atomT (expr n) (typ n) n) n
+    let _ ← atomT (expr n) (typ n) n
     want "="
     want "{"
-    let mut ns := []
-    while ← tryS "fn" do
-      ns := (← name) :: ns
-      let _ ← params
-      want "="
-      let _ ← expr
+    let ns ← many (.sym "fn") (methodI (expr n) (typ n) n) n
     want "}"
     return .other s!"impl {c}" ns
   | .name "measure" =>
-    skip
     let m ← name
-    let ps ← params
+    let ps ← params (typ n) n
     want ":"
-    let t ← typ
+    let t ← typ n
     want "="
-    return .measure m ps t (← expr)
-  | _ => bad "a declaration"
+    return .measure m ps t (← expr n)
+  | t => bad l "a declaration" t
 
-partial def decls : Ps (List Decl) := do
-  if (← peek) == .eof then return [] else return (← decl) :: (← decls)
+def decl (n : Nat) : Ps Decl := do
+  let _ ← tryS "export"
+  body n
 
-def program : Ps (List Decl) := do
-  if ← tryS "module" then let _ ← upper
-  decls
+/-- Is this the end of the text? -/
+def atEnd : Ps Bool := fun s => .ok (s matches [(.eof, _)], s)
+
+/-- The first line of a file, which may name the module. -/
+def header : Ps Unit := do
+  if ← tryS "module" then
+    let _ ← upper
+
+def decls (n : Nat) : Nat → Ps (List Decl)
+  | 0 => deep
+  | m + 1 => do
+    if ← atEnd then return []
+    let d ← decl n
+    return d :: (← decls n m)
+
+def program (n : Nat) : Ps (List Decl) := do
+  header
+  decls n n
+
+def tokens (thms : Bool) (s : String) : Err Toks :=
+  let cs := s.toList
+  lex thms cs.length 1 cs #[]
 
 def parse (s : String) : Err (List Decl) := do
-  let toks ← lex false 1 s.toList #[]
-  program.run' { toks }
+  let ts ← tokens false s
+  let (ds, _) ← program ts.length ts
+  return ds
 
 /-! ## Theorems
 
@@ -484,76 +597,96 @@ structure ThmD where
   pf   : Pf
   deriving Inhabited
 
-def tryN (s : String) : Ps Bool := do
-  if (← peek) == .name s then skip; return true else return false
-def wantN (s : String) : Ps Unit := do unless ← tryN s do bad s
-
-mutual
-partial def proof : Ps Pf := do
+def tryN (s : String) : Ps Bool := tryT (.name s)
+def wantN (s : String) : Ps Unit := do
   let l ← line
-  if ← tryN "compute" then
-    if ← tryS "," then proof else return .compute l
-  else if ← tryN "arith" then return .arith l
-  else if ← tryN "rewrite" then
-    let back ← tryS "<"
-    if back then want "-"
-    let t ← name
-    let as ← if ← tryS "(" then do let as ← sep expr; want ")"; pure as else do
-      let _ ← tryS "()"; pure []
-    let last ← line
-    return .rewrite l back t as (← if ← tryS "," then proof else pure (.compute last))
-  else if ← tryN "cases" then
-    let e ← expr
-    return .cases l e (← arms)
-  else if ← tryN "induction" then
-    let x ← name
-    return .induction l x (← arms)
-  else bad "compute, arith, rewrite, cases or induction"
+  let t ← pop
+  if t == .name s then return () else bad l s t
 
-partial def arms : Ps (List (Pat × Pf)) := do
+def armPf (P : Ps Pf) (n : Nat) : Ps (Pat × Pf) := do
+  let p ← pattern n
+  want "=>"
+  return (p, ← P)
+
+def armsPf (P : Ps Pf) (n : Nat) : Ps (List (Pat × Pf)) := do
   want "with"
-  let mut as := []
-  while ← tryS "|" do
-    let p ← pattern
-    want "=>"
-    as := (p, ← proof) :: as
+  let as ← many (.sym "|") (armPf P n) n
   want "end"
-  return as.reverse
-end
+  return as
 
-def thm : Ps ThmD := do
+def proof : Nat → Ps Pf
+  | 0 => deep
+  | n + 1 => do
+    let l ← line
+    if ← tryN "compute" then
+      if ← tryS "," then proof n else return .compute l
+    else if ← tryN "arith" then return .arith l
+    else if ← tryN "rewrite" then
+      let back ← tryS "<"
+      if back then want "-"
+      let t ← name
+      let as ← if ← tryS "(" then do let as ← sep (expr n) n; want ")"; pure as else do
+        let _ ← tryS "()"; pure []
+      let last ← line
+      return .rewrite l back t as (← if ← tryS "," then proof n else pure (.compute last))
+    else if ← tryN "cases" then
+      let e ← expr n
+      return .cases l e (← armsPf (proof n) n)
+    else if ← tryN "induction" then
+      let x ← name
+      return .induction l x (← armsPf (proof n) n)
+    else bad l "compute, arith, rewrite, cases or induction" (← pop)
+
+/-- The left side, with the condition in front of it. -/
+def side (n : Nat) : Ps (Option Ex × Ex) := do
+  if ← tryS "if" then
+    let c ← expr n
+    want "then"
+    let a ← expr n
+    if ← tryS "else" then return (none, .ite c a (← expr n)) else return (some c, a)
+  else return (none, ← expr n)
+
+def thm (n : Nat) : Ps ThmD := do
   let line ← line
   wantN "theorem"
   let name ← name
-  let ps ← params
+  let ps ← params (typ n) n
   want ":"
-  let (cond, l) ← if ← tryS "if" then do
-      let c ← expr
-      want "then"
-      let a ← expr
-      if ← tryS "else" then pure (none, .ite c a (← expr)) else pure (some c, a)
-    else do pure (none, ← expr)
+  let (cond, l) ← side n
   want "="
-  let r ← expr
+  let r ← expr n
   wantN "by"
-  return { name, line, ps, cond, l, r, pf := ← proof }
+  return { name, line, ps, cond, l, r, pf := ← proof n }
 
-partial def withThms : Ps (List Decl × List ThmD) := do
-  if (← peek) == .eof then return ([], [])
-  if ← tryS "(*|" then
-    let mut ts := []
-    while !(← tryS "|*)") do ts := (← thm) :: ts
-    let (ds, us) ← withThms
-    return (ds, ts.reverse ++ us)
-  let d ← decl
-  let (ds, ts) ← withThms
-  return (d :: ds, ts)
+/-- The theorems up to `|*)`. -/
+def thms (n : Nat) : Nat → Ps (List ThmD)
+  | 0 => deep
+  | m + 1 => do
+    if ← tryS "|*)" then return []
+    let t ← thm n
+    return t :: (← thms n m)
+
+def withThms (n : Nat) : Nat → Ps (List Decl × List ThmD)
+  | 0 => deep
+  | m + 1 => do
+    if ← atEnd then return ([], [])
+    if ← tryS "(*|" then
+      let ts ← thms n n
+      let (ds, us) ← withThms n m
+      return (ds, ts ++ us)
+    let d ← decl n
+    let (ds, ts) ← withThms n m
+    return (d :: ds, ts)
+
+def programT (n : Nat) : Ps (List Decl × List ThmD) := do
+  header
+  withThms n n
 
 /-- The declarations and the theorems. -/
 def parseThms (s : String) : Err (List Decl × List ThmD) := do
-  let toks ← lex true 1 s.toList #[]
-  (do if ← tryS "module" then let _ ← upper
-      withThms : Ps _).run' { toks }
+  let ts ← tokens true s
+  let (r, _) ← programT ts.length ts
+  return r
 
 /-! ## Printing, for comparison with Lark's own reader -/
 

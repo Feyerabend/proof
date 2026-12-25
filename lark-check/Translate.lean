@@ -87,12 +87,26 @@ theorem inv_all (D : Dats) (d : Nat) : D.inv d = .tt ∨ (D.tree d).all D.inv (D
     · left; simp [said, Array.getD, hd]
   · left; simp [inv, h]
 
+/-- There is a function in a value of this type, when `marks` says so of the datatypes. -/
+def reaches (marks : Array Bool) : Ty → Bool
+  | .fn _ _              => true
+  | .prod a b | .sum a b => reaches marks a || reaches marks b
+  | .data d              => marks.getD d false
+  | _                    => false
+
+/-- The datatypes that hold functions, themselves or in the datatypes they hold. -/
+def funs (D : Dats) : Array Bool :=
+  (List.range D.bodies.size).foldl (fun ms _ => D.bodies.map (reaches ms))
+    (D.bodies.map fun _ => false)
+
 end Dats
 
-@[instance_reducible] def declsOf (D : Dats) : Decls where
-  body := D.body
-  pars _ _ := []
-  meas d w := (D.tree d).eval .nil w
+@[instance_reducible] def declsOf (D : Dats) : Decls :=
+  let marks := D.funs
+  { body := D.body
+    pars := fun _ _ => []
+    meas := fun d w => (D.tree d).eval .nil w
+    funs := fun d => marks.getD d false }
 
 @[instance_reducible] def rdeclsOf (D : Dats) : @RDecls (declsOf D) :=
   letI := declsOf D

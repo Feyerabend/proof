@@ -21,6 +21,12 @@ variable [Decls]
 
 /-! ## Total values -/
 
+/-- What is in a value of the datatype `d` is something a theorem can speak of. -/
+def usable (d : Nat) : Bool := (Decls.body d).first || opened d
+
+theorem usable_ok {x : Expr [] (Decls.body d)} (h : usable d = true) (hx : Tot (.data d) (.con x)) :
+    Tot _ x := (Bool.or_eq_true_iff.1 h).elim (Tot.first · x) hx.opened
+
 /-- The values of type `t` that theorems speak of. -/
 @[ext] structure D (t : Ty) where
   val : Expr [] t
@@ -28,15 +34,15 @@ variable [Decls]
 
 namespace D
 
-def ofVal (h : t.plain = true) {v : Expr [] t} (hv : IsVal v) : D t := ⟨v, hv, .plain h v⟩
-
 def int (n : Int) : D .int := ⟨.litInt n, .int, trivial⟩
 def bool (b : Bool) : D .bool := ⟨.litBool b, .bool, trivial⟩
 def unit : D .unit := ⟨.unit, .unit, trivial⟩
-def pair (x : D a) (y : D b) : D (.prod a b) := ⟨.pair x.1 y.1, .pair x.2.1 y.2.1, trivial⟩
-def inl (x : D a) : D (.sum a b) := ⟨.inl x.1, .inl x.2.1, trivial⟩
-def inr (x : D b) : D (.sum a b) := ⟨.inr x.1, .inr x.2.1, trivial⟩
-def con (x : D (Decls.body d)) : D (.data d) := ⟨.con x.1, .con x.2.1, trivial⟩
+def pair (x : D a) (y : D b) : D (.prod a b) :=
+  ⟨.pair x.1 y.1, .pair x.2.1 y.2.1, .pair x.2.2 y.2.2⟩
+def inl (x : D a) : D (.sum a b) := ⟨.inl x.1, .inl x.2.1, .inl x.2.2⟩
+def inr (x : D b) : D (.sum a b) := ⟨.inr x.1, .inr x.2.1, .inr x.2.2⟩
+def con (x : D (Decls.body d)) : D (.data d) :=
+  ⟨.con x.1, .con x.2.1, .con x.2.1 x.2.2⟩
 
 def toInt (v : D .int) : Int := v.1.toInt
 
@@ -55,19 +61,21 @@ theorem unit_eta (v : D .unit) : v = unit := by obtain ⟨v, h, _⟩ := v; cases
 theorem int_inj {m n : Int} (h : int m = int n) : m = n := congrArg toInt h
 theorem bool_inj {m n : Bool} (h : bool m = bool n) : m = n := congrArg toBool h
 
-theorem pair_split (ha : a.plain = true) (hb : b.plain = true) (v : D (.prod a b)) :
+theorem pair_split (v : D (.prod a b)) :
     ∃ p : D a × D b, v = pair p.1 p.2 := by
-  obtain ⟨v, h, _⟩ := v; cases h with | pair hx hy => exact ⟨(ofVal ha hx, ofVal hb hy), rfl⟩
+  obtain ⟨v, h, t⟩ := v; cases h with
+  | pair hx hy => exact ⟨(⟨_, hx, (t _ _ rfl).1⟩, ⟨_, hy, (t _ _ rfl).2⟩), rfl⟩
 
-theorem sum_split (ha : a.plain = true) (hb : b.plain = true) (v : D (.sum a b)) :
+theorem sum_split (v : D (.sum a b)) :
     ∃ s : D a ⊕ D b, v = s.elim inl inr := by
-  obtain ⟨v, h, _⟩ := v
+  obtain ⟨v, h, t⟩ := v
   cases h with
-  | inl hx => exact ⟨.inl (ofVal ha hx), rfl⟩
-  | inr hx => exact ⟨.inr (ofVal hb hx), rfl⟩
+  | inl hx => exact ⟨.inl ⟨_, hx, t.1 _ rfl⟩, rfl⟩
+  | inr hx => exact ⟨.inr ⟨_, hx, t.2 _ rfl⟩, rfl⟩
 
-theorem con_split (h : (Decls.body d).plain = true) (v : D (.data d)) : ∃ x, v = con x := by
-  obtain ⟨v, hv, _⟩ := v; cases hv with | con hx => exact ⟨ofVal h hx, rfl⟩
+theorem con_split (h : usable d = true) (v : D (.data d)) : ∃ x, v = con x := by
+  obtain ⟨v, hv, t⟩ := v; cases hv with
+  | con hx => exact ⟨⟨_, hx, usable_ok h t⟩, rfl⟩
 
 theorem pair_inj {x x' : D a} {y y' : D b} (h : pair x y = pair x' y') : x = x' ∧ y = y' := by
   have := congrArg D.val h
@@ -92,39 +100,39 @@ theorem con_inj {x y : D (Decls.body d)} (h : con x = con y) : x = y := by
   simp only [con, Expr.con.injEq] at this
   exact D.ext this
 
-noncomputable def parts (ha : a.plain = true) (hb : b.plain = true) (v : D (.prod a b)) :
-    D a × D b := (pair_split ha hb v).choose
+noncomputable def parts (v : D (.prod a b)) :
+    D a × D b := (pair_split v).choose
 
-theorem parts_pair (ha : a.plain = true) (hb : b.plain = true) (x : D a) (y : D b) :
-    parts ha hb (pair x y) = (x, y) :=
-  let h := pair_inj (pair_split ha hb (pair x y)).choose_spec
+theorem parts_pair (x : D a) (y : D b) :
+    parts (pair x y) = (x, y) :=
+  let h := pair_inj (pair_split (pair x y)).choose_spec
   Prod.ext h.1.symm h.2.symm
 
-noncomputable def side (ha : a.plain = true) (hb : b.plain = true) (v : D (.sum a b)) :
-    D a ⊕ D b := (sum_split ha hb v).choose
+noncomputable def side (v : D (.sum a b)) :
+    D a ⊕ D b := (sum_split v).choose
 
-theorem side_inl (ha : a.plain = true) (hb : b.plain = true) (x : D a) :
-    side ha hb (inl (b := b) x) = .inl x := by
-  have h := (sum_split ha hb (inl x)).choose_spec
+theorem side_inl (x : D a) :
+    side (inl (b := b) x) = .inl x := by
+  have h := (sum_split (inl (b := b) x)).choose_spec
   unfold side
-  generalize (sum_split ha hb (inl x)).choose = s at h ⊢
+  generalize (sum_split (inl (b := b) x)).choose = s at h ⊢
   cases s with
   | inl y => rw [inl_inj h]
   | inr y => exact (inl_inr h).elim
 
-theorem side_inr (ha : a.plain = true) (hb : b.plain = true) (x : D b) :
-    side ha hb (inr (a := a) x) = .inr x := by
-  have h := (sum_split ha hb (inr x)).choose_spec
+theorem side_inr (x : D b) :
+    side (inr (a := a) x) = .inr x := by
+  have h := (sum_split (inr (a := a) x)).choose_spec
   unfold side
-  generalize (sum_split ha hb (inr x)).choose = s at h ⊢
+  generalize (sum_split (inr (a := a) x)).choose = s at h ⊢
   cases s with
   | inl y => exact (inl_inr h.symm).elim
   | inr y => rw [inr_inj h]
 
-noncomputable def body (h : (Decls.body d).plain = true) (v : D (.data d)) : D (Decls.body d) :=
+noncomputable def body (h : usable d = true) (v : D (.data d)) : D (Decls.body d) :=
   (con_split h v).choose
 
-theorem body_con (h : (Decls.body d).plain = true) (x : D (Decls.body d)) : body h (con x) = x :=
+theorem body_con (h : usable d = true) (x : D (Decls.body d)) : body h (con x) = x :=
   (con_inj (con_split h (con x)).choose_spec).symm
 
 theorem ap_ex (f : D (.fn a b)) (x : D a) : ∃ w : D b, Ev (.app f.1 x.1) w.1 :=
@@ -161,11 +169,9 @@ inductive K : Ctx → Ty → Type
   | inl  : K g a → K g (.sum a b)
   | inr  : K g b → K g (.sum a b)
   | con  : K g (Decls.body d) → K g (.data d)
-  | split (ha : a.plain = true) (hb : b.plain = true) :
-      K g (.prod a b) → K (b :: a :: g) t → K g t
-  | case (ha : a.plain = true) (hb : b.plain = true) :
-      K g (.sum a b) → K (a :: g) t → K (b :: g) t → K g t
-  | «open» (h : (Decls.body d).plain = true) : K g (.data d) → K (Decls.body d :: g) t → K g t
+  | split : K g (.prod a b) → K (b :: a :: g) t → K g t
+  | case : K g (.sum a b) → K (a :: g) t → K (b :: g) t → K g t
+  | «open» (h : usable d = true) : K g (.data d) → K (Decls.body d :: g) t → K g t
 
 deriving instance DecidableEq for K
 
@@ -184,10 +190,10 @@ noncomputable def den : {g : Ctx} → {t : Ty} → K g t → Env g → D t
   | _, _, .inl x, ρ => .inl (den x ρ)
   | _, _, .inr x, ρ => .inr (den x ρ)
   | _, _, .con x, ρ => .con (den x ρ)
-  | _, _, .split ha hb e b, ρ =>
-    let p := (den e ρ).parts ha hb
+  | _, _, .split e b, ρ =>
+    let p := (den e ρ).parts
     den b ((ρ.cons p.1).cons p.2)
-  | _, _, .case ha hb e x y, ρ => match (den e ρ).side ha hb with
+  | _, _, .case e x y, ρ => match (den e ρ).side with
     | .inl v => den x (ρ.cons v)
     | .inr v => den y (ρ.cons v)
   | _, _, .open h e b, ρ => den b (ρ.cons ((den e ρ).body h))
@@ -206,8 +212,8 @@ def K.rename (r : Ren g d) : K g t → K d t
   | .inl x => .inl (x.rename r)
   | .inr x => .inr (x.rename r)
   | .con x => .con (x.rename r)
-  | .split ha hb e b => .split ha hb (e.rename r) (b.rename r.lift.lift)
-  | .case ha hb e x y => .case ha hb (e.rename r) (x.rename r.lift) (y.rename r.lift)
+  | .split e b => .split (e.rename r) (b.rename r.lift.lift)
+  | .case e x y => .case (e.rename r) (x.rename r.lift) (y.rename r.lift)
   | .open h e b => .open h (e.rename r) (b.rename r.lift)
 
 theorem Env.lift (r : Ren g d) (ρ : Env d) (x : D s) :
@@ -217,7 +223,7 @@ theorem Env.lift (r : Ren g d) (ρ : Env d) (x : D s) :
 theorem den_rename (e : K g t) : ∀ {d} (r : Ren g d) (ρ : Env d),
     den (e.rename r) ρ = den e (fun t v => ρ t (r t v)) := by
   induction e with
-  | case ha hb e x y ihe ihx ihy =>
+  | case e x y ihe ihx ihy =>
     intro d r ρ; simp only [K.rename, den, ihe, ihx, ihy, Env.lift]
   | _ => intro d r ρ; simp_all [K.rename, den, Env.lift]
 
@@ -255,16 +261,11 @@ def ofA : {Γ g : Ctx} → {t : Ty} → Emb Γ g → A Γ t → Option (K g t)
   | _, _, _, m, .inl x => do some (.inl (← ofA m x))
   | _, _, _, m, .inr x => do some (.inr (← ofA m x))
   | _, _, _, m, .con x => do some (.con (← ofA m x))
-  | _, _, _, m, .split (a := a) (b := b) e k =>
-    if h : a.plain = true ∧ b.plain = true then do
-      some (.split h.1 h.2 (← ofA m e) (← ofA m.keep.keep k))
-    else none
-  | _, _, _, m, .case (a := a) (b := b) e x y =>
-    if h : a.plain = true ∧ b.plain = true then do
-      some (.case h.1 h.2 (← ofA m e) (← ofA m.keep x) (← ofA m.keep y))
-    else none
+  | _, _, _, m, .split e k => do some (.split (← ofA m e) (← ofA m.keep.keep k))
+  | _, _, _, m, .case e x y => do
+    some (.case (← ofA m e) (← ofA m.keep x) (← ofA m.keep y))
   | _, _, _, m, .open (d := d) e k =>
-    if h : (Decls.body d).plain = true then do
+    if h : usable d = true then do
       some (.open h (← ofA m e) (← ofA m.keep k))
     else none
   | _, _, _, m, .ann e _ | _, _, _, m, .at e _ => ofA m e
@@ -346,19 +347,17 @@ theorem ofA_ok : ∀ {Γ g : Ctx} {t : Ty} (m : Emb Γ g) (e : A Γ t) {k : K g 
   case case13 ih => obtain ⟨x', hx, rfl⟩ := h; exact .inr (ih hm hx)
   case case14 ih => obtain ⟨x', hx, rfl⟩ := h; exact .con (ih hm hx)
   case case15 ihe ihb =>
-    rename_i hp _
     obtain ⟨e', he, b', hb, rfl⟩ := h
     have he := ihe hm he
-    obtain ⟨p, hv⟩ := D.pair_split hp.1 hp.2 (den e' ρ)
+    obtain ⟨p, hv⟩ := D.pair_split (den e' ρ)
     simp only [den]
     rw [hv] at he ⊢
     rw [D.parts_pair]
     exact .split he (by rw [subst_inst₂]; exact ihb ((hm.keep _).keep _) hb)
-  case case17 ihe ihx ihy =>
-    rename_i hp _
+  case case16 ihe ihx ihy =>
     obtain ⟨e', he, x', hx, y', hy, rfl⟩ := h
     have he := ihe hm he
-    obtain ⟨p, hv⟩ := D.sum_split hp.1 hp.2 (den e' ρ)
+    obtain ⟨p, hv⟩ := D.sum_split (den e' ρ)
     simp only [den]
     rw [hv] at he ⊢
     cases p with
@@ -368,7 +367,7 @@ theorem ofA_ok : ∀ {Γ g : Ctx} {t : Ty} (m : Emb Γ g) (e : A Γ t) {k : K g 
     | inr p =>
       simp only [Sum.elim_inr, D.side_inr]
       exact .caseR he (by rw [subst_inst]; exact ihy (hm.keep _) hy)
-  case case19 ihe ihb =>
+  case case17 ihe ihb =>
     rename_i hp _
     obtain ⟨e', he, b', hb, rfl⟩ := h
     have he := ihe hm he
@@ -377,7 +376,7 @@ theorem ofA_ok : ∀ {Γ g : Ctx} {t : Ty} (m : Emb Γ g) (e : A Γ t) {k : K g 
     rw [hv] at he ⊢
     rw [D.body_con]
     exact .open he (by rw [subst_inst]; exact ihb (hm.keep _) hb)
-  case case21 ih => exact ih hm h
-  case case22 ih => exact ih hm h
+  case case19 ih => exact ih hm h
+  case case20 ih => exact ih hm h
 
 end Proof.Lark.Checker

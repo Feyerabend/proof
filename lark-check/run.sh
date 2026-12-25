@@ -29,15 +29,17 @@ check=.lake/build/bin/larkcheck
   /^  = /       { if ($0 != "  = accepted as a whole") { print "FAIL: " $0; bad = 1 } }
   /^  theorem / { if (want ~ /^not/) f++; else t++
                   if ($0 !~ ("^  theorem [a-z_]*: " want)) { print "FAIL: " $0; bad = 1 } }
-  END           { if (t != 12 || f != 21) { print "FAIL: " t " and " f " theorems, expected 12 and 21"; bad = 1 }
+  END           { if (t != 12 || f != 23) { print "FAIL: " t " and " f " theorems, expected 12 and 23"; bad = 1 }
                   if (!bad) print "OK    " t " theorems proved, " f " turned down"; exit bad }'
 
 # lcore FILE A N L: lcore must accept A theorems and turn down N with a type error, and L are left out.
+# Lines with the word in $skip are not given to lcore.
+skip="^$"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cc -std=c11 -O2 -o "$tmp/lcore" lcore-hott/core/*.c
 lcore() {
-  "$check" --lcore "lark-check/$1" > "$tmp/terms"
+  "$check" --lcore "lark-check/$1" | grep -v "$skip" > "$tmp/terms"
   code=0
   grep '^:let\|^data' "$tmp/terms" | "$tmp/lcore" > "$tmp/out" 2> "$tmp/err" || code=$?
   sed -n 's/^-- theorem \([a-z_]*\)$/\1/p' "$tmp/terms" > "$tmp/names"
@@ -57,20 +59,25 @@ lcore() {
 # kernel FILE N: lcore must show that N of the theorems are true.
 kernel() {
   "$check" --kernel "lark-check/$1" > "$tmp/out" || true
-  if [ "$(grep -c ': true, by lcore$' "$tmp/out")" != "$2" ]; then echo "FAIL: $1:"; cat "$tmp/out"; exit 1; fi
+  if [ "$(grep -c ': true, by lcore$' "$tmp/out")" != "$2" ] || grep -q 'theorem bad_.*: true' "$tmp/out"; then echo "FAIL: $1:"; cat "$tmp/out"; exit 1; fi
   echo "OK    $1: $2 theorems are true, by lcore"
 }
 kernel theorems.lark 12
-# The one without an answer has a parameter that takes a function.
-kernel lcore.lark 20
+kernel lcore.lark 27
+# The five that begin with bad_ are not true.
+kernel text.lark 9
 kernel false.lark 0
 lcore theorems.lark 12 0 0
-lcore lcore.lark 21 0 0
+lcore lcore.lark 27 0 0
+# To compare two numbers of size n, the kernel in C takes 2^n steps, which is too much for letters.
+skip=kind
+lcore text.lark 7 3 1
+skip="^$"
 # n / 0 - n / 0 = 0 holds in lcore, where x / 0 = 0. Lark asks for a divisor that is not 0.
-lcore false.lark 1 6 14
+lcore false.lark 1 8 14
 "$check" lark-check/lcore.lark | awk '
   /^  theorem / { n++; if ($NF != "proved") { print "FAIL: " $0; bad = 1 } }
-  END           { exit bad || n != 21 }'
+  END           { exit bad || n != 27 }'
 
 "$check" --run lark-check/run.lark | sed -n 's/^  \(t_.*() = .*\)/\1/p' | diff lark-check/run.txt -
 echo "OK    $(wc -l < lark-check/run.txt | tr -d ' ') runs"
