@@ -185,3 +185,5 @@ make view       # gör om sidan för webbläsaren
 
 Det kräver Lean 4.37.1, en C-kompilator och Python 3. `make compare` behöver också arkiven `stack` och
 `grow`, bredvid det här eller där variablerna `STACK` och `GROW` säger.
+
+Koden och bevisen är fria att använda för vem som helst: se [`UNLICENSE`](UNLICENSE).

@@ -192,3 +192,7 @@ and HoTT can be built into the kernel itself.
 Lean cannot take the place of lcore as a kernel for HoTT. Identity proofs are unique in Lean,
 so univalence with its computation rule is contradictory there (`Lcore/Proof/Identity.lean`). The
 cubical kernel is therefore a program written in Lean, not a library of Lean theorems.
+
+## Licence
+
+The code and the proofs are free of every claim: see [`UNLICENSE`](UNLICENSE).
