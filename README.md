@@ -156,8 +156,9 @@ holds several programs, with the tests of each beside it. Paths in the text are 
 
 ## Reading it
 
-The book is the place to begin. To read the Lean files, download the repository and open `tools/proofview.html` in a browser.
-It holds all the files, with colours for each language, and needs no network and no server. `make view` makes it anew after a change.
+The book is the place to begin. The Lean files can be read [in the browser](https://feyerabend.github.io/proof/), all on one
+page, with colours for each language. The page is `tools/proofview.html`, and it also works in a downloaded copy, with no
+network and no server. `make view` makes it anew after a change.
 
 ## Running it
 

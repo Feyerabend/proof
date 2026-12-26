@@ -122,6 +122,7 @@ body{
   padding:6px 12px;border-radius:7px;cursor:pointer;font-size:12px;
 }
 .btn:hover{border-color:var(--accent);color:var(--accent)}
+#filesBtn{display:none}
 #view{flex:1;overflow:auto;position:relative}
 #drop{
   position:absolute;inset:0;display:none;align-items:center;justify-content:center;
@@ -144,6 +145,15 @@ pre.code .lc{white-space:pre;overflow-wrap:normal}
 .t-pun{color:var(--pun)}
 .t-ref{color:var(--ref);font-weight:600}
 .doc{max-width:860px;padding:12px 32px 60px;font-size:15px;line-height:1.6}
+/* On a narrow screen the list and the file take turns. */
+@media (max-width:700px){
+  #side{display:none;width:100%;max-width:none;border-right:0}
+  body.files #side{display:flex}
+  body.files #main{display:none}
+  #filesBtn{display:block}
+  #bar .name,#bar label{display:none}
+  .doc{padding:4px 16px 40px}
+}
 .doc h1{font-size:25px}.doc h2{font-size:20px;margin-top:32px}.doc h3{font-size:16px;margin-top:26px}
 .doc code,.doc pre{font:13px/1.55 "SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-variant-ligatures:none}
 .doc code{background:var(--panel);padding:1px 4px;border-radius:4px;overflow-wrap:anywhere}
@@ -162,6 +172,7 @@ pre.code .lc{white-space:pre;overflow-wrap:normal}
 </aside>
 <section id="main">
   <div id="bar">
+    <button class="btn" id="filesBtn">Files</button>
     <div style="min-width:0">
       <div class="name" id="curName">No file open</div>
       <div class="path" id="curPath">Click a file, or drop one anywhere</div>
@@ -286,7 +297,7 @@ function markdown(src, folder){
       const href = outside ? to : here ? "#" + path : "../" + path;
       return '<a href="' + href.replace(/"/g, "%22") + '">' + label + "</a>";
     })
-    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[\s(\u0000])\*([^\s*][^*]*)\*/g, "$1<i>$2</i>")
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[\s(>\u0000])\*([^\s*][^*]*)\*/g, "$1<i>$2</i>")
     .replace(/\u0000/g, "");
   const lines = src.split("\n"), item = /^\s*(-|\d+\.) /;
   let out = "", i = 0;
@@ -379,6 +390,7 @@ function buildList(filter){
     el.className = "file"; el.textContent = file.name; el.title = file.path;
     if(file.path === current){ el.classList.add("active"); activeEl = el; }
     el.onclick = () => {
+      document.body.classList.remove("files");
       if(activeEl) activeEl.classList.remove("active");
       el.classList.add("active"); activeEl = el;
       current = file.path; history.replaceState(null, "", "#" + encodeURI(file.path));
@@ -410,6 +422,8 @@ window.addEventListener("drop", e => {
   const f = e.dataTransfer.files[0];
   if(f) readFile(f);
 });
+
+document.getElementById("filesBtn").addEventListener("click", () => document.body.classList.add("files"));
 
 /* ---- Theme --------------------------------------------------------------- */
 document.getElementById("themeBtn").addEventListener("click", () => {
