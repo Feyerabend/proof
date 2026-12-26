@@ -12,6 +12,12 @@ Reglerna och satserna för språken står i vanlig matematisk notation i
 Bevisen är skrivna i Lean, som alltså är metaspråket. Lean kan inte självt vara kärna för HoTT,
 eftersom identitetsbevis är unika där.
 
+Språken är inte påhittade för bevisen. Lark och lcore byggs i [stack](https://github.com/Feyerabend/stack), till boken
+*The Language Stack*, och maskinen med sina tre språk i [grow](https://github.com/Feyerabend/grow). Där är de byggda och
+prövade. Här är frågan hur vi vet att de fungerar. Boken *What the Program Does*, i [Book/book.pdf](Book/book.pdf), förklarar
+hur det hela hänger ihop. Hur arkivet förhåller sig till andra arbeten, som CompCert och Software Foundations, står i
+[README.md](README.md).
+
 ## Vad som är bevisat
 
 **Alla programspråk här**
