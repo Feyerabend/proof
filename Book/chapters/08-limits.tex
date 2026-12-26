@@ -1,0 +1,288 @@
+\chapter{The machine}
+
+Add 1 to 2147483647. In every proof so far the answer has been 2147483648. On many real machines it is $-2147483648$.
+
+Part~II was about numbers of any size, and about a machine that always had room for one more. No machine is like that. A number has a certain number of bits, the memory comes to an
+end, and a program may ask for something that cannot be done. In this part we take a machine with limits, and ask how much of what we know is still true.
+
+The machine is the one from the book \emph{Growing a Machine}\index{\emph{Growing a Machine}}. You need not have read it. There the machine is a program in C, and it is described in a specification, in ordinary words. Here
+it is a definition in Lean\index{model, of a machine}, in \file{Grow/Proof/Machine.lean}, written after the specification. The programs in this chapter are in \file{Book/Traps.lean}.
+
+\section{A program is a row of numbers}
+
+In chapter~6 an instruction was something of its own, such as \texttt{push 1}. Here the code is only numbers. This program works out $5!$, that is, $5 \cdot 4 \cdot 3 \cdot 2 \cdot 1$:
+
+\code{Book.Traps.factorial}
+
+\pagebreak
+
+The machine begins at position 0. The 1 there means \texttt{PUSH}, and the number after it is what to push. We can have the whole program written with names, and with the position of each instruction:
+
+\eval{Book.Traps}{list (factorial 5)}
+
+Most of it you know already. \texttt{JZ 23} takes a value from the stack and jumps to 23 if it is 0. What is new are the calls. \texttt{CALL 7 1} goes to position 7 and takes one value with it, the
+argument. \texttt{LOAD 0} fetches that argument. \texttt{RET} goes back, with the value on top as the answer. The function at 7 answers 1 if its argument is 0, and otherwise it multiplies the argument by the
+answer for one less.
+
+\eval{Book.Traps}{go (factorial 5)}
+
+The function \texttt{go} runs a program for at most 100\,000 steps. It writes what the program prints, and then how it ended.
+
+\section{Everything the machine knows}
+
+\code{Proof.Grow.Mem}
+
+This is the whole state\index{state} between two instructions. The two parts that need explaining are \texttt{fp} and \texttt{frames}\index{frame, of a call}. When the function calls itself, the argument of the first call must still be there afterwards, since it
+is to be multiplied. All calls use the same stack\index{stack}, and each has its own piece of it. The number \texttt{fp} says where the piece of the current call begins, and \texttt{LOAD 0} fetches the first value from there.
+
+\begin{center}
+% alt: The stack during the fourth call of the factorial of 3. From the bottom it holds 3 3, 2 2, 1 1 and 0, one piece for each call, and fp is 6.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small},
+  cell/.style={draw,minimum width=9mm,minimum height=7mm,font=\ttfamily\small}]
+\node[cell] at (0,0) {3};
+\node[cell] at (0.9,0) {3};
+\node[cell] at (2.0,0) {2};
+\node[cell] at (2.9,0) {2};
+\node[cell] at (4.0,0) {1};
+\node[cell] at (4.9,0) {1};
+\node[cell,fill=tint] at (6.0,0) {0};
+\node at (0.45,0.7) {first call};
+\node at (2.45,0.7) {second};
+\node at (4.45,0.7) {third};
+\node at (6.0,0.7) {fourth};
+\node (fp) at (6.0,-1.1) {\texttt{fp} is 6};
+\draw[->] (fp) -- (6.0,-0.4);
+\node at (3,-1.9) {\texttt{frames}: \texttt{(21, 4)}, \texttt{(21, 2)}, \texttt{(21, 0)}, \texttt{(5, 0)}};
+\end{tikzpicture}
+\end{center}
+
+The figure shows the stack for $3!$, just when the fourth call begins. The bottom is to the left. In each piece the first value is the argument, and the second is a copy that waits to be multiplied. A
+\term{frame} is what the machine must remember in order to go back: the position of the next instruction, and where the piece of the caller began. When the fourth call is done, the machine goes on
+at 21 with \texttt{fp} set to 4, and 21 is \texttt{MUL}.
+
+There is also \texttt{memory}, 4096 places that all parts of a program share, and the \texttt{heap}\index{heap}, which we come to later.
+
+\section{What if it cannot?}
+
+In chapter~6 the machine could get stuck. If there was nothing on the stack to add, no rule said what \texttt{add} did, and we proved that the code from our compiler never came to that. This
+machine runs any row of numbers, and somebody may have written it by hand, or got it wrong. ``No rule'' is no help then. A program in C that does something no rule covers may do anything at all.
+
+So the machine must have an answer for everything. If an instruction cannot be carried out, the machine stops and says why. That is called a \term{trap}\index{trap}. We can give it nonsense to see some:
+
+\eval{Book.Traps}{go #[1, 1, 1, 0, 28, 5, 0]}
+
+\eval{Book.Traps}{go #[1, 2, 27, 1, 2, 28, 5, 0]}
+
+An instruction in the model is a small program, which may stop on the way. Here is what it is to push a value, and what all instructions with two numbers have in common:
+
+\code{Proof.Grow.push}
+
+\code{Proof.Grow.binary}
+
+Read them as you would any program. \texttt{get} fetches the state, and \texttt{set} puts a new one in its place. \texttt{pop} takes the value on top, or traps if the current call has none left. \texttt{number}
+traps if the value is not a number. The \texttt{c} says whether the machine makes its checks. In this chapter it always does, and the next is about when it can do without.
+
+This way of writing makes the order plain. \texttt{binary} takes both values from the stack before it looks at whether they are numbers. So if there is only one value, and it is not a number, the reason given is
+that the stack ran out. It may seem a trifle, but two machines that disagree about it are two different machines.
+
+One step\index{step} of the machine reads an instruction and carries it out:
+
+\code{Proof.Grow.next}
+
+The last lines hold a decision. When an instruction traps, the new state has \texttt{m.mem}, everything as it was \emph{before} that instruction. Nothing is left half done, and \texttt{pc} says which
+instruction it was. That is the number after \texttt{at} in the answers above.
+
+And \texttt{next} is a function. So there is at most one next step, which in chapter~3 was something we had to prove about rules.
+
+\section{Thirty-two bits}
+
+There are $2^{32}$ different rows of 32 bits\index{word of 32 bits}, so there is room for that many numbers. The machine uses those from $-2^{31}$ up to $2^{31} - 1$. After the largest comes the smallest, as on a
+clock where 12 is followed by 1. The function \texttt{wrap}\index{\texttt{wrap}} says where a number ends up:
+
+\eval{Book.Traps}{wrap (2147483647 + 1)}
+
+\statement{Proof.Grow.wrap_range}
+
+This is no trap\index{trap}. The machine goes on, with a number that is wrong if you meant ordinary numbers:
+
+\eval{Book.Traps}{go (factorial 13)}
+
+The right answer is 6\,227\,020\,800. Nothing tells you that this is not it.
+
+What, then, can we say about the sums from chapter~2 on this machine? One might fear that a wrong number on the way makes everything after it wrong. Try 2147483647 + 1 $-$ 1:
+
+\eval{Book.Traps}{go (program there_and_back)}
+
+The first sum does not fit, and still the answer is right. The reason is a theorem about \texttt{wrap}:
+
+\code{Book.Traps.wrap_add}
+
+Going round the clock and then adding is the same as adding and then going round. It does not matter if we do it on the way or once at the end.
+
+\section{The sums once more}
+
+Now we can move the compiler\index{compiler, for sums} of chapter~2 to this machine. The code is the same, but as numbers. \texttt{PUSH} is 1 and \texttt{ADD} is 2, and \texttt{program} puts \texttt{PRINT} and \texttt{HALT} last:
+
+\code{Book.Traps.cells, Book.Traps.program}
+
+The theorem in chapter~2 said that the machine always ends with the value of the sum. That is not true here, and we have to find out what is. We have seen that the number may have gone round. The stack\index{stack, that is full} may also
+be full, since it holds 256 values and no more:
+
+\eval{Book.Traps}{go (program (deep 255))}
+
+\eval{Book.Traps}{go (program (deep 256))}
+
+Here \texttt{deep n} is \texttt{1 + (1 + (1 + ...))} with \texttt{n} plus signs. All the ones have to lie on the stack before the first addition. One of the exercises in chapter~2 was about how much room a sum needs, and we
+use that count again under the name \texttt{need}. The theorem becomes:
+
+\statement{Book.Traps.program_right}
+
+It has two conditions. \texttt{Short e} says that each number written in the sum has 32 bits\index{word of 32 bits}. The other says that there is room. Then the program halts, and it has printed one number, which is the value
+\emph{after} \texttt{wrap}\index{\texttt{wrap}}. If the value itself fits in 32 bits, \texttt{wrap} does nothing to it, and the answer is right, whatever happened on the way.
+
+Compare this with chapter~2. The proof has the same form, an induction over the sum. But the theorem has become longer, and each thing added to it is something that a real machine does to you. A
+theorem without them would be false.
+
+\section{Things on the heap}
+
+A program often needs more than numbers: a pair, a list, a text. \texttt{NEW} makes a \term{block}\index{block} with as many fields as you ask for, and \texttt{SETF} and \texttt{GETF} change and read a field. This program makes a block with two fields,
+puts 7 in the first, and prints what is there:
+
+\code{Book.Traps.pair}
+
+\eval{Book.Traps}{go pair}
+
+What \texttt{NEW} leaves on the stack is a \term{reference}\index{reference}, which says which block is meant. A value on this machine is one or the other:
+
+\code{Proof.Grow.Value}
+
+In C a reference would be an address, and an address is a number. You could add 1 to it and be somewhere else. Here that is a trap\index{trap}, and so is using a number as a reference, as we saw above. The only way to
+get a reference is from \texttt{NEW}, or by copying one you have.
+
+How much room is there on the heap\index{heap}? The specification does not say, since that is for each machine to decide. The model\index{model, of a machine} does not say either. It has a parameter \texttt{room}, a function that answers whether there is
+room for a new block, and it may be any function. Look at the theorem about sums again. \texttt{room} stands there without any condition, so the theorem holds for all heaps, large and small. This is a good way to treat
+what you do not know: leave it open, and prove it for every case.
+
+\section{What always holds}
+
+We said that the machine must have an answer for everything. Has it? There is one place where the model\index{model, of a machine} has none. If a reference\index{reference} is to a block that does not exist, the machine has nothing to read, and no
+trap for it either. The specification has none, because it should not be possible.
+
+``Should not be possible'' is something to prove. We look for what each step keeps, as in chapter~3:
+
+\code{Proof.Grow.Fits}
+
+A value is \texttt{Ok} if it is a number with the property \texttt{S}, or a reference to a block that exists. This must hold for the values on the stack, in memory and in the blocks. If only the stack were mentioned, the proof
+would fail at \texttt{GETF}, which moves a value from a block to the stack. The last line says that the machine knows how many blocks it has made, so that a new one never takes the place of an old one.
+
+There are 32 instructions, and each has to be shown to keep all this. But they are built from a few pieces, such as \texttt{push} and \texttt{pop}. So we say once what each piece does, and then one proof goes
+through all the instructions in the same way. We get two theorems:
+
+\statement{Proof.Grow.next_total}
+
+\statement{Proof.Grow.fits}
+
+The first says that as long as the machine is running, there is a next step. So any row of numbers is a program, and the machine knows what to do with it. The second takes ``has 32 bits'' as the property: if the numbers in the
+code have 32 bits, no larger number ever turns up.
+
+\section{Too deep, and round for ever}
+
+What is $1000!$ on this machine? And what is $(-1)!$, where the argument goes down for ever and never comes to 0?
+
+\eval{Book.Traps}{go (factorial 1000)}
+
+\eval{Book.Traps}{go (factorial (-1))}
+
+The same trap at the same place. The machine cannot tell a deep\index{depth of calls} recursion\index{recursion} from one without an end. This is the check in \texttt{push}, and we can prove that it does what it is for, with the method from the previous section:
+
+\code{Book.Traps.Room}
+
+\statement{Book.Traps.always_room}
+
+This matters for the C program, which has an array with 256 places for the stack and writes in it.
+
+Does it follow that every program comes to an end? No. A loop needs no room. This is \texttt{JMP 0}, which jumps to itself:
+
+\code{Book.Traps.round, Book.Traps.round_step}
+
+The state after the step is the state before it. So the machine never has an answer:
+
+\statement{Book.Traps.never_done}
+
+There is no trap for that. The theorem about next steps says that the machine always knows what to do, and not that it will ever be done.
+
+\section{What we know now}
+
+\begin{status}
+Proved & For the model, and for every program: until it stops there is a next step, all numbers have 32 bits if those in the code do, and the stack stays within its limit. For sums: the answer is right if it fits in 32 bits, the
+  numbers in the sum do, and there is room on the stack.\\[3pt]
+Tested & That the model does the same as the machine in C. They have been compared on the test programs of \emph{Growing a Machine}, and on 2000 programs made at random.\\[3pt]
+Assumed & That the C program follows the model on all other programs too. Nothing here is proved about C.\\
+\end{status}
+
+The middle line is the important one. In part~II we made up the machine, so it was what we said it was. This one existed before the model, and the proofs are worth as much as the likeness between the two.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first two need only pen and paper. For the others, make a file of your own that begins with \texttt{import Book.Traps}. The answers follow, and those written in Lean are
+also in \file{Book/TrapsAnswers.lean}.
+
+\exercise{What it prints}\label{ex:print} The program is \texttt{1 3 8 5 1 1 3 8 7 12 6 2 0}. \texttt{SUB} is 3, \texttt{PRINT} is 5, \texttt{JMP} is 6, \texttt{JZ} is 7, and \texttt{DUP}, which copies the value on
+top, is 8. Write it with names and positions. What does it print, and how does it end?
+
+\exercise{How deep}\label{ex:deep} The program for $n!$ traps for 1000, because the stack is full. What is the largest \texttt{n} for which it does not? Use the figure, and count what a call has on the stack when
+it has the most.
+
+\exercise{Two ways to compare}\label{ex:less} To find out if \texttt{a} is less than \texttt{b}, one can work out \mbox{\texttt{a - b}} and see if it is negative. Find two numbers for which this goes wrong on our
+machine, and prove that it is right when neither of them is negative.
+
+\exercise{A trap changes nothing}\label{ex:trap} Prove that if a step ends in a trap, then \texttt{mem} is the same after it as before.
+
+\exercise{What is printed stays printed}\label{ex:printed} Prove that a step never takes back anything that has been printed. The latest comes first in \texttt{out}, so what is there before the step must be the end of
+what is there after it. This one is longer. Begin from the proof of \texttt{cycle\_room} in \file{Book/Traps.lean}.
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:print}{What it prints} It counts down from 3:
+
+\eval{Book.Traps}{list count}
+
+\eval{Book.Traps}{go count}
+
+\texttt{JZ} takes the copy that \texttt{DUP} made, so the number itself is still there for the next round.
+
+\answer{ex:deep}{How deep} It is 127. Each call that waits for an answer has two values on the stack. The one that is running has the most just before \texttt{SUB}: its argument, two copies of it, and the 1. In $n!$ the
+last call that gets that far has the argument 1, and then \texttt{n - 1} calls are waiting. That makes $2(n - 1) + 4$ values, and it must be at most 256.
+
+\eval{Book.Traps}{go (factorial 127)}
+
+\eval{Book.Traps}{go (factorial 128)}
+
+And why 0? Among the numbers up to 127 there are so many even ones that $127!$ can be divided by $2^{32}$, and then \texttt{wrap} leaves nothing.
+
+\answer{ex:less}{Two ways to compare} Take the smallest number and 1. The difference does not fit, and becomes the largest number:
+
+\code{Book.Traps.lessBySub}
+
+\eval{Book.Traps}{lessBySub (-2147483648) 1}
+
+If neither is negative, the difference is between $-2^{31}$ and $2^{31}$, so \texttt{wrap} leaves it alone:
+
+\code{Book.Traps.less_by_sub}
+
+This is why the machine has an instruction \texttt{LT}, which compares without subtracting.
+
+\answer{ex:trap}{A trap changes nothing} It can be read from \texttt{next}. The proof goes through its cases, and there \texttt{rfl} is enough:
+
+\code{Book.Traps.trap_keeps}
+
+\answer{ex:printed}{What is printed stays printed} \texttt{Ends} says what holds when an instruction has finished. Most instructions leave \texttt{out} as it is, and \texttt{PRINT} and \texttt{EMIT} put one thing first. The two lines
+with \texttt{have} are these two cases:
+
+\code{Book.Traps.cycle_out}
+
+The step to \texttt{next} is then the same as for the stack:
+
+\code{Book.Traps.stays_printed}

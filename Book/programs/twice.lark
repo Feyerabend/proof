@@ -1,0 +1,30 @@
+module Twice
+
+fn append(xs : List(Int), ys : List(Int)) : List(Int) =
+  match xs with
+  | Nil => ys
+  | Cons(h, t) => Cons(h, append(t, ys))
+  end
+
+fn reverse(xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Nil
+  | Cons(h, t) => append(reverse(t), Cons(h, Nil))
+  end
+
+(*|
+theorem at_once(xs : List(Int)) : reverse(reverse(xs)) = xs
+  by compute
+
+theorem by_parts(xs : List(Int)) : reverse(reverse(xs)) = xs
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) => compute
+  end
+
+theorem by_itself(xs : List(Int)) : reverse(reverse(xs)) = xs
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) => compute, rewrite by_itself(t)
+  end
+|*)

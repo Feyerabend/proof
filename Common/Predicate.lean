@@ -457,8 +457,8 @@ def entail [DecidableEq V] (p q : P V) : Bool :=
   | .tt => true
   | q   => never (.and q.neg p)
 
-theorem entail_sound [DecidableEq V] {p q : P V} (h : entail p q = true) {ρ : Nat → Int}
-    {η : V → Int} (hp : p.holds ρ η) : q.holds ρ η := by
+theorem entail_sound [DecidableEq V] {p q : P V} (h : entail p q = true)
+    {ρ : Nat → Int} {η : V → Int} (hp : p.holds ρ η) : q.holds ρ η := by
   unfold entail at h
   split at h
   · trivial

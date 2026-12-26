@@ -1,0 +1,290 @@
+\chapter{A checker that may say no}
+
+In the last chapter we proved that a program of four lines divides as it should. The proof was many times longer than the program.
+
+But not all of that work was of the same kind. To find the invariant and the measure took thought. The rest was to go through the program, see what
+had to be shown, and do some arithmetic. And the thinking is already written down in the file:
+
+\source{Book/programs/divide.while}
+
+So let a program do the rest. In this repository it is called \texttt{whilecheck}. It is given a file like this one, and here it answers
+\texttt{accepted: it halts and keeps its promise}\index{promise, of a program}.
+
+What is such an answer worth? The checker\index{checker, for While programs} is a program too, and may be wrong. This is where we use the way out from chapter~1: we prove something about
+the checker. Not that it always finds the right answer, since no program can do that, as we shall see. What we prove is that when it says yes, it
+is right. A no only means that it did not find a reason to say yes.
+
+The checker is \file{While/Proof/Checker.lean}, and the examples are in \file{Book/Follows.lean}.
+
+\section{Going backwards}
+
+What must be true \emph{before}\index{backwards, checking a loop} an assignment\index{assignment}, for something to be true after it? Take \texttt{q := q + 1}, and say that we want
+\texttt{a = q * b + r} afterwards. The new \texttt{q} is the old one plus 1. So we put \texttt{q + 1} in the place of \texttt{q}:
+
+\eval{Book.Follows}{writeCond id (before "q" (.add (.var "q") (.lit 1)) kept)}
+
+Here \texttt{kept} is the condition, and \texttt{writeCond} writes it as in a program. The function \texttt{before} puts an expression in
+the place of a variable, and it gives exactly what is needed:
+
+\code{Book.Follows.before}
+
+\statement{Book.Follows.before_right}
+
+To test the new condition in the old store is the same as to test the old condition in the new store. It is odd that this goes backwards, but it is much simpler than
+going forwards. Nothing needs to be run, and no new names are needed. We only replace.
+
+For \texttt{c; d} we go back over \texttt{d} first, and then over \texttt{c}. For an \texttt{if} we go back over both branches, and remember in each what the test
+said. A loop\index{loop} is where it would go wrong, since we do not know how many times to go back over the body. But we have the invariant\index{invariant}. So we stop at the loop, and
+ask three questions about it:
+
+\begin{enumerate}
+\item Is the invariant true when we come to the loop?
+\item If the invariant and the test are true, is the invariant true again after one round? And if there is a measure, is it at least 0 before the round and smaller after it?
+\item If the invariant is true and the test is false, is what comes after the loop all right?
+\end{enumerate}
+
+These are the hypotheses of the two rules in chapter~4. For division they become five questions, and here they are, written out:
+
+\eval{Book.Follows}{questions divide}
+
+A prime is for a value that the loop has changed. All we know about \texttt{q'} and \texttt{r'} is what the invariant and the test say. The variables \texttt{a} and \texttt{b} are
+not assigned in the loop, so there the checker sees by itself that what was true before is still true. In chapter~4 we had to put \texttt{b = B} into the
+invariant to say that.
+
+Look at what has happened. There are no programs left in the questions, no loops and no stores. There are only numbers.
+
+\section{Does it follow?}
+
+Each question has the same form: if these conditions are true, is this one true as well, whatever the numbers are? We cannot try all numbers. But we can turn
+the question around. Suppose that the conditions are true and the last one is \emph{false}. If that is impossible, the answer is yes.
+
+Take a part of the second question. We know that \texttt{b <= r}, and want to know if \texttt{0 <= r - b}. So suppose that \texttt{r - b} is less than 0. For whole
+numbers that is the same as at most $-1$. Now we have two inequalities, and we write both with 0 on the left:
+
+\begin{center}
+\begin{tabular}{@{}l@{\qquad}l@{}}
+$0 \le -b + r$ & what we know\\
+$0 \le b - r - 1$ & what we want, turned around\\
+\end{tabular}
+\end{center}
+
+Add them. On the right both \texttt{b} and \texttt{r} go away, and what is left is $0 \le -1$. That is false, so the two cannot both be true. The answer is yes.
+
+This works in general. An inequality is kept as a row of numbers, one for each variable, and a constant:
+
+\code{Proof.Linear.Row, Proof.Linear.Row.Sat}
+
+The pair \texttt{(as, c)} stands for $0 \le \mathit{as} \cdot x + c$, where \texttt{dot} multiplies each number in the row by its variable and adds it all up. To get rid
+of the first variable, take a row where its number is greater than 0 and a row where it is less than 0. Multiply them so that the two numbers are the same but for the
+sign, and add:
+
+\code{Proof.Linear.combine}
+
+Here \texttt{head} is the number in front of the first variable, \texttt{tail} is the rest of the row, and \texttt{vadd} adds two rows. Do this with every
+such pair, and keep the rows where the variable is missing already:
+
+\code{Proof.Linear.elim}
+
+Now there is one variable less. Go on until there are none. If a row has turned into $0 \le c$ with a \texttt{c} less than 0, the inequalities we began with
+cannot all be true:
+
+\code{Proof.Linear.refuteN, Proof.Linear.refute}
+
+The method is old. Joseph Fourier described it in the 1820s, and Theodore Motzkin found it again a hundred years later. These are our two rows, with \texttt{b} first:
+
+\code{Book.Follows.kept_floor}
+
+\eval{Book.Follows}{elim kept_floor}
+
+\eval{Book.Follows}{refute kept_floor}
+
+\section{A yes is proved}
+
+Is it right? For the yes we have a theorem. If \texttt{refute} says \texttt{true}, no numbers make all the rows true:
+
+\statement{Proof.Linear.refute_sound}
+
+The proof follows the method. If two rows are true, then what \texttt{combine} makes of them is true, since we have only multiplied by numbers greater than 0 and
+added. So if all rows are true from the start, all rows are true after each \texttt{elim}. But in the end there was a row that is false. So they
+were not all true.
+
+On top of this the checker is built, one floor at a time, and each floor has its own theorem. A condition with \texttt{and}, \texttt{or} and \texttt{not} becomes rows.
+Products are multiplied out. The questions are collected from the program. At the top stand the two theorems that we wanted. The first\index{checker, for While programs} is about programs that halt\index{halting}:
+
+\statement{Proof.While.check_sound}
+
+A \texttt{Spec} is a program with what it requires, \texttt{pre}, and what it promises, \texttt{post}. If the checker says yes, the requirement is true at the start
+and the program halts, then the promise is true at the end. The second theorem is for programs where every loop has a measure\index{measure}, which is what
+\texttt{total} tests:
+
+\statement{Proof.While.check_total}
+
+Now compare this with chapter~4. This is division once more:
+
+\code{Book.Follows.divide_good}
+
+That is the whole proof. The word \texttt{decide}\index{\texttt{decide}} asks Lean to run the checker and see that it says yes, and \texttt{+kernel}\index{kernel, of Lean} lets the innermost part of Lean do that work. The
+rest was proved once, for every program there will ever be. The program for square roots gets its yes in the same way:
+
+\eval{Book.Follows}{(read (include_str "programs/root.while")).check}
+
+In exercise~\ref{ex:odd} you proved a part of this by hand. The checker does the same: it multiplies out, and adds and subtracts.
+
+\section{A no is not}
+
+There is no theorem for the other answer, and there cannot be, because it would be false. Here is a claim that is never true for a whole number: $2x = 1$.
+As rows it is two inequalities:
+
+\code{Book.Follows.half}
+
+\eval{Book.Follows}{refute half}
+
+The method finds nothing wrong. For it, \texttt{x} might as well be one half. We added and multiplied, and never used that the numbers are
+whole. But they are, and Lean can prove that the two rows are never both true:
+
+\statement{Book.Follows.half_never}
+
+This gap could be made smaller, and exercise~\ref{ex:half} is about that. With products it is worse. A square is never below 0, so this program keeps its
+promise:
+
+\eval{Book.Follows}{questions square}
+
+\eval{Book.Follows}{square.left.map (·.why)}
+
+The function \texttt{left} gives the questions that the checker could not answer, and \texttt{why} says where they come from. For the checker \texttt{x * x} is just
+some number that it knows nothing about. We could teach it about squares. Then there would be something else that it did not know\index{checker, for While programs}. In 1970 Yuri Matiyasevich\index{Matiyasevich, Yuri}
+finished a proof that no program can decide, for every equation with plus and times, whether it has a solution in whole numbers. So every checker of this kind
+has to be wrong sometimes, or to say ``I do not know''.
+
+Our checker does the second, and it does not matter much which questions it gives up on. That it never says yes to something false
+matters all the more. This is why the theorem goes in one direction only.
+
+\section{Programs with mistakes}
+
+What does it say when something is wrong? Let us change the file for division\index{division, in While} in one place at a time, and see which question is left. First we take away the requirement
+that \texttt{b} is greater than 0:
+
+\eval{Book.Follows}{change " and 0 < b" ""}
+
+That is the program that never halts. The checker has not run it, and it has not found out that it loops. It sees that it cannot show that \texttt{r} gets smaller.
+Here are four more:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{In the file} & \textbf{Changed to} & \textbf{What cannot be shown}\\
+\midrule
+\texttt{r := a} & \texttt{r := a + 1} & the invariant holds before the loop\\
+\texttt{q + 1} & \texttt{q + 2} & the loop keeps the invariant\\
+\texttt{b <= r} & \texttt{b < r} & the promise holds at the end\\
+\texttt{0 <= r and a =} & \texttt{a =} & the promise holds at the end\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The first three are mistakes in the program, and each answer points to the right place. With \texttt{b < r} the loop stops one round early when \texttt{b} goes
+evenly into \texttt{a}, and leaves the remainder \texttt{b}.
+
+The last one is different. There nothing is wrong with the program. We only took something out of the invariant, and that does not change what the program does. But
+now the invariant says too little to give the promise.
+
+So when the checker says no, there are three things to consider. The program may be wrong, or promise too much. The invariant may say too little. Or everything is right,
+and the arithmetic was too hard.
+
+\section{When it is right but too hard}
+
+In the third case we can help. The checker has told us exactly what it needs\index{refusing what is right}, and it does not matter who answers. There is a theorem for that too:
+
+\statement{Proof.While.answered_total}
+
+It is \texttt{check\_total}, but instead of a yes from the checker it asks that every question that is left is true, no matter how that was found out. For the square there is one
+question, and a person can answer it by looking at two cases:
+
+\code{Book.Follows.square_floor}
+
+\code{Book.Follows.square_good}
+
+Most of this proof only says what the question is. The last line answers it.
+
+So the work is shared. The checker does what is easy and there is much of, and leaves the few things that need an idea. If you use
+\texttt{whilecheck} you do not have to write Lean. It prints the question, and looks for the proof in a file beside the program, written in
+a proof language of its own. That language comes later in the book.
+
+\section{What we know now}
+
+\begin{status}
+Proved & If the checker says yes, the program keeps its promise when it halts. If every loop has a measure\index{measure} too, it does halt. That holds for all programs.\\[3pt]
+Tested & That the checker says yes often enough to be useful. It does for division and square roots\index{square root}, but no theorem says so.\\[3pt]
+Assumed & That the text in the file means what we think. The checker is proved from the tree of the program and on, and the reader that makes the tree
+  is left to chapter~7. And that the promise is the one we wanted: a checker cannot know that.\\
+\end{status}
+
+The last point is easy to miss. A program that promises nothing is always accepted. It is still we who must read what is promised.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first two need only pen and paper, and the third needs an editor. For the last two, make a file of your own that begins with \texttt{import Book.Follows}. The answers
+follow, and those written in Lean are also in \file{Book/FollowsAnswers.lean}.
+
+\exercise{Swapping}\label{ex:swap} The program \texttt{x := x + y; y := x - y; x := x - y} swaps two numbers without a third variable. Go backwards from
+\texttt{x = B and y = A}, and see what must be true at the start.
+
+\exercise{In a circle}\label{ex:circle} Can \texttt{x <= y}, \texttt{y <= z} and \texttt{z < x} all be true? Write them as rows, and eliminate \texttt{x} and then \texttt{y}.
+
+\exercise{Multiplying}\label{ex:multiply} Write a program that multiplies \texttt{n} by \texttt{m} with nothing but additions in the loop, for \texttt{n} at least 0. Give it
+a promise, an invariant and a measure, and try it with \texttt{lake exe whilecheck} and the name of the file.
+
+\exercise{Better at halves}\label{ex:half} If all the numbers before the variables in a row can be divided by \texttt{m}, the row can be divided by \texttt{m}, and the constant rounded
+down. Write a function that does so, and prove that the new row is true if the old one is. What does \texttt{refute} say about \texttt{half} then?
+
+\exercise{Always no}\label{ex:never} Write a checker that says no to every program, and prove the same theorem for it as \texttt{check\_sound}. What does that tell us about the
+theorem?
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:swap}{Swapping} Go back over the last assignment first, and then over the other two:
+
+\code{Book.Follows.swapped, Book.Follows.at_start}
+
+\eval{Book.Follows}{writeCond id at_start}
+
+The first part is \texttt{y = B} and the second \texttt{x = A}. So the two have been swapped.
+
+\answer{ex:circle}{In a circle} The rows, with \texttt{x} first:
+
+\code{Book.Follows.circle}
+
+Only the first and the last have \texttt{x} in them, and they give one new row. The middle one is kept as it is. Then \texttt{y} is eliminated:
+
+\eval{Book.Follows}{elim circle}
+
+\eval{Book.Follows}{elim (elim circle)}
+
+That is $0 \le -1$, so they cannot all be true.
+
+\answer{ex:multiply}{Multiplying} This is one way, and it is accepted:
+
+\source{Book/programs/multiply.while}
+
+If you leave out \texttt{i <= n}, the checker cannot show the promise. When the loop stops it knows that \texttt{i} is at least \texttt{n}, but not that they are equal.
+
+\answer{ex:half}{Better at halves} In Lean \texttt{/} rounds down when we divide by a number greater than 0. The sign \texttt{∣} is read ``divides''.
+
+\code{Book.Follows.shrink}
+
+\statement{Book.Follows.shrink_sat}
+
+The point of the proof is that what stands before the constant is \texttt{m} times a whole number, so nothing is lost when the constant is rounded down. And now:
+
+\eval{Book.Follows}{refute (half.map (shrink 2))}
+
+The rows became $0 \le x - 1$ and $0 \le -x$, and together they give $0 \le -1$.
+
+\answer{ex:never}{Always no} It is not hard. There is never a yes, so there is nothing to show:
+
+\code{Book.Follows.never, Book.Follows.never_sound}
+
+The theorem says that a yes can be trusted, and not that there is ever a yes. That the checker is useful we have to see from programs that it accepts. That is
+why the box above has it as tested.

@@ -828,11 +828,13 @@ theorem Sem.nat_canonical (h : Sem [] a b nat) : ∃ k, Computes a k ∧ Compute
   rw [El_base] at this
   exact NatR.iff.mp this
 
-theorem nat_canonical (h : [] ⊢ a ≡ b ∶ nat) : ∃ k, Computes a k ∧ Computes b k :=
+theorem nat_canonical (h : [] ⊢ a ≡ b ∶ nat) :
+    ∃ k, Computes a k ∧ Computes b k :=
   (sound h).nat_canonical
 
 /-- A closed proof of a sum decides which side holds. -/
-theorem sum_canonical (h : [] ⊢ t ∶ Tm.sum A B) : (∃ a, Red t (.inl a)) ∨ ∃ b, Red t (.inr b) := by
+theorem sum_canonical (h : [] ⊢ t ∶ Tm.sum A B) :
+    (∃ a, Red t (.inl a)) ∨ ∃ b, Red t (.inr b) := by
   have := closed h
   have ⟨tA, tB⟩ := sum_inv this.ty
   rw [El_sum tA tB] at this
@@ -843,13 +845,15 @@ theorem sum_canonical (h : [] ⊢ t ∶ Tm.sum A B) : (∃ a, Red t (.inl a)) �
 /-- Anyone who proves `Id A a b` without assumptions has two terms that the model counts as equal. -/
 theorem id_closed (h : [] ⊢ p ∶ Tm.Id A a b) : El A A a b := (closed h).id_inv.1
 
-theorem tt_ne_ff : ¬ ([] ⊢ p ∶ Tm.Id bool .tt .ff) := fun h => by
+theorem tt_ne_ff : ¬ ([] ⊢ p ∶ Tm.Id bool .tt .ff) := by
+  intro h
   have := id_closed h
   rw [El_base] at this
   rcases this with ⟨_, h⟩ | ⟨h, _⟩ <;> cases Red.det h .refl rfl rfl
 
 /-- `Type_l` does not have itself as its type. -/
-theorem no_type_in_type : ¬ ([] ⊢ type l ∶ type l) := fun h => by
+theorem no_type_in_type : ¬ ([] ⊢ type l ∶ type l) := by
+  intro h
   have ⟨i, c, _, _, h⟩ := (sound h).ur (σ := var) (σ' := var) trivial
   obtain ⟨_, _, j, k, _, d, _, u⟩ := h.inv_univ (.inl .refl)
   cases Red.det k .refl rfl rfl
@@ -868,7 +872,9 @@ theorem no_type_of_all : ¬ ([] ⊢ pi level (type (var 0)) ∶ type l) := fun h
 
 /-- `Nat` and `Sum Unit Nat` are equivalent types, but they cannot be proved equal. So
 univalence does not follow from the rules, and this model cannot interpret `ua`. -/
-theorem no_univalence : ¬ ([] ⊢ p ∶ Tm.Id (U 0) nat (.sum unit nat)) := fun h => by
+theorem no_univalence :
+    ¬ ([] ⊢ p ∶ Tm.Id (U 0) nat (.sum unit nat)) := by
+  intro h
   have := id_closed h
   rw [El_U] at this
   obtain ⟨_, h⟩ := this

@@ -58,7 +58,8 @@ theorem Row.sat_split (r : Row) (x : Nat → Int) :
 
 /-- Add a lower bound `p` and an upper bound `n` so that variable 0 disappears. -/
 def combine (p n : Row) : Row :=
-  (vadd (scale (-n.head) p.tail.1) (scale p.head n.tail.1), -n.head * p.tail.2 + p.head * n.tail.2)
+  (vadd (scale (-n.head) p.tail.1) (scale p.head n.tail.1),
+    -n.head * p.tail.2 + p.head * n.tail.2)
 
 theorem combine_sat {p n : Row} (hp : 0 < p.head) (hn : n.head < 0)
     (h₁ : p.Sat x) (h₂ : n.Sat x) : (combine p n).Sat fun k => x (k + 1) := by
@@ -132,7 +133,8 @@ theorem refuteN_sound : ∀ n rows x, refuteN n rows = true → ¬ ∀ r ∈ row
     · exact absurd_sound h
     · exact fun hs => refuteN_sound n _ _ h (elim_sat hs)
 
-theorem refute_sound {rows : List Row} (h : refute rows = true) : ¬ ∀ r ∈ rows, r.Sat x :=
+theorem refute_sound {rows : List Row} (h : refute rows = true) :
+    ¬ ∀ r ∈ rows, r.Sat x :=
   refuteN_sound _ _ _ h
 
 end Proof.Linear

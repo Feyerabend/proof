@@ -1,0 +1,7 @@
+:let one_zero = (\p. transp (<i> case (\_. Type)
+      (\n. natrec (\_. Type) Empty (\_ _. Unit) n)
+      (\_. Empty) (p @ i)) 0 star
+  : Path Z (inl (succ zero)) (inl zero) → Empty)
+
+:let real = (\h. one_zero (<i> turns (h @ i))
+  : Path Loop round (<i> base) → Empty)

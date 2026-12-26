@@ -516,7 +516,8 @@ theorem insert_run (x : Int) : ∃ f, IsVal f ∧ Reach (.app insert (.litInt x)
         (fun s => .con (.inr (.pair₂ .int s))) ?_)
       exact .step (.app₁ (.betaRec .int)) ih
 
-theorem sort_run (xs : _root_.List Int) : Reach (.app sort (ofList xs)) (ofList (isort xs)) := by
+theorem sort_run (xs : _root_.List Int) :
+    Reach (.app sort (ofList xs)) (ofList (isort xs)) := by
   induction xs with
   | nil =>
     refine .step (.betaRec (ofList_val _)) ?_
@@ -603,7 +604,8 @@ theorem type_not_enough : Checks (.lam nil) sortTy := .gen fun _ => .lam nil_sor
 /-! ## The calculus rejects wrong programs -/
 
 /-- An `insert` that always puts the number first. -/
-def badInsert : Expr g (.fn .int (.fn List List)) := .lam (.lam (cons (.var v₁) (.var v₀)))
+def badInsert : Expr g (.fn .int (.fn List List)) :=
+  .lam (.lam (cons (.var v₁) (.var v₀)))
 
 /-- There is no derivation: it would make `[5, 3]` a sorted list. -/
 theorem badInsert_refused : ¬ Checks badInsert insertTy := by

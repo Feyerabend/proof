@@ -209,7 +209,8 @@ def same (Γ : Ctx) (A B : Tm) (hA : SemT Γ A A) (hB : SemT Γ B B) :
   | none => .error fun n => s!"the type is\n    {says n Γ A}\n  but expected\n    {says n Γ B}"
 
 /-- The term that `s` stands for, and its type. -/
-abbrev Typed (Γ : Ctx) (s : Src) := {X : Tm × Tm // s.Erases X.1 ∧ Sem Γ X.1 X.1 X.2}
+abbrev Typed (Γ : Ctx) (s : Src) :=
+  {X : Tm × Tm // s.Erases X.1 ∧ Sem Γ X.1 X.1 X.2}
 
 /-- The same, where a type without a universe has no type. -/
 abbrev Typed' (Γ : Ctx) (s : Src) := {X : Tm × Option Tm // s.Erases X.1 ∧ Valid Γ X.1 X.1 X.2}
@@ -548,16 +549,19 @@ def rules : (s : Src) → Rules s
 def infer (s : Src) : Except Message (Typed' [] s) := (rules s).any []
 
 /-- Does the checker accept the closed term `s`, read as `t`, as an element of `A`? -/
-def Accepts (s : Src) (t A : Tm) : Prop := ∃ h, infer s = .ok ⟨(t, some A), h⟩
+def Accepts (s : Src) (t A : Tm) : Prop :=
+  ∃ h, infer s = .ok ⟨(t, some A), h⟩
 
 /-- The term is the one that was written. -/
 theorem Accepts.erases : Accepts s t A → s.Erases t := fun ⟨h, _⟩ => h.1
 
 /-- What the checker accepts holds in the model. -/
-theorem Accepts.sound : Accepts s t A → Sem [] t t A := fun ⟨h, _⟩ => h.2
+theorem Accepts.sound : Accepts s t A → Sem [] t t A :=
+  fun ⟨h, _⟩ => h.2
 
 /-- The checker accepts no proof of `Empty`. -/
-theorem Accepts.consistent : ¬ Accepts s t empty := fun h => h.sound.consistent
+theorem Accepts.consistent : ¬ Accepts s t empty :=
+  fun h => h.sound.consistent
 
 /-- Nor a proof of any type that evaluates to `Empty`. -/
 theorem Accepts.consistent' (r : Evals A empty) : ¬ Accepts s t A := fun h =>
@@ -569,7 +573,8 @@ theorem Accepts.nat (h : Accepts s t nat) : ∃ k, Computes t k :=
   ⟨k, h⟩
 
 /-- An accepted proof of `Id A a b` shows that `a` and `b` are equal in the model. -/
-theorem Accepts.id (h : Accepts s t (.Id A a b)) : Sem [] a b A := fun σ σ' e =>
+theorem Accepts.id (h : Accepts s t (.Id A a b)) : Sem [] a b A :=
+  fun σ σ' e =>
   (h.sound σ σ' e).id_inv.1.then (h.sound.isTy.id_inv.2 σ σ' e)
 
 end Proof.Lcore

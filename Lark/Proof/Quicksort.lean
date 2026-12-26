@@ -145,8 +145,11 @@ theorem quick_sound {xs : _root_.List Int} (h : Halts (.app quick (ofList xs)) v
 /-! ## The run: the same numbers, and always an answer -/
 
 /-- What `part` computes. -/
-def low (p : Int) (xs : _root_.List Int) := xs.filter fun x => Examples.le x p
-def high (p : Int) (xs : _root_.List Int) := xs.filter fun x => !Examples.le x p
+def low (p : Int) (xs : _root_.List Int) :=
+  xs.filter fun x => Examples.le x p
+
+def high (p : Int) (xs : _root_.List Int) :=
+  xs.filter fun x => !Examples.le x p
 
 theorem split_run {σ : Subst g []} {e : Expr g (.prod a b)} {u w} (hu : IsVal u) (hw : IsVal w)
     (he : Reach (e.subst σ) (.pair u w)) :
@@ -181,7 +184,8 @@ def qs : _root_.List Int → _root_.List Int
   | []     => []
   | p :: t => qs (low p t) ++ p :: qs (high p t)
 termination_by xs => xs.length
-decreasing_by all_goals exact Nat.lt_succ_of_le (List.length_filter_le ..)
+decreasing_by
+  all_goals exact Nat.lt_succ_of_le (List.length_filter_le ..)
 
 theorem quick_run : (xs : _root_.List Int) → Reach (.app quick (ofList xs)) (ofList (qs xs))
   | [] => by
@@ -203,7 +207,8 @@ theorem quick_run : (xs : _root_.List Int) → Reach (.app quick (ofList xs)) (o
       (.app quick (ofList (high p t)))) .app₁ h₁).trans ?_
     exact (Reach.within (C := fun e => .app j' e) (.app₂ hv) (quick_run (high p t))).trans (h₂ _)
 termination_by xs => xs.length
-decreasing_by all_goals exact Nat.lt_succ_of_le (List.length_filter_le ..)
+decreasing_by
+  all_goals exact Nat.lt_succ_of_le (List.length_filter_le ..)
 
 theorem qs_perm : (xs : _root_.List Int) → (qs xs).Perm xs
   | []     => by rw [qs]
@@ -212,7 +217,8 @@ theorem qs_perm : (xs : _root_.List Int) → (qs xs).Perm xs
     exact (List.perm_middle.trans (((qs_perm (low p t)).append (qs_perm (high p t))).cons p)).trans
       ((List.filter_append_perm _ t).cons p)
 termination_by xs => xs.length
-decreasing_by all_goals exact Nat.lt_succ_of_le (List.length_filter_le ..)
+decreasing_by
+  all_goals exact Nat.lt_succ_of_le (List.length_filter_le ..)
 
 /-- The machine halts on `quick(xs)`, for every list. -/
 theorem quick_halts (xs : _root_.List Int) : ∃ v, Halts (.app quick (ofList xs)) v :=

@@ -1,0 +1,4 @@
+turns (join round (<i> round @ ~i))
+turns (join (<i> round @ ~i) (<i> round @ ~i))
+along Z Z (<i> step @ ~i) (inl (succ zero))
+along Bool Bool (<i> turn @ ~i) true

@@ -1,0 +1,19 @@
+:let ua = (\A B e. <i> Glue B [~i → (A, e), i → (B, idEquiv B)]
+  : Π(A : Type). Π(B : Type). Equiv A B → Path Type A B)
+
+:let not = (\b. boolrec (\_. Bool) false true b : Bool → Bool)
+
+:let not_not = (\b.
+    boolrec (\c. Path Bool (not (not c)) c) (<i> true) (<i> false) b
+  : Π(b : Bool). Path Bool (not (not b)) b)
+
+:let turn = (ua Bool Bool
+    (isoToEquiv Bool Bool (not, (not, (not_not, not_not))))
+  : Path Type Bool Bool)
+
+:let along = (\A B p x. transp (<i> p @ i) 0 x
+  : Π(A : Type). Π(B : Type). Path Type A B → A → B)
+
+along Bool Bool turn true
+
+along Bool Bool (<i> Bool) true

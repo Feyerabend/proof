@@ -1,0 +1,9 @@
+:let too_quick = (\n. refl n : Π(n : Nat). Id Nat n zero)
+
+:let no_type = (\x. x x : Nat → Nat)
+
+:let forever = (fix (\p. p) : Empty)
+
+:let itself = (Type : Type)
+
+data Set where set : Π(A : Type). (A → Set) → Set

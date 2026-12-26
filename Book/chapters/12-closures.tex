@@ -1,0 +1,279 @@
+\chapter{Refused, and right anyway}
+
+In chapter~9 the verifier read the code before it ran, and promised that some things could not go wrong. Since then we have been glad each time it said yes. In this chapter it says no to code that has nothing wrong with it, and it has a good reason. We shall prove that the code is safe without its help.
+
+The language is \texttt{lambda/0}\index{lambda/0} from \emph{Growing a Machine}. In it a function is a value like any other. What a program does is defined in \file{Lambda/Proof/Language.lean}, and the programs in this chapter are in \file{Book/Closures.lean}.
+
+\section{Functions as values}
+
+Every function in \texttt{lambda/0} has one parameter, and \texttt{f x} calls \texttt{f} with \texttt{x}. A function that needs two values takes the first, and returns a function that waits for the second:
+
+\code{Book.Closures.add5}
+
+\texttt{add 5} is a function that adds 5 to what it gets. It has been given the name \texttt{add5}, and then it is called with 10. As before, \texttt{rules} follows the rules of the language:
+
+\eval{Book.Closures}{rules add5}
+
+A function can also be an argument. \texttt{twice} takes a function and a value, and calls the function two times:
+
+\code{Book.Closures.twice}
+
+The factorial of 3 is 6, and the factorial of 6 is 720:
+
+\eval{Book.Closures}{rules twice}
+
+In the languages of the last two chapters, a call says which procedure it calls. Its name is there in the text. Here \texttt{f (f x)} says nothing of the kind. Which function \texttt{f} is can only be known when the program runs, and it may be a different one each time.
+
+\section{Which \texttt{n}?}
+
+A function may use names that come from outside it. Then we have to decide what they stand for. In this program there are two \texttt{n}:
+
+\code{Book.Closures.kept}
+
+When \texttt{f} is made, \texttt{n} is 1. When it is called, \texttt{n} is 9. The rules say that the function keeps what it saw when it was made:
+
+\eval{Book.Closures}{rules kept}
+
+That is 9 and 1. So a function is more than its text. It is the text together with the values of the names around it, and that is called a \term{closure}\index{closure}:
+
+\code{Proof.Lambda.Closure}
+
+\texttt{env} is a list of names and their values. The state of a program has a list of all closures that have been made so far, \texttt{funs}, and a value is either a number or a place in that list:
+
+\code{Proof.Lambda.Val}
+
+So two functions with the same text are still two, if they were made at two times. When a function is called, its body is computed with the names in its own \texttt{env}, and the parameter in front of them. The names of the caller do not matter.
+
+\section{A function is a block}
+
+The machine knows nothing of closures\index{closure}. It has numbers and \emph{references}\index{reference} to blocks\index{block}. A block is a row of values on the heap\index{heap}, and \texttt{NEW} makes one. The compiler\index{compiler, for functions as values} makes a block for each function. The first field is the address of the code, and the others are the values that the function needs from outside.
+
+A call puts the function on the stack, and then the argument. \texttt{OVER} copies the function, \texttt{GETF} takes field 0 out of its block, and then comes the instruction that is new to us. \texttt{CALLI}\index{\texttt{CALLI}} is like \texttt{CALL}, but the address is not in the code. It is on the stack. The 2 says that the function gets two values, which are its own block and the argument.
+
+This is the whole code for \texttt{add5}:
+
+\eval{Book.Closures}{columns (read add5).compile}
+
+The first six instructions make the block of \texttt{add}. It has one field, with the address 37. The code at 37 is what runs when \texttt{add} gets its \texttt{x}. It makes a block with two fields: the address 53, and the value of \texttt{x}. The code at 53 is \texttt{x + y}. It takes \texttt{x} from the block and \texttt{y} from the stack. The two calls are at 17 and 27.
+
+\section{Two kinds of values}
+
+Now the program and the machine have different things in their hands. The program has \emph{function~2}, and the machine has a reference\index{reference} to \emph{block~3}\index{block}. In the earlier chapters a value was a number on both sides, and we could say that they were equal. Here we have to say what it means that they are the same.
+
+Let us look at \texttt{twice} when it is done. \texttt{functions} shows the closures\index{closure} that the program has made, and \texttt{blocks} shows the blocks of the machine:
+
+\eval{Book.Closures}{functions twice}
+
+\eval{Book.Closures}{blocks twice}
+
+They were made in the same order, one block for each function. The first block has number 1 and the first function has number 0, so the pairs are easy to find:
+
+\begin{center}
+% alt: Three functions to the left and three blocks to the right. Function 0, fun f, goes with block 1, which has the address 49. Function 1, fun n, goes with block 2, which has the address 65 and a reference to block 2 itself. Function 2, fun x, goes with block 3, which has the address 96 and a reference to block 2.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small},
+  cell/.style={draw,minimum width=10mm,minimum height=7mm,font=\ttfamily\small},
+  fun/.style={draw,rounded corners=2pt,minimum width=26mm,minimum height=7mm,font=\ttfamily\small}]
+\node at (0,0.9) {the program};
+\node at (5.0,0.9) {the machine};
+\node[fun] (f) at (0,0) {0: fun f};
+\node[fun] (g) at (0,-1.4) {1: fun n};
+\node[fun] (h) at (0,-2.8) {2: fun x};
+\node[cell] (a) at (4.5,0) {49};
+\node[cell] (b) at (4.5,-1.4) {65};
+\node[cell] (c) at (5.5,-1.4) {};
+\node[cell] (d) at (4.5,-2.8) {96};
+\node[cell] (e) at (5.5,-2.8) {};
+\node[anchor=east,font=\footnotesize] at (3.95,0.2) {1};
+\node[anchor=east,font=\footnotesize] at (3.95,-1.2) {2};
+\node[anchor=east,font=\footnotesize] at (3.95,-2.6) {3};
+\draw[dashed] (f) -- (a);
+\draw[dashed] (g) -- (b);
+\draw[dashed] (h) -- (d);
+\fill (c) circle (1.3pt);
+\fill (e) circle (1.3pt);
+\draw[->] (c.center) -- (6.7,-1.4) -- (6.7,-0.65) -- (4.5,-0.65) -- (b.north);
+\draw[->] (e.center) -- (5.5,-1.75);
+\end{tikzpicture}
+\end{center}
+
+\texttt{fact} uses its own name, so its block has a reference to itself. The third function was made by \texttt{twice fact}. It needs \texttt{f}, and \texttt{f} is \texttt{fact}.
+
+The dashed lines are what the proof needs. For a single value it is this:
+
+\code{Proof.Lambda.Val.value}
+
+And for all functions at once:
+
+\code{Proof.Lambda.Made}
+
+There are as many blocks as functions. For function \texttt{r}, with the closure \texttt{c}, there is a position \texttt{t} where the code of the function stands. Block \texttt{r + 1} has \texttt{t} in its first field, and then the value of each name that the function uses from outside. The names are looked up in \texttt{c.env}, so it is the old values that are there.
+
+The state of the program and the state of the machine are the same if this holds, if the machine is at the right place in the code, and if the same has been printed. As usual we show that it holds at the start, and that every step keeps it.
+
+One thing makes that easy. No block is ever changed once it has been filled. A new function adds a block and leaves the others alone, so all pairs that we have stay pairs. In a language where the program could write in its blocks, this would have been the hard part.
+
+\section{What a call needs}
+
+Follow the proof to a \texttt{CALLI}\index{\texttt{CALLI}}. The program calls some function \texttt{r}. We do not know which, and need not know. The machine has a reference to block \texttt{r + 1} on the stack. By \texttt{Made}, the first field of that block is a position where the code of the function stands. So that is where the machine goes, and the program goes on with the body of the same function. The block is local~0 and the argument is local~1, and those are the places where the code looks for its names.
+
+Then we have the same theorem as for the other languages. This is the direction from the machine to the program:
+
+\statement{Proof.Lambda.compile_backward}
+
+What the code prints, the program prints. If the code stops, the program stops for the same reason, or the machine is full. There is no condition except \texttt{Ok}, which says that every name is defined.
+
+Programs in \texttt{lambda/0}\index{lambda/0} have no types, so they may do things that make no sense. This one calls the number 5:
+
+\code{Book.Closures.five}
+
+\eval{Book.Closures}{rules five}
+
+The argument is computed first, so 3 is printed. The code stops for the same reason, when \texttt{GETF} finds a number where there should be a reference. There are three ways for a program to trap\index{trap}, and no more:
+
+\statement{Proof.Lambda.trap_why}
+
+It has divided by zero, or used a function where a number was needed, or called a number.
+
+\section{The verifier says no}
+
+Now we give the code to the verifier\index{verifier}:
+
+\eval{Book.Closures}{look (read add5).compile}
+
+It goes through the code and keeps count of how many values there are at each instruction. At a \texttt{CALL} it reads the address and goes there too. At 17 there is no address to read. So it cannot find out how many values the function takes, or whether there is a function at all.
+
+It is right to stop. Here is another program, written by hand:
+
+\eval{Book.Closures}{columns hidden}
+
+It puts 5 on the stack. Then it makes a block with the address 22, and calls it with 7, just as the compiler would have done. But the code at 22 is no honest function. It throws away its block, and then adds two values when it has only one left. The machine with checks sees it:
+
+\eval{Book.Closures}{go hidden}
+
+Without the checks, it takes the 5 that belongs to the caller:
+
+\eval{Book.Closures}{bare hidden}
+
+This is the thief from chapter~9. There the verifier caught it at the \texttt{ADD}. Now the way to the \texttt{ADD} goes through a block, and this is what the verifier says:
+
+\eval{Book.Closures}{look hidden}
+
+Those are the same words as for \texttt{add5}, even at the same position. One of the two programs is right and the other steals, and the verifier cannot tell them apart. If it let \texttt{CALLI}\index{\texttt{CALLI}} through, it would let the thief through.
+
+So which programs in \texttt{lambda/0} does it accept? Those that never make a call, as far as it can see. \texttt{calls} looks for a call in a program, but not in the bodies of its functions:
+
+\code{Proof.Lambda.Exp.calls}
+
+\statement{Proof.Lambda.accepted_iff}
+
+\texttt{need} is how many values the program may have on the stack, and \texttt{limit} is 256. The theorem goes in both directions, which we did not have for \texttt{basal/0}\index{basal/0}. A program with a call only in the body of a function is accepted, since nobody calls that function, and the verifier never gets there. A program that calls one of its functions is refused\index{refusing what is right}, every time.
+
+\section{Safe all the same}
+
+In chapter~9 we divided the traps\index{trap} in two. Some are \texttt{early}: too few values on the stack, a jump out of the code, a call with too few arguments. The verifier rules them out, and the machine without checks no longer looks for them. The others, such as division by zero, are always checked.
+
+If the code from the compiler never makes an early trap, it does not need the verifier. And that we already know. The proof takes four lines:
+
+\code{Proof.Lambda.lambda_safe}
+
+Take the cases one by one. Suppose that the machine has trapped, for the reason \texttt{w}. By \texttt{compile\_backward} there are three cases. The machine is still running, which it is not. Or the program has trapped for the same reason. Then it is one of the three in \texttt{trap\_why}, and none of them is early. Or the machine is full, and that is not early either.
+
+We proved that the code is \emph{right}, and that was not about safety. But code that is right does what the program does. No program can take too much from the stack, for a program has no stack. So the code cannot do it either.
+
+If none of the checks ever says stop, it makes no difference whether they are there:
+
+\statement{Proof.Lambda.lambda_same}
+
+After any number \texttt{k} of steps, the two machines have come to the same state. (\texttt{unchecked} only says that the state now belongs to the machine without checks.) This is for every program that is \texttt{Ok}, also those that need more than 256 values, for that trap is always checked. Put it together with the refusal, and we have what the title of the chapter says:
+
+\statement{Book.Closures.refused_and_safe}
+
+And the answer is right:
+
+\statement{Book.Closures.halted_right}
+
+\eval{Book.Closures}{bare (read add5).compile}
+
+\section{One code, or one compiler}
+
+We now have two ways to trust some code\index{compiler, for functions as values}. They ask different questions, and it is worth putting them side by side.
+
+The verifier looks at \emph{one} code. It does not care where the code comes from. It may be written by hand, or by an enemy. If the answer is yes, the code is safe, but we know nothing about whether it does what anybody wanted. And it must read all codes with the same eyes, so there are good ones that it does not understand.
+
+The proof is about \emph{one compiler}. It never looks at any code. It covers every program that anyone will ever write in the language, and says both that the code is safe and that it is right. But it knows only the code that this compiler makes, and has nothing to say about \texttt{hidden}.
+
+The proof can say more because it knows more. In the code there is a number in a block, and nothing says what it is for. In the proof, \texttt{Made} says that it is the position of a function. That was known to the compiler, and it is lost in the code. No verifier that reads only the code gets it for free.
+
+Does this mean that a machine can leave out the checks for \texttt{lambda/0}? Only if it knows who made the code. A machine that is handed a file with numbers does not. Somebody may say that it comes from the compiler, but the thief would say so too. If the machine makes the code itself, from the text of the program, and runs it at once, then the theorem is about just that code. Otherwise it has to check. The verifier was not wrong to say no. It was asked by someone who did not know more.
+
+\section{What we know now}
+
+\begin{status}
+Proved & For every program in \texttt{lambda/0} where all names are defined: the code does what the program does, or stops because the machine is full. It never fails a check that the verifier is there to make, so all this holds without the checks too. The verifier refuses the code if there is a call outside the bodies of the functions. If there is none, and the program needs at most 256 values, it accepts it.\\[3pt]
+Tested & That the text is read as it should be, and that the code is the same as from the compiler in \emph{Growing a Machine}. This was compared on the programs in that book, on 2000 made at random, and on 2000 with faults put in.\\[3pt]
+Assumed & That the rules say what you mean, and that the machine in C does what the model does. The one in C also uses the room of old blocks again, when nothing refers to them any more. The model never does that, so there the theorems say nothing.\\
+\end{status}
+
+Until now one thing has happened at a time. A function was called, and the caller waited. In the next chapter several parts of a program take turns, each with its own stack, and the question is what one of them can do to another.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+Only the fourth needs a proof. For the others, make a file of your own that begins with \texttt{import Book.Closures}. The answers follow, and are also in \file{Book/ClosuresAnswers.lean}.
+
+\exercise{Two from one}\label{ex:both} Write a program that makes both \texttt{add 1} and \texttt{add 2}, and calls them. How many blocks will there be, and how many different addresses? Guess before you try \texttt{blocks}.
+
+\exercise{The same function}\label{ex:same} \texttt{=} can compare two functions. Is \texttt{fun x -> x} equal to another \texttt{fun x -> x}? Is a function equal to itself, under another name? Say what the machine compares.
+
+\exercise{Yes or no}\label{ex:which} Write a program with a call that is accepted, one with a call that is never made but is refused anyway, and one that is accepted although it gives a function a second name and uses it. \texttt{verify} gives the answer.
+
+\exercise{No other trap}\label{ex:trapped} Prove that if the machine without checks traps, then it is full, or the reason is one of the three in \texttt{trap\_why}. Begin as in \texttt{halted\_right}.
+
+\exercise{Round and round}\label{ex:forever} Write a function that only calls itself, and call it. What do the rules say, and what does the machine say, with the checks and without? Why does that not go against \texttt{lambda\_backward}?
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:both}{Two from one} Three blocks and two addresses:
+
+\code{Book.Closures.both}
+
+\eval{Book.Closures}{blocks both}
+
+The first block is \texttt{add} itself. The other two have the same code and different values of \texttt{x}. The text of the function is in the program once, so its code is there once, but the function is made twice.
+
+\answer{ex:same}{The same function} Two functions are equal only if they were made at the same time:
+
+\code{Book.Closures.same}
+
+\eval{Book.Closures}{rules same}
+
+The machine compares two references, and they are equal if they lead to the same block. That two functions always give the same answer is something it cannot find out. The rules had to say the same, or the compiler would not have been right.
+
+\answer{ex:which}{Yes or no} In the first, the calls are in the body of a function that nobody calls. In the second, the call is in the part of a choice that is never taken:
+
+\code{Book.Closures.first}
+
+\code{Book.Closures.second}
+
+\code{Book.Closures.third}
+
+\eval{Book.Closures}{[first, second, third].map fun t => (verify (read t).compile).isOk}
+
+The verifier does not compute the condition, so it has to look at both parts. In the third, a function is made, named and compared, but it is not called.
+
+\answer{ex:trapped}{No other trap} The same three cases once more. Now it is the first that cannot be, and the third that says that the machine is full:
+
+\code{Book.Closures.trapped_right}
+
+\answer{ex:forever}{Round and round} By the rules it never ends:
+
+\code{Book.Closures.forever}
+
+\eval{Book.Closures}{rules forever}
+
+\eval{Book.Closures}{machine forever}
+
+\eval{Book.Closures}{bare (read forever).compile}
+
+Each call leaves something on the stack, and in the end it is full. That check is always made, so both machines stop at the same place. In \texttt{lambda\_backward} it is the last case, \texttt{Full}.

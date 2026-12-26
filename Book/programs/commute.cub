@@ -1,0 +1,10 @@
+:let and = (\a b. boolrec (\_. Bool) b false a : Bool → Bool → Bool)
+
+:let and_comm = (\a b.
+    boolrec (\a. Path Bool (and a b) (and b a))
+      (boolrec (\b. Path Bool b (and b true))
+        (<i> true) (<i> false) b)
+      (boolrec (\b. Path Bool false (and b false))
+        (<i> false) (<i> false) b)
+      a
+  : Π(a : Bool). Π(b : Bool). Path Bool (and a b) (and b a))

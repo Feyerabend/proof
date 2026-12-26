@@ -1,0 +1,331 @@
+\chapter{Sorted is not enough}
+
+Here is the shortest sort there is:
+
+\begin{center}
+\texttt{fn nothing(xs) = Nil}
+\end{center}
+
+It always answers with the empty list. The empty list is in order, for there is nothing in it that could be out of order. So this program keeps the promise that its answer is sorted, and we can prove that it does.
+
+Nobody would use it, of course. But what is it that we have forgotten to say? In this chapter we say it, prove it for two real sorts, and then ask whether we have forgotten something else.
+
+The code is in \file{Book/Sorted.lean}. The programs in the model, and most of the proofs, are in \file{Lists.lean} and \file{Quicksort.lean} in \file{Lark/Proof}.
+
+\section{A sort in Lark}
+
+A list in Lark\index{Lark} is either \texttt{Nil}, which is empty, or \texttt{Cons(h, t)}, where \texttt{h} is the first element, the \term{head}\index{head, of a list}, and \texttt{t} is the list of all the others, the \term{tail}\index{tail, of a list}. With \texttt{match} we ask which of the two it is.
+
+\source{Book/programs/sorting.lark}
+
+\texttt{insert} puts a number into a list that is in order already, in front of the first number that is not smaller. \texttt{sort} sorts the tail first, and then inserts the head. This is called \term{insertion sort}\index{insertion sort}, and it is how many people sort a hand of cards.
+
+The types say that a list of numbers goes in and a list of numbers comes out. That is true of a great many programs. We should like a type that says more.
+
+\section{A type for sorted lists}
+
+In chapter~14 a type\index{types} could promise\index{promise, of a type} something about a number, such as \texttt{v >= n}. For a list to be in order is a promise about many numbers, and how they stand to each other. How can we put that in a type?
+
+We go through the list from the front, and at each place carry a number with us: the least that may come next. Here it is said about a list in Lean:
+
+\code{Proof.Lark.Lists.Sorted}
+
+(\texttt{\_root\_.List} is the ordinary list in Lean. The longer name is needed in this file, where \texttt{List} is the type of lists in Lark.) An empty list is sorted\index{sorted lists} from \texttt{n}, whatever \texttt{n} is. Another list is so if its head is at least \texttt{n}, and the tail is sorted \emph{from the head}. The bound moves along with us:
+
+\begin{center}
+% alt: A list of four boxes with the numbers 1, 1, 2 and 3. Below each box stands what is asked of the number in it: 0 is at most 1, 1 is at most 1, 1 is at most 2, 2 is at most 3. A bent arrow leads from each number to the bound for the next one.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small}]
+\foreach \n/\x/\v/\b in {1/0/1/0,2/2.6/1/1,3/5.2/2/1,4/7.8/3/2} {
+  \node[draw,minimum width=1cm,minimum height=.7cm] (v\n) at (\x,1.3) {\v};
+  \node (b\n) at (\x,0) {$\b \le \v$};
+}
+\draw (v1) -- (v2) -- (v3) -- (v4);
+\foreach \a/\b in {1/2,2/3,3/4} {
+  \draw[->] (v\a.south east) to[bend left=12] ([xshift=-3mm]b\b.north);
+}
+\end{tikzpicture}
+\end{center}
+
+In the model there is a type that says the same, and we write it \texttt{sorted n}. There is a simpler one as well, \texttt{atLeast n}, where each number is at least \texttt{n} and nothing is said about the order. With these two, the functions can promise more:
+
+\begin{center}
+\begin{tabular}{@{}l@{\quad}l@{}}
+\texttt{insert} & \texttt{for all n, \{x | n <= x\} -> sorted n -> sorted n}\\
+\texttt{sort} & \texttt{for all n, atLeast n -> sorted n}\\
+\end{tabular}
+\end{center}
+
+Read the second line like this. Pick any number \texttt{n}. If nothing in the list is below it, then the answer is in order, and nothing in the answer is below it either. The number is not an argument of the program, which never gets to see it. It is only there in the type. And for a given list there is always such a number, so \texttt{sort} may be used on any list.
+
+\section{Why insert has its type}
+
+The interesting place is the call that \texttt{insert} makes to itself, in \texttt{Cons(h, insert(x, t))}. The list we were given is sorted from \texttt{n}, so \texttt{n <= h}, and \texttt{t} is sorted from \texttt{h}. The answer is to be sorted from \texttt{n}. Since \texttt{h} comes first, what follows must be sorted from \texttt{h}.
+
+So here we use the promise of \texttt{insert} not for \texttt{n}, but for \texttt{h}. We may do that, since it holds for all numbers. But then we owe something, too: \texttt{x} must be at least \texttt{h}. And so it is, for we are in the \texttt{else} of \texttt{if x <= h}.
+
+Without that test it would not do. Here is an \texttt{insert} that puts the number first without looking:
+
+\code{Proof.Lark.Lists.badInsert}
+
+In the model a variable is a number that says how many names back to look, so \texttt{v₁} is \texttt{x} and \texttt{v₀} is \texttt{xs}. This one has not got the type:
+
+\statement{Book.Sorted.first_refused}
+
+If it had, it would have made \texttt{[5, 3]} from 5 and \texttt{[3]}, and the promise says that this is a sorted list. So the type is not an empty one. It can tell a right \texttt{insert} from a wrong one.
+
+For \texttt{sort} there is hardly anything left to do. The tail is sorted from \texttt{n} because we use the promise on a shorter list, the head is at least \texttt{n}, and \texttt{insert} does the rest:
+
+\statement{Book.Sorted.sort_type}
+
+\section{What the type tells us}
+
+Now for what we get. First we need a word for what a program does with a list. \texttt{ofList} writes a list from Lean as a program in Lark, and \texttt{elems} reads the numbers out of the answer:
+
+\code{Book.Sorted.Gives}
+
+Then we can say what it means that the answers are in order\index{sorted lists}. \texttt{Pairwise} says that something holds between each element and every one that comes after it:
+
+\code{Book.Sorted.InOrder}
+
+And every program with the type does this:
+
+\statement{Book.Sorted.in_order}
+
+It is the theorem from chapter~14, that a type keeps its promise, and the one from chapter~15, that the machine does the same as the rules. Notice what is \emph{not} there. The theorem does not mention \texttt{sort}. It holds for any \texttt{f} at all that has the type.
+
+\section{Others with the same type}
+
+So let us see what else has it. Here is \texttt{nothing} again, together with three more:
+
+\source{Book/programs/others.lark}
+
+They all look a little like a sort. \texttt{once} is \texttt{sort} with another way to insert: a number that is there already is not put in again. In \texttt{level}, too, only the inserting is different. It throws away the number it was given, and writes the first one in the list twice instead. We run them all on the same list:
+
+\eval{Book.Sorted}{tryAll five [3, 1, 2, 1]}
+
+One of the five is a sort\index{sorted lists}. And here are the other four\index{theorem that says too little}:
+
+\statement{Book.Sorted.nothing_type}
+
+\statement{Book.Sorted.forever_type}
+
+\statement{Book.Sorted.once_type}
+
+\statement{Book.Sorted.level_type}
+
+They have the same type as \texttt{sort}, so each keeps the same promise. For \texttt{forever} it is as in chapter~14: it promises something about its answers, and there are none.
+
+This is no fault in the types. Each of these programs does what its type says. The fault is that we asked for a sorted list, and got one.
+
+\section{Saying the rest}
+
+What should we have asked for? A sort should give back the numbers it got. Not only the same kinds of numbers, for \texttt{once} does that, but each of them equally many times. In Lean this is called \texttt{Perm}, which is short for \term{permutation}\index{permutation}. Two lists are permutations of each other if one can be got from the other by moving its elements about. It comes to the same as counting:
+
+\statement{Book.Sorted.perm_count}
+
+And there has to be an answer. That makes three things:
+
+\code{Book.Sorted.SameNumbers, Book.Sorted.Answers, Book.Sorted.Sorts}
+
+Do we need all three? A good way to find out is to look for a program that has two of them and not the third. We have such programs already, if we add one that gives back the list as it was:
+
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & An answer & In order & The same numbers\\
+\midrule
+\texttt{sort} & yes & yes & yes\\
+\texttt{forever} & \textbf{no} & yes & yes\\
+\texttt{same} & yes & \textbf{no} & yes\\
+\texttt{nothing} & yes & yes & \textbf{no}\\
+\texttt{once} & yes & yes & \textbf{no}\\
+\texttt{level} & yes & yes & \textbf{no}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+It may look odd that \texttt{forever} has two of them. But they speak only of answers that come, and nothing that never comes can be wrong. Each \textbf{no} is a theorem, such as this one:
+
+\statement{Book.Sorted.level_fails}
+
+For that it is enough to run the program once. From \texttt{[1, 2]} it gives \texttt{[2, 2]}. To show that something does \emph{not} hold for all lists we need only one list, and here a test is a proof. The exception is \texttt{forever}, for no run can show that an answer never comes. There the proof is that one step leads back to the same call, as with \texttt{loop} in the last chapter. Not every \emph{yes} is a theorem, though. That \texttt{once} and \texttt{level} always have an answer we have only seen in a few runs.
+
+\section{Following the run}
+
+Now we have to prove the other two things for \texttt{sort}. Our type cannot help us, for if it could, it would have stopped \texttt{nothing}. So we do it in another way, and follow the program step by step.
+
+First we write down, in Lean, what we believe that it computes:
+
+\code{Proof.Lark.Lists.ins, Proof.Lark.Lists.isort}
+
+This looks like the program written once more, but there is a difference. The program in Lark is run by a machine, with steps and frames, and might go on for ever. A function in Lean has a value, and nothing more. Then we show that the first leads to the second:
+
+\statement{Proof.Lark.Lists.sort_run}
+
+The proof is by induction on the list, and in each case it goes through what the rules do: enter the function, choose a branch in the \texttt{match}, take out the head and the tail. It is long to write and has no surprises. From it we get this:
+
+\statement{Book.Sorted.sort_gives}
+
+From left to right it says that no other answer is possible, and from right to left that this one does come. So \texttt{sort} has an answer for each list, and one of our two things is done.
+
+The other one no longer has anything to do with Lark. It is about two short functions on lists:
+
+\code{Book.Sorted.ins_same, Book.Sorted.isort_same}
+
+In the first there are three cases. If the list is empty, or if \texttt{x} is put first, both sides are the same list. Otherwise \texttt{x} goes in further back, behind \texttt{h}. By the induction we may think of it as standing right after \texttt{h}, and then \texttt{swap} lets the two change places.
+
+Now we have it all:
+
+\code{Book.Sorted.sort_sorts}
+
+The order comes from the type, and the rest from following the run. It would have been possible to get the order from \texttt{isort} as well, and the third exercise does that. What the type gave us was that we did not have to know what the program computes, only that each part keeps its promise to the next.
+
+\section{Have we forgotten something else?}
+
+Once we were wrong about what to ask for. How do we know that we are not wrong again?
+
+Often there is no way to know. A specification says what we want, and nobody can prove that we want the right thing. We can read it carefully and try it on examples, as we did just now. But for a sort there is a better answer. Suppose that there are two lists, both in order, with the same numbers. Then the smallest number must come first in both, then the next one, and so on:
+
+\statement{Book.Sorted.one_way}
+
+So for each list there is only one right answer. It follows that all programs that sort give the same answers:
+
+\statement{Book.Sorted.same_answers}
+
+This is a theorem about the \emph{specification}. It says that there is no room left in it. Any \texttt{f} that passes gives just the answers that \texttt{sort} gives, and no strange program can get past, however clever it is. Whatever else we might want to say about the answers follows from what we have said already.
+
+It is not always so. The promise of \texttt{max} in chapter~14 left room for other answers until we made it exact. And here it depends on our lists being lists of \emph{numbers}. One 1 is as good as another. If we sort people by age, two of the same age can come in either order, and both answers are right. Then we have to decide whether that matters to us, and if it does, say so.
+
+\section{Another sort}
+
+Let us use this. Here is \term{quicksort}\index{quicksort}:
+
+\source{Book/programs/quick.lark}
+
+It takes the first number \texttt{p}, and splits the others in two: those that are at most \texttt{p}, and those that are greater. It sorts each part by itself, and puts them together with \texttt{p} in between.
+
+The order is again a matter of types. This time a list has to have a bound from above as well, for nothing on the left of \texttt{p} may be greater than \texttt{p}. If \texttt{join} is not told that, it cannot be given a type (\lean{Proof.Lark.Lists.join\_needs\_upper}).
+
+But what about an answer? \texttt{sort} called itself on the tail, which is a part of the list it was given. Such a program must come to an end. \texttt{quick} calls itself on two \emph{new} lists, which \texttt{part} has made. If \texttt{part} could make a list longer, there would be no end to it. This is what we believe that \texttt{quick} computes:
+
+\code{Proof.Lark.Quicksort.low, Proof.Lark.Quicksort.high, Proof.Lark.Quicksort.qs}
+
+\texttt{low} and \texttt{high} pick numbers from the list, so they never make it longer. \texttt{Examples.le x p} is true when \texttt{x <= p}. The lines at the end tell Lean what gets smaller, which is the length, and why. Without them Lean does not accept the function. It wants to be sure that it has a value.
+
+The rest is as before:
+
+\code{Book.Sorted.quick_sorts}
+
+And now we need not compare the two programs. They have nothing in common, except that both do what a sort should do. That is enough:
+
+\statement{Book.Sorted.agree}
+
+\section{What is still not said}
+
+There is nothing more to say about the answers. But a program is more than its answers. \texttt{costs} counts the steps of the machine for lists with 10, 20, 40 and 80 numbers. First for numbers that are in order already:
+
+\eval{Book.Sorted}{costs rising}
+
+Here \texttt{sort} is quick. Each number is put in front at once, and it takes 64 steps for each. The other one is slow, in spite of its name. The first number is the smallest, so one part is empty and the other has all the rest. The work gets almost four times as large when the list gets twice as long.
+
+When the numbers come in falling order, both are slow:
+
+\eval{Book.Sorted}{costs falling}
+
+With the numbers mixed, \texttt{quick} wins when the list is long enough:
+
+\eval{Book.Sorted}{costs mixed}
+
+By our theorem the two are the same, and here they are not. The specification speaks of the answer and not of the work. If the work matters to us, it has to be put in, and that would be a theorem of another kind.
+
+\section{What a file can say}
+
+So far, we have made the types by hand in the model. In chapter~14 a checker read a file in Lark and did the work for us. Can it do that here?
+
+Not for \texttt{sorted n}. That type lives in the model, and there is no way to write it in Lark. But Lark has something else, called a \term{measure}\index{measure, in a Lark file}. It is a simple function on lists that may be used in a promise. One that says whether a list is in order must look at two numbers at a time, and that is more than our checker can take. But it can take one that gives the length:
+
+\source{Book/programs/lengths.lark}
+
+The checker says:
+
+\eval{Book.Sorted}{verdicts (include_str "programs/lengths.lark")}
+
+Now \texttt{nothing} is stopped, and we did not have to prove a thing. \texttt{once} would have been stopped too, for its answer can be shorter. But \texttt{same}, which does nothing, gets through. And so does \texttt{level}:
+
+\source{Book/programs/levels.lark}
+
+\eval{Book.Sorted}{verdicts (include_str "programs/levels.lark")}
+
+A list can have the right length and be wrong in every other way.
+
+This is what it is like most of the time. The types are cheap: we write a line, and get a verdict at once, for all lists. What they can say is limited. To say all of it took a theorem, and someone who proved it. It is a good thing to have both, and to know which of the two we have.
+
+\section{What we know now}
+
+\begin{status}
+Proved & A program with the type of \texttt{sort} gives only lists that are in order. \texttt{nothing}, \texttt{forever}, \texttt{once} and \texttt{level} have that type and do not sort. \texttt{sort} and \texttt{quick} always give an answer, and it is the numbers they got, in order. All programs that do so give the same answers.\\[3pt]
+Tested & How many steps the two sorts take, that \texttt{once} and \texttt{level} have answers, and what the checker says about the files.\\[3pt]
+Assumed & That the programs in the model are the ones we showed in Lark.\\
+\end{status}
+
+Look at the last line. All that is proved in this chapter is about programs in the model, where \texttt{x} is called \texttt{v₁}. They were written by hand, next to the text in Lark. If we have made a slip, we have proved something about another program than the one in the file. In the next chapter we go the whole way, from the file to the verdict, and see how much of it can be proved.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The second, the third and the last need a proof. For the first and the fourth, make a file of your own that begins with \texttt{import Book.Sorted}. The answers follow, and are also in \file{Book/SortedAnswers.lean}.
+
+\exercise{All of them alike}\label{ex:alike} What do \texttt{sort} and \texttt{quick} cost on a list where all numbers are the same? Think first, and compare with the three tables. Then ask \texttt{costs}.
+
+\exercise{In order already}\label{ex:already} Prove that a program that sorts gives a list back unchanged, if it is in order already. Do not look at how any program works.
+
+\exercise{Without the types}\label{ex:untyped} Prove that \texttt{isort xs} is in order, for all \texttt{xs}, using only the definitions of \texttt{ins} and \texttt{isort}. You may use \texttt{ins\_same}.
+
+\exercise{The right total}\label{ex:total} Write a measure \texttt{total} that adds up the numbers in a list. Let \texttt{insert}, \texttt{sort} and \texttt{copy} promise both the right length and the right total. What does the checker say? Then find a list that is not in order, for which \texttt{level} gives an answer that is in order, has the right length and the right total, and is still wrong.
+
+\exercise{Each number once}\label{ex:once} \texttt{once} is a bad sort, but perhaps a good program for something else. Say in Lean what it should do. Does your specification leave any room? Prove that two programs that fulfil it give the same answers.
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:alike}{All of them alike}
+
+\eval{Book.Sorted}{costs alike}
+
+For \texttt{sort} it is the best case, just as when the numbers are in order. They \emph{are} in order, and \texttt{x <= h} holds at once. For \texttt{quick} the costs are the very same as for falling lists. There, too, all the others are at most \texttt{p}, so they end up in the same part.
+
+\answer{ex:already}{In order already} The list itself is a right answer, and there is only one:
+
+\code{Book.Sorted.already}
+
+This now holds for \texttt{sort}, for \texttt{quick}, and for sorts that nobody has written yet.
+
+\answer{ex:untyped}{Without the types}
+
+\code{Book.Sorted.ins_order, Book.Sorted.isort_order}
+
+When \texttt{x} goes in behind \texttt{k}, we must know that \texttt{k} is not greater than anything that follows. What follows is \texttt{ins x t}, and \texttt{ins\_same} tells us which numbers that has: \texttt{x} and those in \texttt{t}. The type did not need this, for there the bound was carried along.
+
+\answer{ex:total}{The right total}
+
+\source{Book/programs/totals.lark}
+
+\eval{Book.Sorted}{verdicts (include_str "programs/totals.lark")}
+
+\texttt{copy} is stopped, and with it \texttt{level}. \texttt{same} would still get through, since nothing is said about the order. As for the list, \texttt{level} repeats the last number, so we need one where the last number is the average:
+
+\eval{Book.Sorted}{tryAll [("level", level)] [1, 3, 2]}
+
+So the length, the total and the order together are not enough either, if we only look at one answer. We could add the sum of the squares, and there would be some other list. To count each number is the only thing here that never fails.
+
+\answer{ex:once}{Each number once} There should be an answer, each number should be less than those after it, and a number should be in the answer exactly when it is in the list:
+
+\code{Book.Sorted.SortsOnce}
+
+It leaves no room:
+
+\code{Book.Sorted.once_agree}
+
+If each number is less than the next, none is there twice. Then two lists with the same members are permutations\index{permutation} of each other, and the rest is as in the chapter. That \texttt{once} does fulfil it we have not proved. To do so, we would follow its run as we did for \texttt{sort}. But \texttt{sort} does not:
+
+\statement{Book.Sorted.sort_not_once}

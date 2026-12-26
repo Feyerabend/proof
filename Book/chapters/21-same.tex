@@ -1,0 +1,288 @@
+\chapter{When equal things are the same}
+
+A lamp is on or off, and we write it as a Boolean. We say that \texttt{true} means on. Someone else says that \texttt{true} means off. It makes no difference, as long as each keeps to their own way. Everything that one of us can say about lamps, the other can say too. To go between the two we use \texttt{not}.
+
+But the programs look different. Two lamps are both on. With our way of writing that is \texttt{and}. With the other it is \texttt{or}: the answer is \texttt{true}, for ``no'', if one of the two is \texttt{true}, for ``off''. We have proved that \texttt{and} gives the same answer whichever lamp comes first. Must the other prove it again, for \texttt{or}?
+
+In ordinary mathematics one says that the two ways are the same, and leaves it at that. In this chapter we ask what it would take to say so to a machine. The answer is an equality that one can walk along. It can be made to work, but Lean cannot be the judge of it.
+
+The code is in \file{Book/Same.lean}, and the small files with proofs are in \file{Book/programs}. The proofs about Lean and lcore are in \file{Lcore/Proof}, and the kernel that we meet halfway through is in \file{Lcore/Cubical}.
+
+\section{By hand}
+
+Two types hold the same if there is a function each way, and each undoes the other:
+
+\code{Proof.Identity.Iso}
+
+Our two ways to write a lamp are such a pair. The type is \texttt{Bool} both times, and \texttt{not} goes both ways:
+
+\code{Proof.Identity.notIso}
+
+Now a function can be moved. If \texttt{f} takes two values in \texttt{A} and gives a third, we get one that does the same for \texttt{B}. Go back to \texttt{A} with both values, use \texttt{f}, and go over to \texttt{B} with the answer:
+
+\code{Book.Same.move}
+
+It makes \texttt{or} out of \texttt{and}:
+
+\statement{Book.Same.move_and}
+
+And the theorem can be moved too. If the order does not matter for \texttt{f}, it does not matter for the function that was moved:
+
+\code{Book.Same.move_comm}
+
+\code{Book.Same.or_comm}
+
+So the other does not have to start again. But we do. \texttt{move} is for functions with two arguments, and \texttt{move\_comm} is for one claim about them. For the next kind of function we have to write a new \texttt{move}, and for the next claim a new theorem. Each time it is clear how it should go, and each time someone has to do it.
+
+For things that are \emph{equal} we never have to do that. If \texttt{A} is equal to \texttt{B}, then whatever is true of \texttt{A} is true of \texttt{B}, and one short proof is enough for every claim \texttt{P} there is:
+
+\code{Book.Same.carry}
+
+It would be good if two types that hold the same were equal.
+
+\section{Why Lean says no}
+
+Let us simply assume it, and see what happens. We need an equality to assume it of. This one says that there is one way for two things to be equal, and that is to be the same thing:
+
+\code{Proof.Identity.Id}
+
+It is a type and not a claim, so that we can compute with it. If two types are equal, a value can be moved from one to the other:
+
+\code{Proof.Identity.transport}
+
+There is only the case \texttt{refl}. There the two types are the same, and the function that does nothing will do.
+
+Then the assumption. It has two parts. \texttt{ua}\index{\texttt{ua}} says that types that hold the same are equal. \texttt{beta} says that this equality moves the values in the way we asked for: to move \texttt{a} is to use \texttt{e.to}. The first is called \term{univalence}\index{univalence}, and we owe it to Vladimir Voevodsky\index{Voevodsky, Vladimir}. Without the second it would be of little use. In Lean the two give \texttt{False}:
+
+\code{Proof.Identity.no_univalence}
+
+The proof is worth a careful look. Take our pair \texttt{notIso}. By \texttt{ua} it gives an equality between \texttt{Bool} and \texttt{Bool}. By \texttt{beta} it moves \texttt{true} to \texttt{false}. But there is already another equality between \texttt{Bool} and \texttt{Bool}, namely \texttt{refl}, and that one moves \texttt{true} to \texttt{true}. That is no contradiction\index{contradiction} yet. There could be two. But in Lean there cannot:
+
+\code{Proof.Identity.uip}
+
+Two proofs of the same equality are always equal. To prove it, look at the two proofs. Each is \texttt{refl}, for there is nothing else it could be. So \texttt{true} is moved to the same place both times, and \texttt{false} is \texttt{true}.
+
+Nothing is wrong with Lean here, and nothing is wrong with univalence. They mean different things by ``equal''. In Lean an equality is a mark that says yes. In univalence it is a \emph{way} from one thing to the other, and there can be more than one. From \texttt{Bool} to \texttt{Bool} there are two: straight on, and with a turn.
+
+lcore does not say no as loudly as Lean, but it does not say yes either. In the model of chapter~19 two types are equal when they compute to types that are built in the same way. The numbers, and the numbers with one thing extra, hold the same. But they are built in different ways, and there is no proof \texttt{p} that they are equal:
+
+\statement{Proof.Lcore.no_univalence}
+
+\section{To assume, and to compute}
+
+One way out is to take lcore and add \texttt{ua} and \texttt{beta} as axioms\index{axiom}. Nothing in lcore gives \texttt{uip}, and there are models in the literature where both axioms hold, so this is no contradiction. The directory \file{Lcore/hott} does just that, and the theorems that one expects can be proved.
+
+But an axiom is a word without a program. We saw in chapter~19 that a proof is run when it is checked. A value that has been moved with \texttt{ua} does not become \texttt{false}, or \texttt{true}. It stays as it is, a \texttt{transport}\index{\texttt{transport}} that waits for something that will not come. We can \emph{prove} what it is equal to, with \texttt{beta}, one step at a time. The machine cannot work it out.
+
+We want to have \texttt{ua} as a program. Then we need another idea of what an equality is made of.
+
+\section{A way to walk along}
+
+Think of a line, with 0 at one end and 1 at the other. An equality between \texttt{a} and \texttt{b} is a function that gives a value for each point on the line. At 0 it gives \texttt{a}, and at 1 it gives \texttt{b}. Such a function is called a \term{path}\index{path}, and its type is written \texttt{Path A a b}. The notation \texttt{<i> e} is the path that at the point \texttt{i} has the value \texttt{e}, and \texttt{p @ i} is the value of \texttt{p} at the point \texttt{i}.
+
+This is the idea in \term{cubical type theory}\index{cubical type theory}, and the kernel\index{kernel, of lcore} in \file{Lcore/Cubical} is written for it. The language is close to lcore. Here are some first proofs. \texttt{Π(a : A)} says ``for each \texttt{a} in \texttt{A}'', and the last two are meant to fail:
+
+\source{Book/programs/roads.cub}
+
+\eval{Book.Same}{walk [] roads}
+
+\texttt{stay} has the same value everywhere, so everything is equal to itself. This is the old \texttt{refl}. \texttt{back} walks the other way. \texttt{\textasciitilde i} is the point as far from the other end as \texttt{i} is from this one.
+
+\texttt{pointwise} says that two functions are equal if they give the same answer for each argument. For each \texttt{x} we have a path \texttt{h x}. We need a path of functions, and at the point \texttt{i} it is the function that takes \texttt{x} to where \texttt{h x} is at \texttt{i}. The proof only changes the order of two arguments. In Lean this is a theorem that rests on an axiom\index{axiom}.
+
+\texttt{back\_back} is about paths between paths. To turn round twice is to do nothing, and the kernel sees that by itself.
+
+Then the two that fail. \texttt{wrong} has \texttt{true} at both ends, and one of them should be \texttt{false}. To check a path is to put in 0 and 1 and compare. \texttt{all\_stay} says that every path from \texttt{a} to \texttt{a} is the one that stays. That is what Lean could prove, and with it came the contradiction\index{contradiction}. Here this proof does not work. We will soon see that no other would.
+
+\section{What a point is}
+
+To do this the kernel has to compare points on the line\index{path}. A point is written with 0, 1, names, \texttt{\textasciitilde}, \texttt{∧} and \texttt{∨}, where \texttt{i ∧ j} is the smaller of the two and \texttt{i ∨ j} is the larger. This looks like Booleans, and most of the rules are the same. One is not:
+
+\code{Book.Same.middle}
+
+\eval{Book.Same}{Nf.eq (middle.nf .var) (IExp.zero.nf .var)}
+
+For Booleans, ``\texttt{i} and not \texttt{i}'' is always false. But a line has a middle, and there neither \texttt{i} nor \texttt{\textasciitilde i} is 0.
+
+\texttt{nf} puts a point in a normal form, in the same way as we did with sums in chapter~20, and \texttt{Nf.eq} compares two of them. This time we have both directions:
+
+\statement{Cubical.IExp.eq_iff}
+
+\texttt{DeMorgan} is every structure where the rules for points hold, and \texttt{val} is the value of an expression in such a structure. If the kernel says that two points are the same, then they are the same in all of them. If it says no, there is one where they are not. So here the comparison neither says yes to something wrong nor misses something that is right.
+
+\section{Types on a line}
+
+Types are values too, and so there are paths between types. If \texttt{p} is a path from \texttt{A} to \texttt{B}, then \texttt{p @ i} is a type for each \texttt{i}. The kernel\index{kernel, of lcore} has an operation \texttt{transp} that takes a value at the 0 end, and carries it along the line to the 1 end:
+
+\source{Book/programs/moved.cub}
+
+\texttt{along} is the \texttt{transport}\index{\texttt{transport}} we had in Lean. (The 0 in the middle could be used to say where on the line nothing changes. Here we do not say anything.)
+
+At the top is \texttt{ua}, and now it is a definition. It takes an \texttt{e}, which says that \texttt{A} and \texttt{B} hold the same, and gives a path of types. All along it is \texttt{B}, but with something glued on at the ends. At the 0 end \texttt{A} is glued on, with \texttt{e}, and at the 1 end \texttt{B} itself, with the function that does nothing. What \texttt{transp} does with such a type is one of the rules of the kernel, and in short it uses the glue: from \texttt{A}, through \texttt{e}, to \texttt{B}.
+
+\texttt{Equiv} is a somewhat stricter way to say what \texttt{Iso} says, and \texttt{isoToEquiv} makes one from the other. They are in a file of eleven definitions, \file{equivalence.cub}, that the kernel reads first. \texttt{turn} is our path from \texttt{Bool} to \texttt{Bool} that changes the two values.
+
+The last two lines are not definitions, and there the kernel computes. We move \texttt{true} along \texttt{turn}, and then along the path that stays:
+
+\eval{Book.Same}{walk [equivalence] moved}
+
+Two paths from \texttt{Bool} to \texttt{Bool}, and two answers. In Lean this was the contradiction\index{contradiction}. Here it is a program that has been run.
+
+\section{All at once}
+
+Now we can do what we wanted. First \texttt{and}, and the proof that the order does not matter for it:
+
+\source{Book/programs/commute.cub}
+
+Both are accepted. \texttt{Combine X} is the type of such pairs: a function that makes one value of two, and a proof that the order does not matter. We have a pair for \texttt{Bool}, and move it:
+
+\source{Book/programs/andor.cub}
+
+\texttt{Combine (turn @ i)} is a line of types, from \texttt{Combine Bool} to \texttt{Combine Bool}, with the turn in between. \texttt{moved} carries the whole pair along it. There is no \texttt{move} here and no \texttt{move\_comm}. We have only said what is to be moved, and which way. What the function has become we see from its four answers:
+
+\eval{Book.Same}{walk [equivalence, moved, commute] andor}
+
+It is \texttt{or}. And \texttt{snd moved} is the proof that the order does not matter for it, for that was the other half of the pair. In place of \texttt{Combine} we could have put anything that can be said about a type. The kernel goes through what is said, piece by piece, and does the work that we did by hand.
+
+Here is also the reason why nobody may say too much about a type. If one could say something about our way to write lamps that was not true of the other, it could not be moved. In this language there is no way to say such a thing. That is what univalence\index{univalence} means: what holds the same can be told apart by nothing.
+
+\section{The circle}
+
+When there can be several paths between two things, a type may have paths of its own that we put there. The \term{circle}\index{circle, as a type} is written \texttt{S1}. It has a point, \texttt{base}, and a path from \texttt{base} to \texttt{base}, \texttt{loop}. That is all. Nothing says that \texttt{loop} is the same as staying at \texttt{base}. But is it different? That must be proved, and it is not easy to see how. There is only one point to look at, and to look at it tells us nothing.
+
+The trick is to build something over the circle. At \texttt{base} we put the whole numbers, and along \texttt{loop} we let them move up by one:
+
+\begin{center}
+% alt: Below is a circle with the point base and the arrow loop. Above it a spiral winds upwards. Straight above base it passes the numbers -1, 0, 1 and 2. One turn round the circle leads from one number to the next.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small}]
+\draw[thick,domain=-380:740,samples=260,smooth,variable=\t] plot ({2.2*cos(\t)},{0.45*sin(\t)+0.0031*\t});
+\foreach \n/\y in {-1/-1.116,0/0,1/1.116,2/2.232} {
+  \fill (2.2,\y) circle (1.8pt);
+  \node[anchor=west] at (2.35,\y) {\texttt{\n}};
+}
+\draw[thick] (0,-3) ellipse (2.2 and 0.45);
+\draw[->,thick] (0.05,-2.55) -- (-0.05,-2.55);
+\fill (2.2,-3) circle (1.8pt);
+\node[anchor=west] at (2.35,-3) {\texttt{base}};
+\node[anchor=south] at (0,-2.5) {\texttt{loop}};
+\draw[dashed,accent] (2.2,-2.9) -- (2.2,-1.25);
+\end{tikzpicture}
+\end{center}
+
+Someone who walks one turn below has gone up one step above, and is not back where they started. To count the turns is to see where they ended up.
+
+For this we need the whole numbers, and a path from them to themselves that moves each up by one. \texttt{inl n} is the number \texttt{n}, and \texttt{inr n} is \texttt{-(n + 1)}, so that zero is there only once. \texttt{up} and \texttt{down} have to take care at the place where the two halves meet:
+
+\source{Book/programs/whole.cub}
+
+They undo each other, and so \texttt{ua}\index{\texttt{ua}} gives the path \texttt{step}:
+
+\source{Book/programs/circle.cub}
+
+All of it is accepted. Then we can count:
+
+\source{Book/programs/turns.cub}
+
+\texttt{join} walks first \texttt{p} and then \texttt{q}. It takes the path \texttt{p}, and says in the brackets what is to happen at its ends: at the 0 end stand still, and at the 1 end go on along \texttt{q}. The kernel's operation \texttt{hcomp} closes the figure and gives the path that is missing.
+
+\texttt{over} is the figure above. \texttt{S1ind} is how one makes a function from the circle. Say what \texttt{base} goes to, here \texttt{Z}, and what \texttt{loop} goes to, here \texttt{step}. \texttt{turns} starts at zero, \texttt{inl zero}, and carries it along the walk. We count for four walks: stay, once round, twice round, and once round backwards.
+
+\eval{Book.Same}{walk [equivalence, moved, whole, circle] turns}
+
+Zero, one, two, and minus one. Each step in the count is a use of \texttt{step}, and so of \texttt{ua}. If \texttt{ua} had been an axiom there would be no number at the end.
+
+Now the question can be answered. If \texttt{loop} were the same as staying, the number of turns would be the same, and one would be zero:
+
+\source{Book/programs/real.cub}
+
+\eval{Book.Same}{walk [equivalence, moved, whole, circle, turns] real}
+
+\texttt{one\_zero} uses the same trick once more. It makes a type that is \texttt{Unit} for one and \texttt{Empty} for zero. If one were zero, there would be a path between these types, and the value in \texttt{Unit} could be moved to \texttt{Empty}. With that, \texttt{all\_stay} is not only without a proof. It would be false.
+
+One can go further. In \file{hott.cub} it is proved that the walks round the circle \emph{are} the whole numbers. The two types hold the same, and so by \texttt{ua} they are equal. To walk first one and then the other is to add. A type with one point has turned out to know how to count.
+
+\section{Who checks this kernel?}
+
+We have used one kernel\index{kernel, of lcore} inside another. The cubical kernel is a program in Lean. The paths\index{path}, the circle\index{circle, as a type} and \texttt{ua} are data for it, just as Lark's programs were data in the chapters before. So it does not matter that Lean itself has another view of equality. Lean cannot \emph{be} a kernel for univalence\index{univalence}, but it can hold one.
+
+But what do we know about it? For lcore we had a model in Lean, and a theorem that said that everything the checker accepts is true there. Here we have no such theorem. Of the kernel, two small parts are proved: that points on the line are compared in the right way, which we have seen, and that sides are. A side is a condition such as ``where \texttt{i} is 0'', and the kernel often has to know if one lies within another. A \texttt{Point} here says for each name if it is 0, 1 or in between:
+
+\statement{Cubical.Side.le_iff}
+
+The rest is an ordinary program of some length, and we have done what one does with such programs. We have tested it. There are 208 false theorems that it has to reject, and it does. \texttt{wrong} is one of the kind. We also changed the rules in the kernel, one at a time, 205 times, and ran the tests to see if they noticed. They noticed 190.
+
+The rules are not our own. They come from articles by Cohen, Coquand\index{Coquand, Thierry}, Huber and Mörtberg,\footnote{C.~Cohen, T.~Coquand, S.~Huber and A.~Mörtberg, \emph{Cubical Type Theory: a constructive interpretation of the univalence axiom}. The circle is in T.~Coquand, S.~Huber and A.~Mörtberg, \emph{On Higher Inductive Types in Cubical Type Theory}\index{cubical type theory}.} and there it is shown why they hold together. But that is a proof on paper, about the rules on paper. That our program follows them is what the tests are for.
+
+\section{What we know now}
+
+\begin{status}
+Proved & That Lean cannot have univalence\index{univalence} with its rule for moving values, and that lcore's rules do not give it. In the cubical kernel, that points and sides are compared in the right way.\\[3pt]
+Tested & The rest of the cubical kernel. It accepts the theorems about \texttt{ua} and the circle\index{circle, as a type}, and rejects 208 that are false.\\[3pt]
+Assumed & That the rules of cubical type theory do not contradict each other. It is proved in the literature, not here.\\
+\end{status}
+
+One thing is missing. We have seen that two types that hold the same are equal. The full form of univalence says more: that the ways to be equal are \emph{exactly} the ways to hold the same. That is not proved here. We have not needed it.
+
+This is as far as the book goes with new things to prove. In each chapter there has been a table like this one, and in some rows the same words have come back. In the next chapter we put the tables together, and see what is left at the bottom when everything that can be proved has been proved.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first two are in Lean and the rest in the language of the cubical kernel. The answers follow, and are also in \file{Book/SameAnswers.lean}.
+
+\exercise{One extra}\label{ex:extra}
+Show that \texttt{Nat} and \texttt{Option Nat} hold the same, as an \texttt{Iso}. Then move \texttt{+}. What are \texttt{none} plus \texttt{some 2}, and \texttt{some 1} plus \texttt{some 2}?
+
+\exercise{Without the second rule}\label{ex:nomove}
+In \texttt{no\_univalence} we assumed both \texttt{ua} and \texttt{beta}. Suppose that we have only \texttt{ua}. What does the equality between \texttt{Bool} and \texttt{Bool} that it gives for \texttt{notIso} do with a value? Prove it.
+
+\exercise{More walks}\label{ex:walks}
+What does the kernel answer to these? Work it out first.
+
+\source{Book/programs/walks.cub}
+
+\exercise{There and back again}\label{ex:halfway}
+\texttt{<i> loop (i ∧ \textasciitilde i)} is a path from \texttt{base} to \texttt{base}. Why? How many turns is it? Is it the same as staying, and does the kernel see that by itself?
+
+\exercise{The third way}\label{ex:thirdway}
+We have two paths from \texttt{Bool} to \texttt{Bool}. How many ways are there for \texttt{Bool} to hold the same as \texttt{Bool}? And how many for a type with three values?
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:extra}{One extra}
+Zero goes to the extra thing, and the others move down one step:
+
+\code{Book.Same.extra}
+
+\texttt{none} stands for 0 and \texttt{some n} for \texttt{n + 1}. So the sums are 0 + 3 and 2 + 3, that is 3 and 5, and written in the new way they are:
+
+\code{Book.Same.plus}
+
+\eval{Book.Same}{[plus none (some 2), plus (some 1) (some 2)]}
+
+These are the two types that lcore could not prove equal.
+
+\answer{ex:nomove}{Without the second rule}
+Nothing at all:
+
+\code{Book.Same.no_move}
+
+By \texttt{uip} the equality is \texttt{refl}, whatever we made it from, and \texttt{refl} leaves the value alone. So the proof of \texttt{False} does not go through any more. But the equality has forgotten how the two types were to be matched, and that was what we wanted it for.
+
+\answer{ex:walks}{More walks}
+\eval{Book.Same}{walk [equivalence, moved, whole, circle, turns] walks}
+
+Forwards and backwards is zero turns. Twice backwards is minus two, which is written \texttt{inr (succ zero)}. The path \texttt{step} walked backwards takes one to zero, though we have not told the kernel to use \texttt{down}. It found it in the proof that \texttt{up} can be undone. The last is like \texttt{turn} forwards, since \texttt{not} undoes itself.
+
+\answer{ex:halfway}{There and back again}
+At both ends \texttt{i ∧ \textasciitilde i} is 0, and \texttt{loop 0} is \texttt{base}. The path sets out along the loop, turns at the middle, and goes back the same way.
+
+\source{Book/programs/halfway.cub}
+
+\eval{Book.Same}{walk [equivalence, moved, whole, circle, turns] halfway}
+
+It is zero turns, and it is the same as staying. But the kernel does not see it by itself, for \texttt{i ∧ \textasciitilde i} is not the point 0. We have to give a path between the two paths. In \texttt{shrink} the walk gets shorter and shorter: at the point \texttt{j} it goes no further than \texttt{\textasciitilde j}, and when \texttt{j} is 1 it goes nowhere.
+
+\answer{ex:thirdway}{The third way}
+Two for \texttt{Bool}. A function with an inverse has to take \texttt{true} and \texttt{false} to different values. Either they stay or they change places. With three values the first has three places to go to, the second has two and the last has one, so there are six. By the full form of univalence there are just as many ways for the type to be equal to itself.

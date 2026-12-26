@@ -50,14 +50,20 @@ abbrev Store := String → Int
 variable {code : List Instr}
 
 inductive Step : State code → State code → Prop
-  | push  : code[i]? = some (.push n) → Step ⟨i, s, σ⟩ ⟨i + 1, n :: s, σ⟩
-  | load  : code[i]? = some (.load x) → Step ⟨i, s, σ⟩ ⟨i + 1, σ x :: s, σ⟩
+  | push  : code[i]? = some (.push n) →
+      Step ⟨i, s, σ⟩ ⟨i + 1, n :: s, σ⟩
+  | load  : code[i]? = some (.load x) →
+      Step ⟨i, s, σ⟩ ⟨i + 1, σ x :: s, σ⟩
   | store : code[i]? = some (.store x) →
       Step ⟨i, n :: s, σ⟩ ⟨i + 1, s, fun y => if y = x then n else σ y⟩
-  | op    : code[i]? = some (.op o) → Step ⟨i, b :: a :: s, σ⟩ ⟨i + 1, o.eval a b :: s, σ⟩
-  | jump  : code[i]? = some (.jump j) → Step ⟨i, s, σ⟩ ⟨j, s, σ⟩
-  | zero  : code[i]? = some (.jumpz j) → Step ⟨i, 0 :: s, σ⟩ ⟨j, s, σ⟩
-  | other : code[i]? = some (.jumpz j) → n ≠ 0 → Step ⟨i, n :: s, σ⟩ ⟨i + 1, s, σ⟩
+  | op    : code[i]? = some (.op o) →
+      Step ⟨i, b :: a :: s, σ⟩ ⟨i + 1, o.eval a b :: s, σ⟩
+  | jump  : code[i]? = some (.jump j) →
+      Step ⟨i, s, σ⟩ ⟨j, s, σ⟩
+  | zero  : code[i]? = some (.jumpz j) →
+      Step ⟨i, 0 :: s, σ⟩ ⟨j, s, σ⟩
+  | other : code[i]? = some (.jumpz j) → n ≠ 0 →
+      Step ⟨i, n :: s, σ⟩ ⟨i + 1, s, σ⟩
 
 /-- The next state, if there is one. -/
 def next : State code → Option (State code)

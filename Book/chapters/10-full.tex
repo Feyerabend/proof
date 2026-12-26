@@ -1,0 +1,287 @@
+\chapter{When the machine runs out}
+
+A procedure\index{procedure} may call itself. Nothing in the rules of the language says how many times. On the machine there is room for 256 values, and then it stops.
+
+So here are two things that do not agree, a language without a limit and a machine with one, and a compiler between them that we want to prove right. The theorem we would like to have is false. This chapter is about
+the one we can have instead, and about what it is still good for.
+
+The language is \texttt{enkel/0}\index{enkel/0}, from \emph{Growing a Machine}. The name is Swedish for ``simple'', and the language is a small relative of Pascal. The machine is that of chapters 8 and~9. What a program does is defined in \file{Enkel/Proof/Language.lean},
+and the programs in this chapter are in \file{Book/Calls.lean}.
+
+\section{Procedures}
+
+Here is $5!$ again, now in a language made for people:
+
+\code{Book.Calls.factorial}
+
+\texttt{fac} is a procedure\index{procedure} with one argument, \texttt{n}. A call is a statement of its own, and cannot stand inside an expression. The answer of the latest call that returned a value is in the variable \texttt{rval}.
+The rest reads as it looks.
+
+We have two ways to run it. \texttt{rules} follows the rules of the language, and knows nothing of any machine. \texttt{machine} compiles the program and runs the code on the machine with checks:
+
+\eval{Book.Calls}{rules factorial}
+
+\eval{Book.Calls}{machine factorial}
+
+They should always agree. That is what the rest of the chapter is about.
+
+\section{What a call must remember}
+
+In While, the state was what is left to do and the values of the variables. Now each call has variables of its own. When \texttt{fac} has called itself and comes back, it goes on where it was, with the \texttt{n} it had. So somewhere it must
+be written what each waiting call has left to do, and what its variables were:
+
+\code{Proof.Enkel.Conf}
+
+The current call has \texttt{todo} and \texttt{locs}. The others are in \texttt{calls}, the latest first. A call puts the current one there and begins on the body of the procedure. When there is nothing left in \texttt{todo}, the first one in \texttt{calls} is
+taken out and goes on. When there is nothing there either, the program is at its end. The \texttt{memory} belongs to all calls. It holds the variables declared outside the procedures, and \texttt{rval}, which is at address 0.
+
+A list in Lean can be as long as you like, so there is no limit on \texttt{calls}. We could have put one in the rules. But then the language would be about this machine, and a program would mean something else on another.
+
+The compiler\index{compiler, for procedures} puts the main program first, and then the procedures. This is the code of the factorial, in two columns:
+
+\eval{Book.Calls}{columns (read factorial).compile}
+
+The \texttt{n} of each call is on the stack, and \texttt{LOAD 0} fetches it. In the main program, \texttt{PUSH 0}, \texttt{LOADM} fetches what is at address 0, that is \texttt{rval}. The machine wants a value from every
+call, but the answer is already in \texttt{rval}. So the code returns a 0 that nobody asked for, and the caller throws it away with \texttt{DROP}.
+
+\section{The same state twice}
+
+The proof begins as in chapter~6. We say what it is for the machine to be where the program is, and show that each step keeps it so. The program and the machine remember the same things in different ways. This is $3!$, when \texttt{fac} has just been called with 1:
+
+\begin{center}
+% alt: Three calls of fac. In the program the current call has n 1, and two calls and the main program wait. On the machine the stack holds 3, 2 and 1, and the frames say 34 1, 34 0 and 5 0.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small},
+  cell/.style={draw,minimum width=9mm,minimum height=7mm,font=\ttfamily\small}]
+\node[anchor=west] at (-0.4,0.8) {left to do, in the program};
+\node at (6.0,0.8) {its \texttt{n}};
+\node at (7.6,0.8) {the stack};
+\node at (9.6,0.8) {the frame};
+\node[anchor=west] at (-0.4,0) {the body of \texttt{fac}};
+\node at (6.0,0) {\texttt{1}};
+\node[cell,fill=tint] at (7.6,0) {1};
+\node[anchor=west] at (-0.4,-0.7) {\texttt{return n * rval}};
+\node at (6.0,-0.7) {\texttt{2}};
+\node[cell] at (7.6,-0.7) {2};
+\node at (9.6,-0.7) {\texttt{(34, 1)}};
+\node[anchor=west] at (-0.4,-1.4) {\texttt{return n * rval}};
+\node at (6.0,-1.4) {\texttt{3}};
+\node[cell] at (7.6,-1.4) {3};
+\node at (9.6,-1.4) {\texttt{(34, 0)}};
+\node[anchor=west] at (-0.4,-2.1) {\texttt{print rval}, in the main program};
+\node at (9.6,-2.1) {\texttt{(5, 0)}};
+\end{tikzpicture}
+\end{center}
+
+The top row is the current call, and those below wait. The program keeps statements, and the machine keeps a position in the code. At 34 is \texttt{DROP}, and after it comes the code of \texttt{return n * rval}. In general:
+
+\code{Proof.Enkel.Same}
+
+\texttt{Cont} says that the code from \texttt{pc} does what is left to do in the current call. \texttt{Callers} says the same for each call that waits, from the position in its frame\index{frame, of a call}. The stack has the variables of the current call on top, \texttt{below} is
+what belongs to the others, and \texttt{fp} is where the first ends and the second begins. The last line says that the memory is the same, and that the same has been printed.
+
+This holds \emph{between} the statements. In the middle of one the machine has more on the stack, such as half a sum, and the program knows nothing of that. As in chapter~6, one step of the program is many steps of the machine.
+
+\section{A limit, and no limit}
+
+Now a program that goes deeper. It prints the numbers from \texttt{n} down to 0, and calls itself for each. As a function in Lean, with \texttt{n} to be filled in, it is:
+
+\code{Book.Calls.down}
+
+\eval{Book.Calls}{rules (down 3)}
+
+If there are five lines or more, \texttt{rules} and \texttt{machine} only say how many, and which came last:
+
+\eval{Book.Calls}{rules (down 300)}
+
+\eval{Book.Calls}{machine (down 300)}
+
+By the rules it comes to its end. On the machine it stops after 255 lines, since each waiting call has its \texttt{n} on the stack\index{stack, that is full}. So it is not true that the code does what the program does. Not for this program.
+
+One might say that a run is only an example, and that perhaps the machine was given too few steps. We can prove both halves. By the rules, the program comes to its end for every number with 32 bits\index{word of 32 bits}, where \texttt{ended n} is the state in which all has been
+printed and nothing is left to do:
+
+\statement{Book.Calls.down_ends}
+
+Here \texttt{tree n} is the program after it has been read. The proof is an induction over \texttt{n}: a call with \texttt{n + 1} prints one line, and then does what a call with \texttt{n} does. For the machine one run is enough, since it never has more than one way to go:
+
+\code{Book.Calls.down_full}
+
+\code{Book.Calls.never_alike}
+
+\texttt{Alike} means that the two have the same status and have printed the same. We take any state \texttt{m} that the machine can reach. If it had halted, it would be a last state. But a trap\index{trap} is a last state too, and in
+chapter~3 we proved that there is only one. So the theorem we wanted is not only hard to prove. It is false, and Lean has checked that it is.
+
+\section{The exception}
+
+There are only two traps that come from a lack of room here. One is for values, and one is for calls:
+
+\code{Proof.Grow.Why.full}
+
+\code{Proof.Enkel.Full}
+
+And this is the theorem, for all programs:
+
+\statement{Proof.Enkel.enkel_forward}
+
+Whatever state \texttt{s} the program comes to, the code comes to a state \texttt{m}. Either they are alike, or the machine is full. We come back to \texttt{Ok} and \texttt{Fits}, and to the word \texttt{false}, which says that the machine makes no checks.
+
+If the machine is full, there is one more thing to say. The sign \texttt{<:+} is read ``is the end of''. What was printed last is first in \texttt{out}, so the end of the list is what was printed \emph{first}. A full machine has printed the
+beginning of what it should, and nothing that is wrong. It may even have printed it all:
+
+\eval{Book.Calls}{machine (down 254)}
+
+All 255 lines are there. But then the last call has to compare its \texttt{n} with 0, and there is no room for that.
+
+Could a better compiler do without the exception\index{exception, in a theorem}? A clever one could see that \texttt{down} has nothing left to do after its call, and make a loop of it. But \texttt{fac} must remember its \texttt{n}, for it is to be used afterwards. A compiler could keep such
+things on the heap\index{heap}, which is larger. But it is not without end. Wherever they are put, there is a program that needs more, and the exception comes back with a larger number in it. The rules have no limit and every machine has one, and no compiler can change that.
+
+What we can do is to say it. ``The code does what the program does'' sounds better, and it is what one usually says of a compiler. It is worth asking what happens when there is no more room.
+
+\section{The other direction}
+
+You run the code, and it prints something. Is that what the program prints? The first theorem does not quite say so. It begins from what the program does, and you have only seen what the machine does. We need the other direction, as in chapter~6:
+
+\statement{Proof.Enkel.enkel_backward}
+
+Whatever the code has printed, at any moment, the program prints it too. And if the machine has stopped, the program stops for the same reason, unless the machine was full\index{stack, that is full}.
+
+This proof meets something new. Look at how a program is taken apart. If the first thing to do is \texttt{s; t}, one step of the program makes two things of it: first \texttt{s}, then \texttt{t}. There is no code for that. The program takes a
+step, and the machine stands still.
+
+What if the program went on like that for ever? Then the machine would never move again, and we could not tell what its next step answers to. So we need a number that gets smaller at each step without code:
+
+\code{Proof.Enkel.Stmt.weight}
+
+It counts how many times a statement can be taken apart. It is a measure\index{measure} again, as for the loops in chapter~4 and the verifier in chapter~9.
+
+The exception\index{exception, in a theorem} is needed in this direction too. This program has no end:
+
+\code{Book.Calls.again}
+
+\eval{Book.Calls}{rules again}
+
+\eval{Book.Calls}{machine again}
+
+The machine has stopped, and the program never does. \texttt{again} has no variables, so it is the frames\index{frame, of a call} that run out, and that is the other trap\index{trap}.
+
+A trap that is not about room is something else. It is part of what the program does:
+
+\code{Book.Calls.zero}
+
+\eval{Book.Calls}{rules zero}
+
+\eval{Book.Calls}{machine zero}
+
+\section{What it is good for}
+
+An exception\index{exception, in a theorem} in a theorem looks like a hole. How large is it? You can always see if you are in it. The machine never goes on with too little room and gives a wrong answer. It stops, and says that it was full. So if the code has halted, the exception does not
+apply:
+
+\code{Book.Calls.halted_right}
+
+That is what someone who runs a program wants to know. The proof goes through the three cases at the end of \texttt{enkel\_backward}. The machine is not running, and it is not full, so only the one in the middle is left.
+
+What nobody can tell you is if it \emph{will} halt. How deep the calls go depends on the numbers, and the question is as hard as whether a program comes to an end. In chapter~9 we saw that no program can answer that for all others.
+
+\section{Without the checks}
+
+The theorems are about the machine that makes no checks. In chapter~9 we saw that one may leave them out if the verifier\index{verifier} has accepted the code. So the question is if it always accepts what our compiler makes.
+
+It does so if two things hold, and both can be computed before the program is run. \texttt{Ok} says that the program makes sense: each procedure\index{procedure} that is called exists and gets the right number of arguments, and the same goes for the variables. The other is about room in
+\emph{one} call:
+
+\code{Proof.Enkel.Program.Fits}
+
+\texttt{need} counts the values that a statement puts on the stack, as it did for sums. A procedure also needs room for its arguments and variables. The 1 is for the value it returns.
+
+\statement{Proof.Enkel.compile_verified}
+
+Here is the factorial once more, first the two conditions and then the code on the machine without checks:
+
+\eval{Book.Calls}{let p := read factorial; (decide p.Ok, decide p.Fits)}
+
+\eval{Book.Calls}{bare (read factorial).compile}
+
+Do not mix up the two kinds of room. \texttt{Fits} is about how much one call needs, which can be read from the program. \texttt{Full} is about how many calls there are at the same time, which depends on the run. The first is asked once, before the program begins. For the second the machine
+must look as it goes. So the two checks for room are still made when the others are left out, as we saw in chapter~9.
+
+\section{Right, but by what rules}
+
+What does this print?
+
+\code{Book.Calls.beside}
+
+\texttt{A} has three elements, \texttt{A.0}, \texttt{A.1} and \texttt{A.2}. There is no \texttt{A.4}. Still, nothing stops:
+
+\eval{Book.Calls}{rules beside}
+
+The arrays are beside each other in memory, and \texttt{A.4} is where \texttt{B.1} is. The code does the same, of course. This is no fault in the compiler, and the theorem holds. The rules say that \texttt{A.i} is what is at the address that comes out, and that
+is how the language is described in \emph{Growing a Machine}\index{\emph{Growing a Machine}}.
+
+A proof about a compiler says that the code follows the rules. It does not say that the rules are wise. If you want a program to stop here, you must change the language, and then prove the compiler again. One good thing about having the rules written down is that you
+can see what you have agreed to.
+
+\section{What we know now}
+
+\begin{status}
+Proved & For every program that makes sense and fits: the code does what the program does, on the machine without checks, or stops because it is full, and then it has printed the beginning. It never prints anything else. That the
+  exception is needed is proved for one program, on the machine with checks.\\[3pt]
+Tested & That the text is read as it should be. The reader has been compared with the compiler in \emph{Growing a Machine}, on the programs there, 2000 made at random, and 2000 with faults in them.\\[3pt]
+Assumed & That the rules say what you mean, also for an index outside its array. And, as before, that the machine in C does what the model does.\\
+\end{status}
+
+In enkel/0\index{enkel/0} all jumps come from loops, choices and calls, and the compiler has made them. In the next chapter the programmer may jump to any line.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first two need no proofs. For the others, make a file of your own that begins with \texttt{import Book.Calls}. The answers follow, and are also in \file{Book/CallsAnswers.lean}.
+
+\exercise{An old answer}\label{ex:old} One procedure ends with \texttt{return 7}, and another with \texttt{return} and no value. The main program calls the first and then the second, and prints \texttt{rval}. What comes out, and why does the 0 that every call returns in the code not matter?
+
+\exercise{Without recursion}\label{ex:loop} Write \texttt{down} with a loop. How far can it go on the machine?
+
+\exercise{A program that does not fit}\label{ex:wide} Find a program that is \texttt{Ok} but not \texttt{Fits}, and still halts on the machine with checks with the right answer. What does the verifier say about it?
+
+\exercise{For the same reason}\label{ex:reason} Suppose that the code traps, and that the reason is not a lack of room. Prove that the program traps for the same reason, and has printed the same. Begin from \texttt{halted\_right}.
+
+\exercise{No end}\label{ex:again} Prove that \texttt{again} never stops by the rules. Find what is the same in every state, and use \texttt{Reach.keeps}.
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:old}{An old answer} It prints 7. Only a \texttt{return} with a value changes \texttt{rval}, so the old answer is still there:
+
+\code{Book.Calls.old}
+
+\eval{Book.Calls}{machine old}
+
+The 0 is left on the stack, not in memory at address 0, and \texttt{DROP} takes it away.
+
+\answer{ex:loop}{Without recursion} There is only one call, however large \texttt{n} is, so the machine is never full:
+
+\code{Book.Calls.loop}
+
+\eval{Book.Calls}{machine (loop 5000)}
+
+\answer{ex:wide}{A program that does not fit} Take a sum that needs 257 values, and put it where it is never worked out:
+
+\code{Book.Calls.ones, Book.Calls.wide}
+
+\eval{Book.Calls}{(decide wide.Ok, decide wide.Fits)}
+
+\eval{Book.Calls}{look wide.compile}
+
+\eval{Book.Calls}{go wide.compile}
+
+The verifier refuses a program that would have done well, as in chapter~9. On the machine with checks there is a theorem for this program too: \texttt{compile\_forward} is the same as \texttt{enkel\_forward}, but needs no \texttt{Fits}.
+
+\answer{ex:reason}{For the same reason} The same three cases. Now the last one falls because \texttt{w} is not one of the two traps for room:
+
+\code{Book.Calls.trapped_right}
+
+\answer{ex:again}{No end} The program is always running, and has always the same call to do. The earlier calls grow in number, but nothing asks about them:
+
+\code{Book.Calls.endless}
+
+\code{Book.Calls.never_ends}

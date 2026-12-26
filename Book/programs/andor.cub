@@ -1,0 +1,11 @@
+:let Combine = (\X. Σ(f : X → X → X).
+    Π(a : X). Π(b : X). Path X (f a b) (f b a)
+  : Type → Type)
+
+:let moved = (transp (<i> Combine (turn @ i)) 0 (and, and_comm)
+  : Combine Bool)
+
+fst moved true true
+fst moved true false
+fst moved false true
+fst moved false false

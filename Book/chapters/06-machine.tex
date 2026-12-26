@@ -1,0 +1,273 @@
+\chapter{From While to a stack machine}
+
+We know that the program for division keeps its promise. But nobody runs a While program step by step with the rules in chapter~4. What runs is code for some
+machine, and somebody has to make that code from the program. If a mistake is made there, everything that we proved about the program is of little use.
+
+In chapter~2 we proved a compiler\index{compiler, for While} right, but only for sums. Now there are variables, tests and loops, and programs that never halt. This is the code
+that division becomes:
+
+\eval{Book.Jumps}{list divide.compile}
+
+The compiler and the proof are in \file{While/Proof/Compile.lean} and the machine in \file{While/Proof/Stack.lean}. The examples are in \file{Book/Jumps.lean}. If
+you want to see the code of a program of your own, write \texttt{lake exe whilecheck --code} and the name of the file.
+
+\section{A machine that jumps}
+
+The machine in chapter~2 threw away each instruction when it had been carried out. This one has to come back to some of them, so the code stays where it is, and
+the machine remembers how far it has come:
+
+\code{Proof.Stack.State}
+
+A state is a position in the code, a stack and the values of the variables. The instructions are these:
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Instruction} & \textbf{What it does}\\
+\midrule
+\texttt{push n} & puts the number \texttt{n} on the stack\\
+\texttt{load x} & puts the value of \texttt{x} on the stack\\
+\texttt{store x} & takes a number from the stack and gives it to \texttt{x}\\
+\texttt{add, sub, mul} & take two numbers and put back the answer\\
+\texttt{le, eq} & take two numbers and put back 1 for yes and 0 for no\\
+\texttt{jump j} & goes to position \texttt{j}\\
+\texttt{jumpz j} & takes a number, and goes to position \texttt{j} if it is 0\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+All but the jumps go on with the next position. The machine is done when the position is right after the last instruction. It is a language in the sense of
+chapter~3, and as before there is no rule for what cannot be done. An \texttt{add} with one number on the stack is stuck, and so is a jump to a place outside the code.
+
+Now read the code above again. Lines 0 to 3 are the two assignments before the loop. Lines 4 to 7 are the test \texttt{b <= r}, and if it is false they go to 17, which is the end. Lines 8
+to 15 are the body. Line 16 goes back to the test.
+
+\eval{Book.Jumps}{machine ["q", "r"] divide.compile (store [("a", 17), ("b", 5)])}
+
+\eval{Book.Jumps}{machine ["q", "r"] divide.compile (store [("a", 17), ("b", 0)])}
+
+The function \texttt{machine} gives up after 1000 steps. Dividing by 0 goes on for ever\index{halting}, so there it answers \texttt{none}.
+
+\section{Where to jump}
+
+Expressions become code as in chapter~2: first the code for the left part, then for the right part, and last the operation. Conditions work in the same way, with 1 for true
+and 0 for false. Then \texttt{not}, \texttt{and} and \texttt{or} are only arithmetic:
+
+\code{Proof.While.Cond.code}
+
+If \texttt{p} is 1 or 0, then $1 - p$ is the opposite. The product of two such numbers is 1 only if both are. And ``\texttt{p} or \texttt{q}'' is the same as ``not both not
+\texttt{p} and not \texttt{q}''.
+
+For the commands there is something new. A jump names a position, and the position depends on where the code is put. So the compiler\index{compiler, for While} must be told that: \texttt{c.code i} is the
+code of \texttt{c} \emph{when it is to begin at position} \texttt{i}.
+
+\code{Proof.While.Com.code}
+
+The word \texttt{loop} has four parts after it, but the invariant and the measure are for the checker, and here they are only \texttt{\_}. No code is made from
+them. This is how an \texttt{if} and a loop are laid out:
+
+\begin{center}
+% alt: Two columns of boxes. For if: the test, jumpz to the code of d, the code of c, a jump to the end, the code of d, the end. For a loop: the test, jumpz to the end, the code of the body, a jump back to the test, the end.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small},
+  box/.style={draw,minimum width=30mm,minimum height=6.5mm}]
+\node at (0,0.8) {\texttt{if b then c else d end}};
+\node[box] (a1) at (0,0) {\texttt{b}};
+\node[box] (a2) at (0,-0.65) {\texttt{jumpz}};
+\node[box] (a3) at (0,-1.3) {\texttt{c}};
+\node[box] (a4) at (0,-1.95) {\texttt{jump}};
+\node[box] (a5) at (0,-2.6) {\texttt{d}};
+\node (a6) at (0,-3.25) {the end};
+\draw[->] (a2.west) -- ++(-0.7,0) |- (a5.west);
+\draw[->] (a4.east) -- ++(0.7,0) |- (a6.east);
+\node at (6,0.8) {\texttt{while b do c end}};
+\node[box] (b1) at (6,0) {\texttt{b}};
+\node[box] (b2) at (6,-0.65) {\texttt{jumpz}};
+\node[box] (b3) at (6,-1.3) {\texttt{c}};
+\node[box] (b4) at (6,-1.95) {\texttt{jump}};
+\node (b5) at (6,-2.6) {the end};
+\draw[->] (b2.east) -- ++(0.7,0) |- (b5.east);
+\draw[->] (b4.west) -- ++(-0.7,0) |- (b1.west);
+\end{tikzpicture}
+\end{center}
+
+All that \texttt{+ 1} in the definition is for the jumps, which also take up a place each. This is where compilers go wrong. One place too few, and
+the machine lands on the instruction before the right one.
+
+\section{Code in the middle of other code}
+
+In chapter~2 the first claim was too weak. It was about running the code alone on an empty stack, and we had to ask for more\index{claim, a stronger one}: with any code after it and any stack
+below. Now the code before it matters too, since positions are counted from the beginning. So this is what we say about a piece of code:
+
+\code{Proof.While.Has}
+
+\texttt{Has code i is} says that the instructions \texttt{is} stand at position \texttt{i} in \texttt{code}. What is before and after we do not care about. With that the
+claim for expressions is:
+
+\statement{Proof.While.Exp.reach}
+
+If the code of \texttt{a} stands at \texttt{i}, the machine gets from there to the position right after it, with the value of \texttt{a} on top of the stack, and nothing
+else has changed. The proof is an induction on \texttt{a}, and there is nothing in it that we did not see in chapter~2. For conditions there is a theorem of the same kind.
+
+\section{Step by step does not work}
+
+For commands we cannot say where the machine ends, since it may never do so. That is what we had \texttt{Simulation} for. Say which program each state of the machine stands for, and show
+that every step\index{step} of the machine is either bookkeeping\index{bookkeeping} or a step of the program. But look at this:
+
+\code{Book.Jumps.nothing}
+
+The program \texttt{skip; skip} takes one step, to \texttt{skip}. Its code is empty. The machine is done before it has begun, but the program is not, and that is not
+allowed in a \texttt{Simulation}:
+
+\statement{Book.Jumps.not_step_by_step}
+
+Whatever we choose \texttt{R} to be, the code of \texttt{skip; skip} cannot stand for the program. And nothing is wrong with the code. The two take their steps at different times, and here it is
+the \emph{program} that does something the machine does not notice. In chapter~3 it was always the other way round.
+
+We could try to repair it, by letting both sides do bookkeeping. Then there must be two numbers that go down, so that neither side waits for ever for the
+other. That can be done, but there is a simpler way. We do not have to pair the steps at all.
+
+\section{Both come to the end, or both go on}
+
+What do we want to know in the end? That if one of them halts\index{halting}, the other does too, with the same store. So let us compare how \emph{long} they run, and not what they do at each moment:
+
+\code{Proof.While.Long}
+
+\texttt{Long n s} says that at least \texttt{n} steps can be taken from \texttt{s}. This is the theorem that all the others rest on:
+
+\statement{Proof.While.follow}
+
+The sign \texttt{∨} is ``or''. Choose a number \texttt{n}, as big as you like. Then one of two things is true:
+
+\begin{itemize}
+\item The program halts, and the machine comes to the position after the code, with the same store and the stack as it was.
+\item Both can take \texttt{n} steps.
+\end{itemize}
+
+It says nothing about how the steps correspond. The one may take four steps where the other takes twenty.
+
+How is it proved? By induction\index{induction} on \texttt{n}, and for each \texttt{n} by induction on the command. For \texttt{n} equal to 0 there is nothing to do, since anything can take
+0 steps. An assignment always comes to an end on both sides. For \texttt{c; d} we first ask what we know about \texttt{c}. If it can go on for \texttt{n} steps on both sides, so
+can the whole. If it comes to an end, we go on with \texttt{d}.
+
+The loop\index{loop} is what needs the number. Suppose the test is true. After the body we are back at \emph{the same loop}, so induction on the command does not help: the loop has not become smaller. But both
+sides have taken at least one step. The program has replaced \texttt{while} by the body and the loop, and the machine has at least worked out the test. So it is enough to know the claim for one step less, and
+that we do know.
+
+In chapter~4 it was the measure that made such a proof possible. Here there is none, since the loop may go on for ever. The number \texttt{n} does its work: it counts
+not the rounds that are left, but how far we have decided to look.
+
+\section{The answers agree}
+
+Now to what we wanted. The machine begins at position 0 with an empty stack, \texttt{c.start}, and is to end after the last instruction with an empty stack, \texttt{c.stop}:
+
+\statement{Proof.While.compile_iff}
+
+The sign \texttt{↔} says that each side gives the other. The program ends with the store \texttt{σ'} exactly when its code does.
+
+Take the direction from left to right. The program halts, after some number of steps, say \texttt{k}. Use \texttt{follow} with $n = k + 1$. The program cannot take $k + 1$ steps,
+since it stops after \texttt{k}. So ``both can take \texttt{n} steps'' is false, and the other alternative is the true one. The other direction is the same, with \texttt{k} counted
+on the machine.
+
+The machine could also stop in some other way: at the end with things left on the stack, or stuck in the middle. Neither can happen:
+
+\statement{Proof.While.compile_answer}
+
+\statement{Proof.While.compile_progress}
+
+Whatever answer the machine gives is \texttt{c.stop} for the right store, and wherever it gets to, it is done or can go on.
+
+\section{One place wrong}
+
+Do we need both directions? Take a loop that does nothing:
+
+\eval{Book.Jumps}{list never.compile}
+
+This is \texttt{while not true do skip end}. The test gives 0, so the machine jumps to 5, which is the end. Now let the compiler\index{compiler, for While} forget one of its \texttt{+ 1}, so that it says \texttt{jumpz 4}:
+
+\code{Book.Jumps.wrong}
+
+The jump lands on the instruction that goes back to the beginning. The program halts, and this code never does:
+
+\statement{Book.Jumps.wrong_loops}
+
+But the direction from right to left still holds for it! ``If the code ends, the program ends with the same store'' is true, since the code never ends. A compiler that makes
+\texttt{jump 0} of every program has that property. It is the other direction that says that the machine gets there.
+
+The proof that it never ends uses an invariant, as in chapter~3. There are five states, and each step goes from one of them to another. None is an answer.
+
+\section{The promise, all the way down}
+
+In chapter~5 the checker\index{checker, for While programs} said yes to the program for division\index{division, in While}. Now we can say what that yes means for the code:
+
+\code{Book.Jumps.divide_code}
+
+If \texttt{a} is at least 0 and \texttt{b} is greater than 0, the machine comes to the end of the code, and there the promise\index{promise, of a program} is true. The last two lines do it: \texttt{check\_total} gives a run of the program, and
+\texttt{compile\_iff} makes it a run of the machine. The rest shows that the program requires no more than what we assumed.
+
+Nobody has looked at the code. The invariant speaks of the program, the checker went through the program, and the compiler knows nothing about invariants. Because it is right for all
+programs, whatever we prove about a program holds for its code as well. This is what a proved compiler is good for.
+
+\section{What we know now}
+
+\begin{status}
+Proved & A While program halts exactly when its code does, with the same store and an empty stack. The code never gets stuck. What the checker promises about a program
+  holds for its code.\\[3pt]
+Tested & That the code means the same to somebody else. A few programs are compiled, and the code is run by a small machine written in another language, awk. The
+  answers are the same.\\[3pt]
+Assumed & That a machine follows the rules. Ours has numbers of any size and never runs out of room. No real one does, and part~III is about that.\\
+\end{status}
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first two need only pen and paper. For the others, make a file of your own that begins with \texttt{import Book.Jumps}. The answers follow, and those written in Lean are
+also in \file{Book/JumpsAnswers.lean}.
+
+\exercise{The bigger one}\label{ex:bigger} Write down the code of \texttt{if a <= b then r := b else r := a end}, with the position before each instruction.
+
+\exercise{Adding for or}\label{ex:addor} Somebody finds the code for \texttt{or} too long, and adds the two numbers instead. After all, \texttt{jumpz} only asks if a number is 0 or not. For
+which conditions does it go wrong?
+
+\exercise{The same code}\label{ex:samecode} Prove that \texttt{skip; c} and \texttt{c; skip} have the same code as \texttt{c}. Then prove that if two programs have the same code, the one halts with a store
+exactly when the other does.
+
+\exercise{Nothing left}\label{ex:empty} Prove that when the machine is done, the stack is empty.
+
+\exercise{Jumps stay inside}\label{ex:inside} Prove that every jump in the code of \texttt{c} goes to a position in that code, or to the one right after it. Do it without
+\texttt{follow}, by looking at how the code is made.
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:bigger}{The bigger one} Position 9 is the end.
+
+\eval{Book.Jumps}{list bigger.compile}
+
+\answer{ex:addor}{Adding for or} As long as the sum goes straight to \texttt{jumpz} it works. It goes wrong when \texttt{not} comes after it. If both are true the sum is 2, and
+$1 - 2$ is $-1$, which is not 0. So \texttt{not (true or true)} counts as true:
+
+\code{Book.Jumps.sumForOr}
+
+\eval{Book.Jumps}{machine ["r"] sumForOr (store [])}
+
+In the proof it shows at once. The claim for conditions is that the code leaves \emph{1 or 0}, and the sum does not.
+
+\answer{ex:samecode}{The same code} The first two follow from the definition. For the third, go from \texttt{c} to its code, which is the code of \texttt{d}, and from there to \texttt{d}:
+
+\code{Book.Jumps.skip_first, Book.Jumps.skip_last, Book.Jumps.same_code}
+
+Two programs that take different numbers of steps have been shown to do the same, and we did not have to look at a single step.
+
+\answer{ex:empty}{Nothing left} The theorem \texttt{compile\_answer} says what the state is.
+
+\code{Book.Jumps.ends_empty}
+
+\answer{ex:inside}{Jumps stay inside} First say where an instruction may jump:
+
+\code{Book.Jumps.target}
+
+Expressions and conditions have no jumps. The rest is an induction on the command, where every case is arithmetic with positions:
+
+\statement{Book.Jumps.jumps_inside}
+
+It holds for the wrong code in this chapter too. That a jump stays inside does not mean that it goes to the right place.

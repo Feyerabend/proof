@@ -1,0 +1,26 @@
+module Quick
+
+fn join(p : Int, xs : List(Int), ys : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Cons(p, ys)
+  | Cons(h, t) => Cons(h, join(p, t, ys))
+  end
+
+fn part(p : Int, xs : List(Int)) : (List(Int), List(Int)) =
+  match xs with
+  | Nil => (Nil, Nil)
+  | Cons(h, t) =>
+      match part(p, t) with
+      | (a, b) =>
+          if h <= p then (Cons(h, a), b) else (a, Cons(h, b))
+      end
+  end
+
+fn quick(xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Nil
+  | Cons(p, t) =>
+      match part(p, t) with
+      | (a, b) => join(p, quick(a), quick(b))
+      end
+  end

@@ -1,0 +1,7 @@
+theorem nothing_added (n : Nat) : n + 0 = n
+  by induction n with
+  | zero => compute
+  | succ n => rewrite nothing_added n
+  end
+
+theorem too_quick (n : Nat) : n + 0 = n by compute

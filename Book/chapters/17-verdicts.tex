@@ -1,0 +1,344 @@
+\chapter{From a file to a verdict}
+
+Here is a file with five small functions:
+
+\source{Book/programs/shares.lark}
+
+And here is what the checker\index{checker, for Lark files} says about it:
+
+\eval{Book.Verdicts}{judged (include_str "programs/shares.lark")}
+
+There are three kinds of verdict. \texttt{share} is accepted, for the type demands that \texttt{people} is greater than 0. So is \texttt{guarded}, which looks before it calls. \texttt{careless} may divide by 0, and is rejected. But \texttt{square} is rejected too, and there is nothing wrong with it. The last function is \emph{outside}: the checker has no rule for it, and says so. A file is accepted only if every part of it is.
+
+What is such a verdict worth? In chapter~14 we proved that programs in the model do not get stuck. But a file is a row of signs, and the model has never seen it. In this chapter we follow the file all the way, and ask at each step what we know.
+
+The code is in \file{Book/Verdicts.lean}. The programs that do the work are in \file{Lark/Check}.
+
+\section{The way}
+
+\begin{center}
+% alt: Five boxes from top to bottom: signs, tokens, tree, program in the model, verdict. The arrows between them are called split, read, translate and check. All the arrows are marked as proved, except translate, which is dashed and marked as tested.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small},
+  box/.style={draw,rounded corners=2pt,minimum width=46mm,minimum height=7mm}]
+\node[box] (a) at (0,0) {signs};
+\node[box] (b) at (0,-1.4) {tokens};
+\node[box] (c) at (0,-2.8) {a tree};
+\node[box] (d) at (0,-4.2) {a program in the model};
+\node[box] (e) at (0,-5.6) {a verdict};
+\draw[->] (a) -- node[left=2mm] {split} node[right=2mm] {proved} (b);
+\draw[->] (b) -- node[left=2mm] {read} node[right=2mm] {proved} (c);
+\draw[->,dashed] (c) -- node[left=2mm] {translate} node[right=2mm] {tested} (d);
+\draw[->] (d) -- node[left=2mm] {check} node[right=2mm] {proved} (e);
+\end{tikzpicture}
+\end{center}
+
+The first two steps are those of chapter~7, for a larger language. There we had one kind of definition for what is right, the rules of a grammar\index{grammar}, and another for the program that reads. The reader\index{reader} for Lark\index{Lark} has the same kind of theorem:
+
+\statement{Book.Verdicts.read_right}
+
+\texttt{Text} says that the signs may be split into the tokens \texttt{ts}, and \texttt{ProgramT} that the tokens are a way of writing the tree. So if a file is read, the tree is one that the rules allow. That the rules are those of Lark is something we have to believe, or compare with the description of the language.
+
+Let us go to the other end, the last arrow.
+
+\section{What a yes is worth}
+
+A program in the model comes with the datatypes it uses, and with its type:
+
+\code{Book.Verdicts.Program}
+
+A file is a list of functions, and nothing happens until somebody calls one. So we cannot just say that the file does not get stuck. We say it about those who use it:
+
+\code{Book.Verdicts.Safe}
+
+\texttt{p.2.1} is the type of the program, and \texttt{r} is all that its functions have promised. \texttt{use} is any program that takes them as its argument. It must follow the rules itself, and may count on what \texttt{r} says and nothing more. Then, however many steps are taken, we are at a value or can go on. A division by 0 cannot go on, so there is none.
+
+This is what we get from an accepted file:
+
+\statement{Book.Verdicts.accepted_safe}
+
+\texttt{judge} is the whole program after the reading: it translates, checks and gives the verdict \texttt{v}. The proof follows its code and shows that a yes is given in one place only. There the checker has just said yes to the very program in \texttt{v.prog}, and by the theorem that chapter~14 rests on, that is enough.
+
+It is a theorem about a yes. In chapter~5 we saw that a \emph{no} may only mean that the checker did not manage, and so it is here. To accept \texttt{square} it would have to know that \texttt{x * x} is never negative. It knows about adding, about comparing, and about multiplying by a number that is written out. When two unknown numbers are multiplied, it knows nothing about the product.
+
+One can live with that. A no costs some work, and a wrong yes may cost much more.
+
+\section{Four branches}
+
+Between the tree and the model there is much to do. Most of it is dull, but not all. Take this file:
+
+\source{Book/programs/branches.lark}
+
+\texttt{pick} looks at two trees at once, and two of the branches look inside them. The model has nothing like it. There one can only look at one value, one layer at a time, and ask: is it this or that? So a \texttt{match} must be made into a row of such questions.
+
+It is easy to get wrong. The first branch that fits is to be used, and several may fit. And if none fits, the program is stuck\index{stuck}, so we must know that it cannot happen.
+
+Let us do it for trees only. Here are the values and the patterns\index{patterns in a \texttt{match}}, where \texttt{any} is written \texttt{\_} in Lark:
+
+\code{Book.Verdicts.Value, Book.Verdicts.Pattern, Book.Verdicts.Pattern.fits}
+
+A branch is a row with one pattern for each value, together with its number. What a \texttt{match} means is short to say:
+
+\code{Book.Verdicts.fitAll, Book.Verdicts.first}
+
+This is \texttt{pick}:
+
+\code{Book.Verdicts.pick}
+
+\texttt{first} tries the branches in turn. We want a plan\index{plan, for a \texttt{match}} instead, that asks about one value at a time:
+
+\code{Book.Verdicts.Plan}
+
+A plan has a row of values to work on. \texttt{look} asks about the first of them. If it is a node, its two parts are put in its place, so that there may be questions about them later. \texttt{drop} throws the first value away, and \texttt{take} is the end: this is the branch.
+
+\section{Making the plan}
+
+Suppose that the first value is a leaf. Which branches are still possible? Those whose first pattern\index{patterns in a \texttt{match}} is \texttt{any} or \texttt{leaf}, and that pattern has now done its work. If the value is a node, there are two new values, and a branch must have patterns for them:
+
+\code{Book.Verdicts.leafRow, Book.Verdicts.nodeRow}
+
+A row that gives \texttt{none} is out. For \texttt{pick} it goes like this:
+
+\begin{center}\small
+\begin{tabular}{@{}clll@{}}
+\toprule
+ & \textbf{The branch} & \textbf{after a leaf} & \textbf{after a node}\\
+\midrule
+1 & \texttt{Leaf, \_} & \texttt{\_} & out\\
+2 & \texttt{\_, Leaf} & \texttt{Leaf} & \texttt{\_, \_, Leaf}\\
+3 & \texttt{Node(Leaf, \_), \_} & out & \texttt{Leaf, \_, \_}\\
+4 & \texttt{\_, Node(\_, \_)} & \texttt{Node(\_, \_)} & \texttt{\_, \_, Node(\_, \_)}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Both columns are again rows of patterns, so we go on in the same way with each. If no branch asks anything about the first value, we drop it. If no values are left, we take the first branch in the list. And if no branches are left, there is none that fits. That is the whole method:
+
+\code{Book.Verdicts.plan}
+
+The lines at the end are for Lean, which wants to know that this stops. With two new values for one, the rows may become longer. But each question uses up a \texttt{leaf} or a \texttt{node} in some pattern, and no new ones are made.
+
+Here is the plan\index{plan, for a \texttt{match}} for \texttt{pick}:
+
+\eval{Book.Verdicts}{(plan 2 pick).show}
+
+Follow it with a node and a leaf. The answer to the first question is \texttt{node}, and to the next, about the left part of the node, either one. In both cases we come to a question about the second tree, and there \texttt{leaf} gives branch~2. It should, for branch~2 stands before branch~3.
+
+The plan is not the best one. If the first tree is a leaf, branch~1 is sure to be taken, and still there is a question about the second tree. That costs a little time. It is not wrong.
+
+\section{The plan is right}
+
+We say that the plan\index{plan, for a \texttt{match}} always leads to the branch that \texttt{first} finds:
+
+\statement{Book.Verdicts.plan_right}
+
+This is for all rows and all values, and not only for \texttt{pick}. The two conditions say that there is one pattern\index{patterns in a \texttt{match}} for each value.
+
+The proof has the same shape as the program. Each step takes away a value and changes the rows, and we show that this does not change the answer. For a leaf:
+
+\statement{Book.Verdicts.leaf_step}
+
+On the left are the rows that remain, without the first value. On the right are the rows as they were. A row that is out did not fit, and one that remains fits now exactly if it did so before. The order is the same. So the first that fits is the same. There is one such theorem for a node and one for a value that is dropped, and \texttt{plan\_right} is these three, used over and over.
+
+We get something more. To know if a branch is missing, we need only see whether the plan can come to \texttt{fail}:
+
+\code{Book.Verdicts.Plan.full}
+
+\eval{Book.Verdicts}{(plan 2 pick).full}
+
+\eval{Book.Verdicts}{(plan 2 (pick.take 3)).full}
+
+\statement{Book.Verdicts.covers}
+
+Look at the sign in the middle. It goes both ways. If the plan is full, no values are without a branch, and if it is not full, there are some that are. For once a no can be trusted as much as a yes. There are only leaves and nodes, and the plan has asked about all that matters.
+
+Here is what the checker says about our file:
+
+\eval{Book.Verdicts}{judged (include_str "programs/branches.lark")}
+
+\texttt{gap} is \texttt{pick} without its last branch. The order matters too. Here are two functions with the same two branches:
+
+\source{Book/programs/order.lark}
+
+\eval{Book.Verdicts}{judged (include_str "programs/order.lark")}
+
+In \texttt{part} the checker comes to the second branch only when the first did not fit, and so it knows that \texttt{k} is not 0. In \texttt{late} the branch with \texttt{k} is first and takes everything, 0 as well.
+
+The real program is \file{Lark/Check/Patterns.lean}. It has numbers, strings, pairs and all datatypes, and it keeps account of what each branch may know. Its theorem is called \texttt{matrix\_correct}, and says the same kind of thing as \texttt{plan\_right}.
+
+\section{A translation that does nothing}
+
+So the patterns are proved, and there is a theorem for each accepted file. Is there anything left? Read \texttt{accepted\_safe} once more. It says that there is a program. It does not say that it is the program in the file.
+
+Suppose that somebody had been lazy, and written this translation:
+
+\code{Book.Verdicts.idle}
+
+It does not look at the file. Whatever we have written, it gives the program \texttt{()}, which is a value and does nothing. And it is safe:
+
+\statement{Book.Verdicts.idle_safe}
+
+It is as with \texttt{nothing} in the last chapter, which was sorted and did not sort. A theorem that a program is safe helps us only if it is \emph{our} program.
+
+Nobody would write \texttt{idle}. But there are smaller mistakes, and they are harder to see. Here is one.
+
+\section{Names and places}
+
+In a file a variable has a name. In the model it is a place\index{names and places}: 0 is the innermost variable, 1 the next one out, and so on. The translation has to find the place of each name. We take a language with numbers, minus and \texttt{let}, once with names and once with places:
+
+\code{Book.Verdicts.Named, Book.Verdicts.Placed}
+
+This is the program we shall try:
+
+\code{Book.Verdicts.twice}
+
+There are two variables called \texttt{x}. The usual rule is that a name means the innermost one. Then the last \texttt{x} is 7, and the answer is 6:
+
+\eval{Book.Verdicts}{twice.value []}
+
+To translate, we must look for a name in a list of names, with the innermost first. Here are two ways of doing it:
+
+\code{Book.Verdicts.inner, Book.Verdicts.outer}
+
+If all names are different, they give the same answers. The rest of the translation uses one of them, called \texttt{find}:
+
+\code{Book.Verdicts.Named.place}
+
+Now try both:
+
+\eval{Book.Verdicts}{(twice.place inner []).bind (·.value [])}
+
+\eval{Book.Verdicts}{(twice.place outer []).bind (·.value [])}
+
+The second is wrong. The last \texttt{x} has become the outer one, which is 10. But a program came out, and it runs, and it gives a number. Is it safe? For this small language that means that it always has a value:
+
+\statement{Book.Verdicts.place_safe}
+
+\texttt{InRange find} says that \texttt{find} only gives places that there are, and that is true of both. So we have proved that both translations give safe programs, and one of them gives the wrong ones.
+
+What we want is another theorem. The program that comes out should have the same value as the one that went in:
+
+\statement{Book.Verdicts.place_right}
+
+\texttt{env} has the names with their values. The translation gets the names, the program that comes out gets the values, and the program with names gets both. This holds for \texttt{inner}. For \texttt{outer} it is false, as \texttt{twice} shows.
+
+\section{Why it is not proved for Lark}
+
+The same program in Lark is this:
+
+\source{Book/programs/names.lark}
+
+\eval{Book.Verdicts}{answers (include_str "programs/names.lark")}
+
+Here the checker has translated\index{names and places} the file, and then the translation was run. It is right, this time. Can we prove a theorem like \texttt{place\_right} for all of Lark?
+
+For that we need two things that we do not have. The first is \texttt{Named.value}. To say that the meaning is the same before and after, the tree must \emph{have} a meaning, written down in Lean. For Lark there is an interpreter, but it is written in Python, and Lean can prove nothing about it. We would have to write the meaning of the whole language, and then believe that it is Lark's.
+
+The second is a translation that Lean can reason about. The one we have is written with \texttt{partial}, which tells Lean not to ask whether the program stops. Lean lets it run, but does not let us prove what it does. That is no accident. The translation also has to find out all types that are not written, and that part is long and has little to do with proofs.
+
+It could be done, but it would probably be more work than anything in this book. So we do as in chapter~1. We test.
+
+\begin{itemize}
+\item For 130 functions and other parts of files we know what the verdict should be, and the checker gives it.
+\item In 43 runs the translated program gives the same answers as Lark's interpreter.
+\item For 302 files the verdict is compared with that of Lark's own checker, which is another program, written by itself.
+\end{itemize}
+
+The last is the most interesting, for there they do not always agree:
+
+\begin{center}\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & \multicolumn{3}{c@{}}{\textbf{Lark's own checker}}\\
+\textbf{Ours} & accepts & cannot show all & finds an error\\
+\midrule
+accepted & 96 & 0 & 11\\
+rejected & 16 & 58 & 34\\
+partly outside & 40 & 14 & 29\\
+cannot be read & 0 & 0 & 4\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Look at the 11. We say yes, and Lark says that there is an error. Is that not just what must never happen? Each of them has been looked at. They break rules that have nothing to do with getting stuck, such as that a certain value must be used at most once. Our checker does not look at those rules, and our theorem does not speak of them.
+
+The 16 are the opposite. There we say no and Lark says yes. In one of them, a comparison is saved in a variable, and our checker does not remember what it was about. In four, a \texttt{match} lacks a branch, which Lark allows and we do not.
+
+A test like this can find a wrong translation, and it cannot show that there is none. What it does show is where the two differ, and each difference has to be explained. That is worth a good deal. But it is something else than a proof, and it should not be called one.
+
+\section{What we know now}
+
+\begin{status}
+Proved & What is read is allowed by the rules of the grammar. An accepted file has a program in the model that never gets stuck, whoever uses it. The plan for a \texttt{match} leads to the first branch that fits, and it is full exactly when no branch is missing. In the small language, the translation from names\index{names and places} to places keeps the value.\\[3pt]
+Tested & That the program in the model is the one in the file: 43 runs, and 302 files compared with Lark's own checker.\\[3pt]
+Assumed & That the grammar is Lark's. That the model does with numbers and strings what Lark does; its integers, for example, have no largest one.\\
+\end{status}
+
+So there is one dashed arrow, and we know where it is. All the others are drawn whole.
+
+The checker can say that \texttt{square} may not be negative, or that a list has a certain length. It cannot say that a list turned round twice is the same list again. For that somebody has to write a proof. In the next chapter we write it, in the Lark file itself, next to the function it is about.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The second and the third need a proof. For the first you need only a pencil. The answers follow, and are also in \file{Book/VerdictsAnswers.lean}.
+
+\exercise{A plan by hand}\label{ex:byhand} Here are three branches for two trees: \texttt{(Leaf, \_)}, \texttt{(Node(\_, \_), \_)} and \texttt{(\_, Leaf)}. Make the two columns, after a leaf and after a node, as we did for \texttt{pick}. Which branches can still be taken?
+
+\exercise{A branch that is never reached}\label{ex:unreached} Write a function that gives the numbers of all branches in a plan. Prove that a branch whose number is not there is never the first that fits. Try it on the three branches of the last exercise.
+
+\exercise{Minus the wrong way round}\label{ex:turned} Change the translation so that it turns every subtraction around, and \texttt{a - b} becomes \texttt{b - a}. Is what comes out still safe? Prove it. Then find one program that shows the mistake, and one that does not.
+
+\exercise{Said in another way}\label{ex:another} The checker rejects \texttt{square}, but there is nothing wrong with it. Write it in another way, so that it gives the same answers and is accepted.
+
+\exercise{The missing theorem}\label{ex:missing} \texttt{idle} has a theorem that says it is safe. Say in words a theorem that is true of a good translation and not of \texttt{idle}. Is there a bad translation that your theorem lets through?
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:byhand}{A plan by hand} After a leaf, the first branch has \texttt{\_} left and the third has \texttt{Leaf}. The second is out. The first of them fits every tree, so it is always branch~1.
+
+After a node, the first is out. The second has \texttt{\_, \_, \_} left, and the third \texttt{\_, \_, Leaf}. Again the first of them fits everything, so it is always branch~2. The third branch is never taken.
+
+\answer{ex:unreached}{A branch that is never reached}
+
+\code{Book.Verdicts.Plan.branches}
+
+\code{Book.Verdicts.run_mem, Book.Verdicts.never_reached}
+
+\texttt{run\_mem} says that a plan only leads to branches that are in it. The rest is \texttt{plan\_right}. For the three branches we get what we found by hand:
+
+\code{Book.Verdicts.tooLate}
+
+\eval{Book.Verdicts}{(plan 2 tooLate).branches}
+
+A branch that is never reached makes no program unsafe. But hardly anybody writes one on purpose, so many compilers give a warning.
+
+\answer{ex:turned}{Minus the wrong way round}
+
+\code{Book.Verdicts.Named.turned}
+
+\statement{Book.Verdicts.turned_safe}
+
+The proof is that of \texttt{place\_safe}, with \texttt{a} and \texttt{b} in another order. It never asks which is subtracted from which. Here are two programs, first as they are written and then as they are translated:
+
+\code{Book.Verdicts.fives, Book.Verdicts.tens}
+
+\eval{Book.Verdicts}{[fives, tens].map (·.value [])}
+
+\eval{Book.Verdicts}{[fives, tens].map fun e => (e.turned []).bind (·.value [])}
+
+A test with only \texttt{5 - 5} would have found nothing.
+
+\answer{ex:another}{Said in another way} We cannot tell the checker that a square is never negative. But we can let the program look:
+
+\source{Book/programs/rewritten.lark}
+
+\eval{Book.Verdicts}{judged (include_str "programs/rewritten.lark")}
+
+The \texttt{else} branch of \texttt{square} is never used. We know that, and the checker does not. The price is one comparison each time.
+
+The other two functions show how much the way of writing may matter. They do the same thing. In \texttt{saved} the answer to the question is first given a name, and then the checker no longer knows that \texttt{some} has to do with \texttt{people}.
+
+\answer{ex:missing}{The missing theorem} One answer: every function in the file that takes no arguments gives the same answer when the translated program is run as when the file is run by the rules of Lark. That is not true of \texttt{idle}, which has no functions at all.
+
+But a translation that is right for those functions, and wrong for some function with an argument that none of them calls, would get through. We need the same for every function and all arguments. And we must say what the rules of Lark are, which brings us back to what was missing.

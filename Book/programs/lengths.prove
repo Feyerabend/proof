@@ -1,0 +1,11 @@
+import list
+
+theorem either_way (xs ys : List Nat) : append xs ys = append ys xs
+  by induction xs with
+  | nil => rewrite append_nil
+  | cons x xs => rewrite either_way xs ys
+  end
+
+theorem same_length (xs ys : List Nat) :
+    length (append xs ys) = length (append ys xs)
+  by rewrite length_append, rewrite length_append, arith

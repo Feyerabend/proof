@@ -1,0 +1,6 @@
+module Names
+
+fn answer() : Int =
+  let x = 10 in
+  let x = x - 3 in
+  x - 1

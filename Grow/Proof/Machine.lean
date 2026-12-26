@@ -73,7 +73,7 @@ structure Mem where
   pc     : Nat := 0
   /-- The top comes first. -/
   stack  : List Value := []
-  /-- The position in the stack, from the bottom, where the locals of the current call begin. -/
+  /-- Where in the stack, from the bottom, the current call begins. -/
   fp     : Nat := 0
   /-- Return addresses and saved `fp`, the latest call first. -/
   frames : List (Nat × Nat) := []
@@ -486,7 +486,8 @@ structure Fits (S : Int → Prop) (m : Mem) : Prop where
   stack  : ∀ v ∈ m.stack, v.Ok S m.heap
   out    : ∀ x ∈ m.out, x.Ok S
   memory : ∀ (a : Nat) (v : Value), m.memory[a]? = some v → v.Ok S m.heap
-  heap   : ∀ (r : Nat) (b : Array Value), m.heap[r]? = some b → S b.size ∧ ∀ v ∈ b, v.Ok S m.heap
+  heap   : ∀ (r : Nat) (b : Array Value), m.heap[r]? = some b →
+    S b.size ∧ ∀ v ∈ b, v.Ok S m.heap
   made   : ∀ r ∈ m.heap, r ≤ m.made
 
 section
@@ -640,7 +641,8 @@ theorem start_fits : Fits S (start code room c).mem :=
   ⟨nofun, nofun, by simp [start], by simp [start], by simp [start]⟩
 
 /-- If the words of the code have 32 bits, so has every number that the machine comes to. -/
-theorem fits (hc : ∀ z ∈ code, Small z) {m : State code room true} (r : Reach (start code room true) m) :
+theorem fits (hc : ∀ z ∈ code, Small z) {m : State code room true}
+    (r : Reach (start code room true) m) :
     Fits Small m.mem :=
   r.keeps (I := fun m => Fits Small m.mem) (fun hn h => next_fits hc (fun _ => id) h hn) start_fits
 
@@ -655,7 +657,8 @@ theorem next_of {m : State code room true} (hf : Fits (fun _ => True) m.mem) (h 
   dsimp only
   split <;> simp_all
 
-theorem next_total {m : State code room true} (r : Reach (start code room true) m) (h : m.status = .running) :
+theorem next_total {m : State code room true}
+    (r : Reach (start code room true) m) (h : m.status = .running) :
     (next m).isSome :=
   next_of (r.keeps (I := fun m => Fits (fun _ => True) m.mem)
     (fun hn h => next_fits (fun _ _ => trivial) (fun _ _ => trivial) h hn) start_fits) h

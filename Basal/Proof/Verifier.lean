@@ -50,13 +50,16 @@ def Stmt.sound (pos : Nat → Nat) (f : Option Nat) : Stmt → Bool
   | label l | goto l => meets f (who l)
   | gosub l => f.isNone || who l == some (pos l)
   | seq s t => s.sound pos f && t.sound pos (s.after who f)
-  | when _ s => s.sound pos f && meets (s.after who f) (f.or (s.after who f))
-  | ite _ s t => s.sound pos f && t.sound pos f && meets (t.after who f) ((s.after who f).or (t.after who f))
+  | when _ s =>
+    s.sound pos f && meets (s.after who f) (f.or (s.after who f))
+  | ite _ s t => s.sound pos f && t.sound pos f &&
+    meets (t.after who f) ((s.after who f).or (t.after who f))
   | loop _ s =>
     let h := f.or (s.after who none)
     s.sound pos h && meets (s.after who h) h
   | ret => f != some 0
   | _ => true
+
 end
 
 /-- How many values the code has on the stack at most. -/
@@ -110,7 +113,8 @@ def Program.who (p : Program) : Nat → Option Nat :=
   fun l => m[l]?
 
 /-- The program follows the rule, and has room for its values. -/
-def Program.Fits (p : Program) : Prop := p.body.sound p.who p.pos (some 0) = true ∧ p.body.need ≤ limit
+def Program.Fits (p : Program) : Prop :=
+  p.body.sound p.who p.pos (some 0) = true ∧ p.body.need ≤ limit
 
 instance (p : Program) : Decidable p.Fits := inferInstanceAs (Decidable (_ ∧ _))
 
@@ -624,7 +628,8 @@ theorem Program.good (p : Program) (ok : p.Ok) (hs : p.body.sound who p.pos (som
     simp [Program.compile, hb] at hi'; omega
 
 /-- The verifier accepts the code of every program that makes sense and follows the rule. -/
-theorem compile_verified {p : Program} (ok : p.Ok) (fits : p.Fits) : ∃ t, verify p.compile = .ok t :=
+theorem compile_verified {p : Program} (ok : p.Ok) (fits : p.Fits) :
+    ∃ t, verify p.compile = .ok t :=
   marks_verified p.row (p.good ok fits.1 fits.2) (p.body.live fits.1 p.marks_body.left p.last 0 rfl)
 
 /-! ## The machine without checks -/

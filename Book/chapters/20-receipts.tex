@@ -1,0 +1,279 @@
+\chapter{A checker with a proof}
+
+Here is the checker of the last chapter once more, for three kinds of terms only. There is a slip in it:
+
+\code{Book.Receipts.careless}
+
+The call is wrong. It looks to see that \texttt{f} is a function and that \texttt{x} proves something, but not that \texttt{x} proves what \texttt{f} asks for. This term makes use of that. The function wants a proof of \texttt{never}, and is given something quite different:
+
+\code{Book.Receipts.bluff}
+
+\eval{Book.Receipts}{tell (careless [] bluff)}
+
+\eval{Book.Receipts}{tell (bluff.proves [])}
+
+The careless checker has accepted a proof of \texttt{never}, and then nothing it says is worth anything. One forgotten comparison is enough.
+
+In chapter~19 we first wrote the checker and then proved that it was right. That proof would have stopped at the slip. But our checker had ten rules, and the one for lcore has many more, with a comparison that is a whole program of its own. In this chapter we do it in another way. Every time the checker says yes it must hand over a proof that the yes is right, as a shop hands over a receipt\index{receipt} with the goods. A checker that forgets something cannot write the receipt.
+
+The code is in \file{Book/Receipts.lean}. The checker for lcore is in \file{Lcore/Proof/Checker.lean}, and its comparison in \file{Conversion.lean} in the same directory.
+
+\section{A yes with a receipt}
+
+What should be on the receipt? In chapter~19 a claim was true or false in each row of a table. A claim follows from what is known if it is true in every row where all that is known is true. For each rule there is a small theorem, and here is the one for a call:
+
+\code{Book.Receipts.Follows, Book.Receipts.Follows.call}
+
+The others are of the same kind, and none is longer than a few lines. The checker now gives a claim together with a proof that it follows:
+
+\code{Book.Receipts.Shown}
+
+This is a type with a condition, as in chapter~16. A value of it is a pair, and the second half is the proof. Here is the whole checker:
+
+\code{Book.Receipts.infer}
+
+It reads much like the old one. \texttt{let ... ← ... | none} means that we go on if the answer has that form, and otherwise give up. What is new stands last in each \texttt{return}. In the call, \texttt{hf} is the receipt for the function and \texttt{hx} the one for the argument, and from them \texttt{Follows.call} makes a new one. But \texttt{hx} is about \texttt{c}, and it has to be about \texttt{a}. The \texttt{if} gives us \texttt{same}, a proof that they are equal, and with \texttt{▸} we use it to change one for the other.
+
+If we now forget the comparison, and write \texttt{hx} as it is, we hear about it at once:
+
+\says{Book.Receipts.slip}
+
+It is a type error, in a program that would otherwise have looked quite all right. We have not had to think of \texttt{bluff}, or of any other test.
+
+\eval{Book.Receipts}{tell ((infer [] both_turn).map (·.val))}
+
+\eval{Book.Receipts}{tell ((infer [] bluff).map (·.val))}
+
+That no proof of \texttt{never} gets through needs no induction now. The answer carries all we need:
+
+\code{Book.Receipts.never_shown}
+
+When the checker runs, the proofs are gone. Lean removes them when it makes a program, for nothing in the answer depends on them. The receipt costs us work when we write the checker, but no time when it runs.
+
+Note what the type does not say. It says that every yes is right, and nothing about a no. We come back to that in the first exercise.
+
+\section{Are they the same?}
+
+In our small language it is easy to see if two claims are the same. In lcore it is not. There a type may hold a computation, and \texttt{Id Nat (1 + 1) 2} is the same claim as \texttt{Id Nat 2 2}. To compare them one has to compute. We try it on sums:
+
+\code{Book.Receipts.Sum}
+
+\code{Book.Receipts.Sum.value, Book.Receipts.Sum.Same}
+
+The comparison computes both sides as far as it can, and looks if the same thing came out. It gives receipts\index{receipt} too. \texttt{plus} is given two sums that are already computed, and gives a new sum with a proof that it is the same as the two added:
+
+\code{Book.Receipts.Sum.plus}
+
+\texttt{compute} does this for a whole sum, from the inside and out, and \texttt{same} compares:
+
+\code{Book.Receipts.Sum.compute}
+
+\code{Book.Receipts.Sum.same}
+
+\texttt{PLift} only packs the proof, so that it can be put in an \texttt{Option}. Now \texttt{x} is a variable, and \texttt{two} is 2:
+
+\eval{Book.Receipts.Sum}{(same (add two x) (succ (succ x))).isSome}
+
+\eval{Book.Receipts.Sum}{(same (add x zero) x).isSome}
+
+The second answer is no, but the two are the same:
+
+\statement{Book.Receipts.Sum.but_same}
+
+\texttt{plus} looks at its first argument, and gets no further than to \texttt{x}. We have met this before: it is why \texttt{add\_zero} needed induction. So the answer \texttt{none} does not mean ``they are different''. It means ``I cannot see that they are the same''. That is why it comes without a receipt. A checker that says no too often is a nuisance, but it does no harm.
+
+\section{The checker for lcore}
+
+The real checker\index{lcore}\index{checker, for proofs} is built like this, in some hundreds of lines. This is what it gives for a term \texttt{s}:
+
+\code{Proof.Lcore.Typed}
+
+There are two terms here. \texttt{s} is what stands in the file, with a type after some of the functions to help the checker. \texttt{X.1} is the same term without them, the one that the rules speak of, and \texttt{s.Erases X.1} says that they belong together. \texttt{X.2} is the type. \texttt{Sem Γ t t A} says that \texttt{t} is an \texttt{A} in the model\index{model, of rules or claims} of chapter~19, where \texttt{Γ} holds the types of the variables, like our \texttt{known}.
+
+So the receipt\index{receipt} is not a list of the rules that were used. It says directly that the answer is true in the model, just as ours says that a claim is true in the table. This makes the checker easier to write, for it may use anything that holds in the model, also when no rule says it.
+
+The comparison is called \texttt{same} there too. It runs both types and compares what comes out, with a receipt for each step. Lean wants to know that every function comes to an end, and that is hard to show for this one. So it gets a number, and counts down. At zero it gives up and says no. The checker starts it with 5000, and as a no may always be wrong, nothing had to be proved about whether that is enough.
+
+\section{What we get from a yes}
+
+Now we can say what it means that the checker accepts a term:
+
+\code{Proof.Lcore.Accepts}
+
+It looks at \texttt{s}, reads it as \texttt{t}, and finds the type \texttt{A}. \texttt{Except} is like \texttt{Option}, but with a message when the answer is no. The type is in an \texttt{Option} because the largest types in lcore have no type themselves. And this is true of all terms that it accepts:
+
+\statement{Proof.Lcore.Accepts.consistent}
+
+\statement{Proof.Lcore.Accepts.nat}
+
+\statement{Proof.Lcore.Accepts.id}
+
+The first says that no proof of the empty type\index{empty type}\index{consistent rules} is accepted. The second says that a number that is accepted computes to a number, and the third that if a proof of \texttt{Id A a b} is accepted, then \texttt{a} and \texttt{b} are equal in the model. In chapter~19 this was known of the rules. Now it is known of a program that we can run, and \texttt{judged} has run it all the time.
+
+What about the checker in C? It is another program, and nothing is proved about it. But the two can be asked the same questions. In the tests they agree on all the definitions in the library of lcore and on 86 false claims. Then the tests make small changes to true definitions, nearly four thousand of them, and compare the answers again. They differ on four.
+
+\section{Who wrote the term?}
+
+When the checker has a receipt\index{receipt} for every yes, it does not matter where a term comes from. We can let a program look for it. This one tries for some steps to find a proof of a claim:
+
+\code{Book.Receipts.search}
+
+To prove ``if \texttt{a} then \texttt{b}'' it assumes \texttt{a} and goes on with \texttt{b}. For an ``and'' it proves each half. Otherwise it takes what is known, one thing at a time, and \texttt{reach} sees if it leads to the goal. We have proved nothing about \texttt{search}. We do not even know that what it finds is a proof. So we look:
+
+\code{Book.Receipts.checked}
+
+\texttt{writer} can be any function at all, and the answer still comes with a proof that the goal holds. The function \texttt{ask} prints the term as a program, if it was accepted:
+
+\code{Book.Receipts.chain}
+
+\eval{Book.Receipts}{ask (search 12 []) chain}
+
+\eval{Book.Receipts}{ask (search 12 []) apart}
+
+These are the two claims of exercise 19.1. Our searcher does not know what to do with ``or'', and there it finds nothing, though there is a proof:
+
+\eval{Book.Receipts}{ask (search 12 []) (implies (either a b) (either b a))}
+
+And here is a writer that always answers with the same bluff:
+
+\eval{Book.Receipts}{ask (fun _ => some bluff) never}
+
+It is much easier to look at a proof than to find one. So the part that finds may be large and clever and even wrong, and the part that looks should be small and proved. Lean is built in the same way. \texttt{simp}\index{\texttt{simp}} and \texttt{omega}\index{\texttt{omega}} are large programs that write terms, and Lean's kernel\index{kernel, of Lean} looks at them afterwards.
+
+\section{A language for writing proofs}
+
+The terms of lcore are not nice to write by hand, as we saw with \texttt{add\_zero}. In \file{Lcore/Prove} there is a small language where one writes the steps instead:
+
+\source{Book/programs/written.prove}
+
+\eval{Book.Receipts}{written (include_str "programs/written.prove")}
+
+It looks like the theorems in Lark. The program that reads it is called \texttt{lcoreprove}\index{\texttt{lcoreprove}}, and what it does is to write a term for lcore. For \texttt{nothing\_added} it writes this:
+
+\eval{Book.Receipts}{term "nothing_added" (include_str "programs/written.prove")}
+
+Here are \texttt{natrec} and \texttt{J} again, as when we did it by hand. Nobody needs to read it, for the checker does. \texttt{lcoreprove} has a library of its own with some 160 definitions and theorems, and nothing is proved about the program. If there is a mistake in it a term will be rejected, but no false theorem gets in.
+
+\section{The theorems of chapter 18 once more}
+
+In chapter~18 \texttt{larkcheck} had its own checker for theorems\index{theorems in a Lark file}, with its own proof. There is a second way. It can write the functions and theorems of a Lark file as terms for lcore\index{lcore}, and then lcore decides. This is \file{reverse.lark}:
+
+\eval{Book.Receipts}{again (include_str "programs/reverse.lark")}
+
+First come some lines that all files get, for the numbers and for equality. Then comes the type of lists, then each function, and each theorem with its proof as a term. Induction has become a function that goes down through a list, as \texttt{natrec} goes down through a number. Then the file with the three attempts at \texttt{reverse\_reverse} that failed:
+
+\eval{Book.Receipts}{again (include_str "programs/twice.lark")}
+
+The functions are accepted, but not the proofs. And what remains in each of them is the same as in chapter~18. \texttt{x1} and \texttt{x2} are the first element and the rest of the list. Two checkers that have been written in different ways, and proved right with different models, get stuck in the same place. That is no proof, but it is good to see.
+
+Everything cannot be written in lcore. A function there must come to an end, and go down through its argument. So the circles in \file{refused.lark} are never even written. In the same way a false theorem with \texttt{arith} is left out, since there is no proof of it to write.
+
+\section{Does it say the same thing?}
+
+There is a gap here. lcore has accepted a theorem about \texttt{append}. But that is the \texttt{append} that was written in lcore. Is it the one in the Lark file? The part that translates is not proved. If it had written another function, lcore would have accepted a true theorem about the wrong thing. The receipt\index{receipt} is right, but it is for something else than we bought.
+
+With \texttt{-{}-kernel}\index{kernel, of lcore} \texttt{larkcheck}\index{\texttt{larkcheck}}\index{checker, for Lark files} closes that gap. It works in two parts that do not trust each other. One part starts from the program in the model and works out what lcore has to be asked, for each theorem. These are the questions. The other part writes the proofs. A proof counts only if lcore accepts it and its type is the question. This theorem says that the questions are the right ones:
+
+\statement{Proof.Lark.Book.theorems_true}
+
+\texttt{Proven} is a term that lcore has accepted, together with its type. If there is one for each question, then all the theorems are true of the functions in the program when it runs. This is what \texttt{lark\_theorems\_true} said in chapter~18, but now with lcore as the judge.
+
+\eval{Book.Receipts}{vouched (include_str "programs/reverse.lark")}
+
+\eval{Book.Receipts}{vouched (include_str "programs/twice.lark")}
+
+\eval{Book.Receipts}{vouched (include_str "programs/refused.lark")}
+
+The answer is never ``false''. It is ``true'' or ``no answer'', for we know nothing about a no. In \file{sums.lark} there is an example of that. \texttt{total\_append} and \texttt{larger\_same} are true by lcore, but \texttt{larger\_left} gets no answer, though it is just as true. lcore accepts the proof that was written, but the program does not manage to see that its type is the same as the question. The checker of chapter~18 has no trouble with it. Two ways to the same place need not reach equally far.
+
+\section{What we know now}
+
+\begin{status}
+Proved & What the checker for lcore accepts is true in the model. So it accepts no proof of the empty type. If lcore has accepted a proof of each question, then the theorems about a Lark program are true when it runs.\\[3pt]
+Tested & That the checker says yes when it should, and that it agrees with the one in C. That files are read in the right way.\\[3pt]
+Assumed & Lean's kernel, as before. When we run the checker, also Lean's compiler.\\
+\end{status}
+
+The last line has grown. As long as we only prove things, the kernel is enough. But now we rely on the answer from a program that has been run, and between the program and the answer there is a compiler. In chapter~22 we go through everything of that kind.
+
+First there is something else. We have said ``equal'' in many ways in this chapter: the same after computing, the same in every row, the same in the model. When are two types equal? Lists of pairs and pairs of lists of the same length hold the same information, and one would like to say that what is true of one is true of the other. There are rules that say so, and with them Lean can no longer be the judge. That is the next chapter.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first four are about our small checkers, and the last is written in the language of proofs. The answers follow, and are also in \file{Book/ReceiptsAnswers.lean}.
+
+\exercise{The strictest checker}\label{ex:strictest}
+Write another checker with the same type as \texttt{infer}, in one line, where every yes is right too. What is missing in what the type says? How could one show that \texttt{infer} does not have that fault?
+
+\exercise{The right claim}\label{ex:expects}
+Often we know what a term is meant to prove. Write a function that takes a term and a claim, and gives a proof that this claim follows, if the term shows it.
+
+\exercise{A better comparison}\label{ex:better}
+Teach \texttt{plus} that \texttt{x + 0} is \texttt{x}. Can the comparison say yes now to something that is wrong? Does it say yes to all that is right?
+
+\exercise{A better searcher}\label{ex:searcher}
+Teach \texttt{search} to use an ``or'' that is known, to prove one, and to use \texttt{never}. What do you have to prove afterwards? Try it on ``not not (\texttt{a} or not \texttt{a})'', where not \texttt{a} is a function to \texttt{never}.
+
+\exercise{As long either way}\label{ex:lengths}
+\texttt{append xs ys} and \texttt{append ys xs} are not the same list, but they are equally long. Write both as theorems in the language of proofs, for lists of numbers. \texttt{import list} at the top gives you \texttt{append}, \texttt{length} and the theorem \texttt{length\_append}. Which one is accepted?
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:strictest}{The strictest checker}
+It always says no:
+
+\code{Book.Receipts.strictest}
+
+Every yes is right, since there is none. The type does not say that the checker ever says yes. For \texttt{infer} we can show that it gives the same answer as the checker of chapter~19, both yes and no:
+
+\statement{Book.Receipts.infer_same}
+
+The proof goes through the ten kinds of terms. For lcore nothing like it is proved. That its checker says yes when it should is something we only know from the tests.
+
+\answer{ex:expects}{The right claim}
+We compare with the claim that comes out, and move the proof over as in the call:
+
+\code{Book.Receipts.expects}
+
+\eval{Book.Receipts}{(expects [] both_turn (implies (both a b) (both b a))).isSome}
+
+\eval{Book.Receipts}{(expects [] both_turn (implies a b)).isSome}
+
+\answer{ex:better}{A better comparison}
+One more case, and it goes first:
+
+\code{Book.Receipts.Sum.plus'}
+
+With it, and a \texttt{compute'} that uses it, the two sides come out the same:
+
+\eval{Book.Receipts.Sum}{(add x zero).compute'.val = x.compute'.val}
+
+It cannot say yes to something wrong, for the new case has a receipt like the others. But it does not say yes to all that is right. \texttt{x + 2} and \texttt{2 + x} still come out as different sums:
+
+\eval{Book.Receipts.Sum}{(add x two).compute'.val = (add two x).compute'.val}
+
+\answer{ex:searcher}{A better searcher}
+The new parts are the last cases in both functions:
+
+\code{Book.Receipts.search'}
+
+Nothing has to be proved, for \texttt{checked} does not ask who the writer is. We write \texttt{no a} for \texttt{implies a never}:
+
+\eval{Book.Receipts}{ask (search' 6 []) (implies (either a b) (either b a))}
+
+\eval{Book.Receipts}{ask (search' 10 []) (implies (both a (no a)) b)}
+
+\eval{Book.Receipts}{ask (search' 10 []) (no (no (either a (no a))))}
+
+The last is the sly program of chapter~19, and the searcher found it by itself. But the claim about the rain and the wet street has no proof, and there it finds nothing:
+
+\eval{Book.Receipts}{ask (search' 10 []) (implies (implies a b) (implies b a))}
+
+\answer{ex:lengths}{As long either way}
+\source{Book/programs/lengths.prove}
+
+\eval{Book.Receipts}{written (include_str "programs/lengths.prove")}
+
+The first is false. What remains says that \texttt{x} is put in front on one side and in the middle on the other. In the second we rewrite both lengths to sums, and then \texttt{arith} sees that the order does not matter.

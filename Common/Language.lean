@@ -65,7 +65,8 @@ theorem map {T : Type v} [Language T] {C : S → T}
   | cons s _ ih => exact .step (hC s) ih
 
 /-- What every step preserves holds for everything that is reached. -/
-theorem keeps {I : S → Prop} (hI : ∀ {a b}, Step a b → I a → I b) : Reach a b → I a → I b := by
+theorem keeps {I : S → Prop} (hI : ∀ {a b}, Step a b → I a → I b) :
+    Reach a b → I a → I b := by
   rintro ⟨_, h⟩
   induction h with
   | refl => exact id
@@ -104,7 +105,8 @@ theorem unique : Ev s v → Ev s w → v = w := by
 
 end Ev
 
-theorem Reach.unique (h : Reach s v) (hv : Final v) (h' : Reach s w) (hw : Final w) : v = w :=
+theorem Reach.unique (h : Reach s v) (hv : Final v)
+    (h' : Reach s w) (hw : Final w) : v = w :=
   Ev.unique ⟨hv, h⟩ ⟨hw, h'⟩
 
 /-! ## Good for `k` steps -/
@@ -204,12 +206,14 @@ end
 /-- The states `m` of `M` stand for programs `s` in `S`, as `R m s` says. Each step of `M` is
 either exactly one step of `S`, or bookkeeping that leaves the program as it was. `work` bounds
 the bookkeeping, so that it cannot go on for ever. -/
-structure Simulation (M : Type u) (S : Type v) [Language M] [Language S] (R : M → S → Prop) where
+structure Simulation (M : Type u) (S : Type v) [Language M] [Language S]
+    (R : M → S → Prop) where
   work : M → Nat
   step {m m' : M} {s : S} : R m s → Step m m' →
     (R m' s ∧ work m' < work m) ∨ ∃ s', Step s s' ∧ R m' s'
   /-- `M` stops only when both are done. -/
-  stop {m : M} {s : S} : R m s → (∀ m', ¬ Step m m') → Final m ∧ Final s
+  stop {m : M} {s : S} : R m s → (∀ m', ¬ Step m m') →
+    Final m ∧ Final s
 
 namespace Simulation
 
@@ -228,12 +232,14 @@ theorem reach (F : Simulation M S R) (r : R m s) : Reach m m' → ∃ s', Reach 
       exact ⟨s', .step t h, r⟩
 
 /-- An answer in `M` stands for the answer in `S`. -/
-theorem sound (F : Simulation M S R) (r : R m s) (h : Ev m m') : ∃ v, Ev s v ∧ R m' v := by
+theorem sound (F : Simulation M S R) (r : R m s) (h : Ev m m') :
+    ∃ v, Ev s v ∧ R m' v := by
   obtain ⟨v, hs, r⟩ := F.reach r h.2
   exact ⟨v, ⟨(F.stop r fun _ => final_stops h.1).2, hs⟩, r⟩
 
 /-- If `S` has an answer, `M` finds it. -/
-theorem complete (F : Simulation M S R) (r : R m s) (h : Ev s v) : ∃ m', Ev m m' ∧ R m' v := by
+theorem complete (F : Simulation M S R) (r : R m s) (h : Ev s v) :
+    ∃ m', Ev m m' ∧ R m' v := by
   obtain ⟨hv, j, hs⟩ := h
   exact go j r hv hs
 where

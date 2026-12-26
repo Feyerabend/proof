@@ -384,10 +384,11 @@ theorem Cond.linear_ok (η : Ref → Int) : ∀ (p : Cond Ref) (yes : Bool),
 /-! ## The checker -/
 
 /-- Whether `q` follows from `p` by linear arithmetic. -/
-def follows (p q : Cond Ref) : Bool := entail (p.linear true) (q.linear true)
+def follows (p q : Cond Ref) : Bool :=
+  entail (p.linear true) (q.linear true)
 
-theorem follows_sound {p q : Cond Ref} (h : follows p q = true) {η : Ref → Int}
-    (hp : p.eval η = true) : q.eval η = true :=
+theorem follows_sound {p q : Cond Ref} (h : follows p q = true)
+    {η : Ref → Int} (hp : p.eval η = true) : q.eval η = true :=
   (q.linear_ok η true).1 (entail_sound h ((p.linear_ok η true).2 hp))
 
 /-- The variables that are part of a product. -/
@@ -538,19 +539,22 @@ theorem answered_sound {p : Spec} (h : ∀ q ∈ p.questions, q.Holds) (hp : p.p
   exact (Spec.answered_safe h hp).reach r
 
 /-- If every loop has a measure as well, the program halts and ends as promised. -/
-theorem answered_total {p : Spec} (h : ∀ q ∈ p.questions, q.Holds) (t : p.body.total = true)
+theorem answered_total {p : Spec} (h : ∀ q ∈ p.questions, q.Holds)
+    (t : p.body.total = true)
     (hp : p.pre.eval σ = true) :
     ∃ σ', Ev (p.body, σ) (Com.skip, σ') ∧ p.post.eval σ' = true := by
   obtain ⟨σ', r, q⟩ := (Spec.answered_safe h hp).halts t
   exact ⟨σ', ⟨rfl, r⟩, q⟩
 
 /-- If a checked program halts, it ends as promised. -/
-theorem check_sound {p : Spec} (h : p.check = true) (hp : p.pre.eval σ = true)
+theorem check_sound {p : Spec} (h : p.check = true)
+    (hp : p.pre.eval σ = true)
     (e : Ev (p.body, σ) (c, σ')) : p.post.eval σ' = true :=
   answered_sound (Spec.check_questions h) hp e
 
 /-- If every loop has a measure as well, the program halts and ends as promised. -/
-theorem check_total {p : Spec} (h : p.check = true) (t : p.body.total = true)
+theorem check_total {p : Spec} (h : p.check = true)
+    (t : p.body.total = true)
     (hp : p.pre.eval σ = true) :
     ∃ σ', Ev (p.body, σ) (Com.skip, σ') ∧ p.post.eval σ' = true :=
   answered_total (Spec.check_questions h) t hp

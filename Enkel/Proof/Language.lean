@@ -135,7 +135,8 @@ structure Conf where
   todo   : List Item
   /-- The local variables of the current call. -/
   locs   : List Int := []
-  /-- What the callers have left to do, and their local variables, the latest first. -/
+  /-- What the callers have left to do, and their local variables,
+  the latest first. -/
   calls  : List (List Item × List Int) := []
   memory : Memory := {}
   /-- What has been printed, the latest first. -/
@@ -382,6 +383,8 @@ theorem Has.right (h : Has l i (is ++ js)) (e : is.length = n) : Has l (i + n) j
   rwa [← Nat.add_assoc] at this
 
 theorem Has.all : Has l 0 l := fun k x h => by simpa using h
+
+theorem Has.to (h : Has l i is) (e : i = j) : Has l j is := e ▸ h
 
 theorem Has.append (h : Has l i is) (h' : Has l (i + is.length) js) : Has l i (is ++ js) := by
   intro k x hk

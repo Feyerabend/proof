@@ -1,0 +1,318 @@
+\chapter{Another way to run it}
+
+To add up the numbers from 1 to 80, the rules of Lark need 403 steps. That sounds like very little. But at each step the rules start at the outside of the program, go in to the place where something can be done, and write the program out again. In all they pass 16\,684 parts of it on the way.
+
+A machine does not work like that. It leaves the program alone, and remembers where it is. In this chapter we look at such a machine, the one that Lark's own interpreter is built on. It takes four times as many steps, and each of them is small. It looks quite unlike the rules, and we shall prove that it always gives the same answers.
+
+The code is in \file{Book/Waiting.lean}. The machine and the proof are in \file{Lark/Proof/CEK.lean}.
+
+\section{What the rules cost}
+
+Here are \texttt{max} and \texttt{sum} from the last chapter. We write them with the names that are printed in this one:
+
+\begin{center}
+\begin{tabular}{@{}l@{}}
+\texttt{fn max(x) = fn y => if x < y then y else x}\\
+\texttt{fn sum(x) = if x <= 0 then 0 else x + sum(x - 1)}\\
+\end{tabular}
+\end{center}
+
+\texttt{rules} prints the program after each step:
+
+\eval{Book.Waiting}{rules (max 3 7)}
+
+In the model \texttt{max} has no name, so its whole text stands there. When it gets its first argument, the rule writes a 3 in the place of each \texttt{x}. This is called \term{substitution}\index{substitution}. After the second argument there are no names left.
+
+It is a good way to \emph{say} what a call means, since there is nothing to it but text. We need not ask what \texttt{x} is, for when we come to it, it is already a number. But look at \texttt{sum}. We print only its name, and in the model that too is the whole text:
+
+\eval{Book.Waiting}{rules (sum 2)}
+
+The program grows to the right. To find the next step we must go past \texttt{2 + (1 + \dots)} each time, and it gets longer with every call. \texttt{costs} counts the steps, and all the parts we have gone through to find them:
+
+\eval{Book.Waiting}{costs [10, 20, 40, 80]}
+
+When the number is twice as large, there are twice as many steps, but almost four times as many parts.
+
+\section{Three things to keep}
+
+Two things are wasteful here, and there is a remedy for each.
+
+The first is to write the argument into the body. Instead we keep the body as it is, and beside it a list of what the names in it stand for. The list is called an \term{environment}\index{environment}. When we come to a name, we look it up.
+
+The second is to start from the outside each time. Instead we keep a list of what is to be done when the part we are in has got its value. If we work out \texttt{x~-~1} inside \texttt{2 + sum(x - 1)}, two things are waiting: a call of \texttt{sum}, and then an addition to 2. The one that waits for our value comes first. When we have the value, we need not look for the place where it belongs. It is at the front of the list.
+
+So the machine keeps three things: an expression, an environment, and a list of what waits. It is called a \term{CEK machine}\index{CEK machine}. C is for \emph{control}, which is the expression, E is for the environment, and K is for \emph{continuation}, which is another word for what remains to be done. Here is the state in the model:
+
+\code{Proof.Lark.State}
+
+There are two kinds of states. In \texttt{eval e ρ k} the machine is about to work out the expression \texttt{e}, with the environment \texttt{ρ}, and \texttt{k} waits for the value. In \texttt{ret v k} it has got the value \texttt{v}, and hands it to \texttt{k}. The types say that things fit: \texttt{ρ} has a value for each variable in \texttt{e}, and \texttt{k} waits for something of the type that \texttt{e} gives.
+
+To look up a name is to go through the environment from the front:
+
+\code{Proof.Lark.Env.lookup}
+
+\section{Functions carry their names}
+
+What is the value of a function? In chapter~12 we saw that its text is not enough. This program shows it again:
+
+\code{Book.Waiting.kept}
+
+It is \texttt{(let x = 2 in fn y => x + y)(5)}. The \texttt{let} gives a function, and then the \texttt{let} is over. But the function still needs \texttt{x}. \texttt{watch} prints each state of the machine, with the expression to the left, the names in the middle, and what waits to the right. An arrow means that there is a value, and \texttt{\_} is the place that waits for one:
+
+\eval{Book.Waiting}{watch kept}
+
+On the first line a call begins, so its argument \texttt{(5)} has to wait while the function is worked out. The function is a \texttt{let}, and that has to wait for 2. In the fifth line \texttt{x} is 2. In the sixth we have the value of the function, and it is written \texttt{fn[x = 2]}. It is a \term{closure}\index{closure}: the text of the function, together with the environment\index{environment} where it was made. When 5 comes, the machine goes on with the body \texttt{x + y}. It takes the environment out of the closure and puts\index{substitution} \texttt{y = 5} into it.
+
+With the rules this question never comes up. They write \texttt{2 + y} in the function while the \texttt{let} is still there, and after that it needs no \texttt{x}.
+
+\section{The steps of a call}
+
+A step of the machine is a definition with a line for each case, more than forty of them. They are all short. Here are those for a call, each as a theorem of its own. First, the function has to be worked out, and the argument waits:
+
+\statement{Book.Waiting.call}
+
+The argument waits together with its environment\index{environment} \texttt{ρ}, for the names in it must mean the same when we get to it. When the function has got its value, it is the function's turn to wait:
+
+\statement{Book.Waiting.got_function}
+
+And when the argument has got its value, we enter the body:
+
+\statement{Book.Waiting.got_argument}
+
+The closure\index{closure}'s own environment is used here, not the one of the caller. A function that can call itself needs one thing more, and that is itself:
+
+\statement{Book.Waiting.got_argument_rec}
+
+Two values go into the environment, first the function and then the argument in front of it. This is the question that the book began with. In chapter~1 there were two ways to enter a function. The wrong one put them in the other order, and no ordinary test noticed. Let us try to write it here:
+
+\code{Book.Waiting.enterWrong}
+
+\says{Book.Waiting.enterWrong}
+
+It cannot be written. The body was checked in a context where the argument comes first, and the type of the environment is that very context. The program from chapter~1, where the parameter has the same name as the function, gives the right answer:
+
+\code{Book.Waiting.shadow}
+
+\eval{Book.Waiting}{run shadow}
+
+It would be wrong to say that the types make every mistake impossible. If the argument has the same type as something else, the two can still be mixed up. The third exercise has a machine where that has happened.
+
+\section{What can wait}
+
+The list of what waits is made of \term{frames}\index{frame, of the CEK machine}\index{CEK machine}. Each frame is something that has been begun and lacks a value. These are the ones we meet here:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Frame & Printed & When the value comes\\
+\midrule
+\texttt{appFn} & \texttt{\_(x - 1)} & work out the argument\\
+\texttt{appArg} & \texttt{fn(\_)} & enter the body of the function\\
+\texttt{letK} & \texttt{let} & go on with the body of the \texttt{let}\\
+\texttt{iteK} & \texttt{if \_} & go on with one of the branches\\
+\texttt{arithL} & \texttt{\_ + y} & work out what is to the right\\
+\texttt{arithR} & \texttt{2 + \_} & do the sum, and hand it on\\
+\texttt{cmpL}, \texttt{cmpR} & \texttt{\_ < y}, \texttt{3 < \_} & the same for comparisons\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+There are nine more, for strings, pairs and datatypes, and one for the end, when nothing waits. A frame that has something left to work out also keeps an environment. When a value comes, the machine looks at the first frame, and that alone says what to do.
+
+\section{How much has to wait}
+
+\texttt{run} counts the steps of the machine, and the most that has been waiting at any time:
+
+\eval{Book.Waiting}{runs "sum" sum [10, 20, 40, 80]}
+
+Now it is 20 steps for each number, and 13 more. When the number is twice as large, so is the work, or nearly so. No step goes through the program. It looks at the front of the list, or looks up a name, and in \texttt{sum} there are only two names to go through.
+
+But something else grows, and that is the list. Here it is for \texttt{sum 5}, at its longest:
+
+\eval{Book.Waiting}{longest (sum 5)}
+
+Each call leaves an addition behind, which cannot be done until the call has come back. In an ordinary machine this is the stack, and with a large enough number it is full. Can we do without it? We can let the additions be done \emph{before} the call, and send the sum along as an argument:
+
+\begin{center}
+\begin{tabular}{@{}l@{}}
+\texttt{fn total(x) = fn y =>}\\
+\texttt{~~if y <= 0 then x else total(x + y)(y - 1)}\\
+\end{tabular}
+\end{center}
+
+Here \texttt{x} is what we have so far, and it is 0 at the start. This version takes a few more steps, but the list does not grow\index{depth of calls}:
+
+\eval{Book.Waiting}{runs "total" total [10, 20, 40, 80]}
+
+There is nothing left to do after the call of \texttt{total}, so nothing has to wait for it. Such a call is called a \term{tail call}\index{tail call}. Many machines have a special rule for them. This one has none, and needs none: a frame is put on the list when a part is begun, not when a function is called. If a call is the last thing a function does, there is no part around it.
+
+So a loop can go on for ever without filling anything:
+
+\eval{Book.Waiting}{run loop}
+
+\section{Which program is it?}
+
+Now to the question whether the two ways agree. We have done this before, in chapter~3. There, sums were carried out by a small machine with a stack, and we asked of each state which sum it \emph{stands for}. We ask the same here: if the rules had come this far, what would the program look like?
+
+We can work it out from the state. Put the value of each name into the expression. Then take the first frame\index{frame, of the CEK machine} that waits, and put what we have in its empty place, and go on with the next one until none is left. In the model this is called \texttt{unload}. Let us print it for each state of \texttt{kept}, with a number in front that we shall come to:
+
+\eval{Book.Waiting}{reads kept}
+
+These are fourteen states of the machine, and four programs. The four are just those that the rules go through:
+
+\begin{center}
+% alt: Below, the machine goes through fourteen states in a row, shown as dots in four groups of four, four, five and one. Above, there are four programs, one over each group, with arrows between them. Dashed lines lead from the dots in a group to the program that they stand for.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small}]
+\foreach \n/\x/\t in {a/0/{(let x = 2 \dots)(5)},b/4.1/{(fn y => 2 + y)(5)},c/7.6/{2 + 5},d/10/{7}} {
+  \node[font=\ttfamily\small] (p\n) at (\x,1.6) {\t};
+}
+\foreach \n/\x/\p in {1/-0.9/a,2/-0.3/a,3/0.3/a,4/0.9/a,5/3.2/b,6/3.8/b,7/4.4/b,8/5/b,9/6.4/c,10/7/c,11/7.6/c,12/8.2/c,13/8.8/c,14/10/d} {
+  \node[circle,fill,inner sep=1.3pt] (m\n) at (\x,0) {};
+  \draw[dashed] (m\n) -- (p\p);
+}
+\foreach \a/\b in {1/2,2/3,3/4,4/5,5/6,6/7,7/8,8/9,9/10,10/11,11/12,12/13,13/14} {
+  \draw (m\a) -- (m\b);
+}
+\draw[->] (pa) -- (pb);
+\draw[->] (pb) -- (pc);
+\draw[->] (pc) -- (pd);
+\end{tikzpicture}
+\end{center}
+
+Our program calls the name \texttt{y}, but \texttt{reads} prints it as \texttt{x}. In the model names are only places, and after the step there is one place less, so the printing begins again from \texttt{x}.
+
+\section{Bookkeeping comes to an end}
+
+As in chapter~3, a step of the machine is one of two things. Either it is bookkeeping\index{measure}\index{bookkeeping}, and the program it stands for is the same as before. Or it is a real step, and the program takes one step by the rules.
+
+The number in front of each line is called \texttt{work}. It goes down with each step of bookkeeping: 8, 7, 5, 4. After a real step it may go up again, as from 1 to 6 when the function is entered. In chapter~3 it was simply the length of the code that was left. Here it is made from the size of the expression, and of what the frames\index{frame, of the CEK machine} have left to work out. It is not the number of steps to the next real one, but there can never be more than that.
+
+Why do we need it? Because a machine that only kept books for ever would also stand for the right program, all the time, and never come to anything. A number that goes down cannot do so for ever.
+
+Here is the claim in full:
+
+\statement{Book.Waiting.one_or_none}
+
+The proof goes through the cases, one for each line in the definition of a step. Most of them are bookkeeping, where Lean can work out both sides and see that they are the same. What is left are the real steps, and they rest on two facts.
+
+\section{Two facts}
+
+The first is about names. The rules put the argument into the body, and the machine puts it into the environment\index{environment}. What do the two have to do with each other? Suppose we have a closure\index{closure} with the environment \texttt{ρ} and the body \texttt{b}, and are given the value \texttt{v}.
+
+\statement{Book.Waiting.one_more}
+
+On the left is what the rules do. The function has already had the values from \texttt{ρ} written into it, and now \texttt{v} is written into the body as well. On the right is the machine: put \texttt{v} in front in the environment, and write in everything at once. The outcome is the same expression. The word \texttt{lift} on the left says that the last name is left alone, since its value has not come yet.
+
+It looks obvious, and it is where most of the work lies. The proof has to follow the substitution into every kind of expression, also in under other functions, where names are added and all places move by one. It is in \file{Language.lean}, together with the other facts about substitution.
+
+The second is about what waits. The machine does its sums at the front of the list, and the rules do them far inside a program.
+
+\statement{Book.Waiting.inside}
+
+\texttt{k.plug e} is \texttt{e} with all of \texttt{k} put around it. If \texttt{e} can take a step on its own, it can do so in there. The rules allow this only where everything to the left has been worked out, so that there is just one place to take the next step. That is so for each frame. \texttt{appFn} waits for the function, and that comes first. \texttt{appArg} waits for the argument, and then the function is already a value. We had the same thing in chapter~3, where only numbers could be below on the stack.
+
+\section{The same answers}
+
+We now have all that \texttt{Simulation} from chapter~3 asks for: each step is bookkeeping\index{CEK machine}\index{bookkeeping} or real, \texttt{work} goes down during the bookkeeping, and when the machine stops, it has an answer. What was proved there for any two languages now holds for these two:
+
+\statement{Book.Waiting.same_answer}
+
+\texttt{Halts e v} says that the machine begins with \texttt{e} and comes to the value \texttt{v}, with nothing waiting. That it cannot stop anywhere else is \lean{Proof.Lark.State.stuck\_iff\_done}. So the machine gives a value that reads back to \texttt{w}, exactly when the rules lead to \texttt{w} and it is an answer.
+
+``Exactly when'' goes both ways. From left to right, the machine never gives an answer that is wrong. From right to left, it finds each answer there is. A machine that always went on for ever would pass the first, and a test can never tell us that it will not come to an end.
+
+For numbers it is simpler, for a number reads back to itself:
+
+\statement{Book.Waiting.same_number}
+
+\section{What we get for free}
+
+Nothing in the last chapter was about machines. But now we can move it over. If a program goes through the rules for types with a promise, then the machine keeps the promise:
+
+\statement{Book.Waiting.machine_keeps}
+
+The proof takes three lines. The answer of the machine is an answer by the rules, and there we know that the promise is kept. For \texttt{sum} it says:
+
+\statement{Book.Waiting.sum_machine}
+
+There is no word about frames in this, and we did not have to think of them. It is the same with what does \emph{not} happen. \texttt{loop} calls itself for ever by the rules, and so:
+
+\statement{Book.Waiting.loop_runs_on}
+
+We saw that it had not come to an answer after 100\,000 steps. Counting steps can never tell us that it never does.
+
+This is why we keep the rules, although nobody would run them. They are easy to read, and easy to prove things about. The machine is quick, and hard to say anything about directly. The theorem lets us think with the one and run the other. If someone builds a third way, that is quicker still, it is enough to prove that it agrees with one of these.
+
+\section{What we know now}
+
+\begin{status}
+Proved & The machine and the rules give the same answers, both ways, for all programs in the model. The machine never gets stuck. If a program has a type with a promise about a number, the machine keeps it. \texttt{loop} never comes to an answer.\\[3pt]
+Tested & How many steps the two ways take, how much has to wait, and that a tail call leaves nothing behind.\\[3pt]
+Assumed & That the machine in the model is the one in Lark's interpreter, \file{cek.py}. It was written with the same frames, but nothing is proved about the Python\index{CEK machine} code. In the model there is also no end to memory.\\
+\end{status}
+
+We now know that a program with a type runs as it should, whichever way we run it. But is it the program we wanted? Take a function that sorts a list, and promises in its type that the answer is sorted. We can prove that it keeps its promise. In the next chapter we shall see one that does so, and still is of no use to anyone.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+Only the fourth needs a proof. For the others, make a file of your own that begins with \texttt{import Book.Waiting}. The answers follow, and are also in \file{Book/WaitingAnswers.lean}.
+
+\exercise{Without running it}\label{ex:unrun} How many steps does the machine take for \texttt{sum 1000}, and how much waits at the most? What about \texttt{sum 0}? Work it out from the numbers in this chapter, and then ask \texttt{runs}.
+
+\exercise{Only one argument}\label{ex:one} What is the value of \texttt{max(3)}, by the rules and in the machine? How many steps does the machine take, and how many of them are real?
+
+\exercise{The wrong way round}\label{ex:round} Build a machine that takes the two numbers in the wrong order when it does a sum or a subtraction, so that \texttt{5 - 1} gives $-4$. Try it on \texttt{max} and \texttt{sum}. Which tests notice? Does it keep the promise of \texttt{sum}? Where does the proof fail?
+
+\exercise{One step on}\label{ex:onestep} Prove that if \texttt{e} takes a step to \texttt{e'}, the machine gives the number \texttt{n} for \texttt{e} exactly when it does for \texttt{e'}.
+
+\exercise{Two of the same}\label{ex:twins} The theorem says that the machine's value \emph{reads back to} \texttt{w}, not that it \emph{is} \texttt{w}. Find two different values of the machine that read back to the same expression. Does it matter?
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:unrun}{Without running it} It is 20 steps for each number and 13 more, so 20\,013. For the list it is one for each number and 2 more, so 1002:
+
+\eval{Book.Waiting}{runs "sum" sum [0, 1, 1000]}
+
+The 2 come from the last call. When all the additions wait, the machine still has to work out \texttt{x - 1}, and there a call and a subtraction wait. For \texttt{sum 0} there is no such call. The 2 that wait there are a comparison and an \texttt{if}.
+
+\answer{ex:one}{Only one argument}
+
+\code{Book.Waiting.half}
+
+By the rules it is one step, to \texttt{fn x => if 3 < x then x else 3}. In the machine it is a closure, where the text is as before and \texttt{x} is 3:
+
+\eval{Book.Waiting}{watch half}
+
+\eval{Book.Waiting}{reads half}
+
+That is seven states, so six steps. The program that they stand for changes once, so one step is real. It is the one that enters the body.
+
+\answer{ex:round}{The wrong way round} It is enough to change one line, and leave the rest to the right machine:
+
+\code{Book.Waiting.turned}
+
+\texttt{compare} runs it beside the right one:
+
+\eval{Book.Waiting}{trials}
+
+\texttt{max} has no subtraction, and \texttt{sum 0} never comes to one. In \texttt{sum 1} the machine works out \texttt{1 - 1}, which is the same both ways. First at \texttt{sum 2} it goes wrong, since \texttt{2 - 1} becomes $-1$, and the next call answers 0 at once. So \texttt{sum n} becomes \texttt{n + 0}. That is not less than \texttt{n}, so the promise is kept, and a type with that promise would not have told us.
+
+The types in the model do not help either, for the two numbers have the same type. It is the proof that notices. In the case for \texttt{arithR} the rule gives \texttt{f m n} and the machine gives \texttt{f n m}, and Lean cannot make them the same. If \texttt{f} were always an addition it could, but the claim is for every \texttt{f}.
+
+\answer{ex:onestep}{One step on} The theorem about numbers takes us from the machine to the rules, where the claim is about paths:
+
+\code{Book.Waiting.one_step_on}
+
+From \texttt{e'} to \texttt{e} we put the step first. The other way, the path from \texttt{e} cannot be empty, since a number takes no step. So it begins with a step, and by \texttt{Step.det} that is the step to \texttt{e'}. We have said something about the machine without looking at a single state of it.
+
+\answer{ex:twins}{Two of the same} One closure remembers that \texttt{x} is 2. In the other, the 2 is written in the body and there is nothing to remember:
+
+\code{Book.Waiting.one, Book.Waiting.two}
+
+\statement{Book.Waiting.alike}
+
+\statement{Book.Waiting.unlike}
+
+Both read back to \texttt{fn y => 2 + y}. It does not matter to anyone who calls them, for by the theorem the two give the same answers. But it is why we must say ``reads back to''. The machine can hold the same function in many ways, and the rules have only one way to write it.

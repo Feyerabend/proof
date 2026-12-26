@@ -1,0 +1,370 @@
+\chapter{A compiler you can hold in your head}
+
+The smallest compiler worth proving right translates sums. Its source language has whole numbers and
+\texttt{+}. Its target is a machine with a stack\index{stack} and two instructions. The compiler itself is three lines
+long, and the proof that it is right fits on a page.
+
+The languages later in the book have loops, procedures, memory and types, and their proofs run to
+hundreds or thousands of lines. Yet the question is always the one asked here, and the main trick is one you will
+have seen by the end of this chapter: when a proof gets stuck, the cure is often to prove something
+stronger.
+
+The chapter is also where we begin to use \term{Lean}\index{Lean} in earnest. We write programs in it, state what we believe about
+them, and give reasons that Lean then checks. Everything set as code here comes from the file
+\file{Book/Sums.lean}, and has been through Lean. What we use of the language is explained on the way, and appendix~A has it all in
+one place.
+
+\section{Sums}
+
+Here is the source language.
+
+\code{Book.Sums.Exp}
+
+This defines a type, \texttt{Exp}, by listing the ways to make something of that type. There are
+two. If \texttt{n} is a whole number, \texttt{num n} is an expression. If \texttt{a} and \texttt{b} are
+expressions, so is \texttt{add a b}. The word \texttt{inductive} says that these are the \emph{only} ways, and
+that each expression is made in finitely many steps. Remember that promise. The whole proof rests on it.
+
+The sum $1 + (2 + 3)$ is written like this:
+
+\code{Book.Sums.sample}
+
+The dot in \texttt{.add} is short for \texttt{Exp.add}. Lean knows from the type that an \texttt{Exp} is wanted, so
+we need not say it. Notice that there are no brackets in the expression itself. It is a tree, and the shape
+of the tree says what is added to what:
+
+\begin{center}
+% alt: A tree. At the top is add, with num 1 on its left and another add on its right. Below that are num 2 and num 3.
+\begin{tikzpicture}[level distance=9mm,sibling distance=20mm,every node/.style={font=\ttfamily\small,inner sep=2.5pt}]
+\node {add} child {node {num 1}} child {node {add} child {node {num 2}} child {node {num 3}}};
+\end{tikzpicture}
+\end{center}
+
+Turning the text \texttt{1 + (2 + 3)} into such a tree is a job of its own, called parsing. It comes in
+chapter~7. Here we begin with the tree.
+
+\section{What a sum means}
+
+Before we can say that a compiler is right, we have to say what the programs mean. For a sum that is easy: it
+means a number.
+
+\code{Book.Sums.Exp.value}
+
+The function has one line for each way to make an expression. A number means itself. The value of
+\texttt{add a b} is found by first finding the values of its two parts. The name \texttt{Exp.value} also lets us write
+\texttt{e.value} for the value of \texttt{e}. We can ask Lean to work one out:
+
+\eval{Book.Sums}{sample.value}
+
+The grey line is Lean's answer.
+
+This little function matters more than it seems to. It is our \emph{definition} of what sums mean, and the compiler
+will be judged against it. If we had written a minus sign here by mistake, we could still prove a compiler right,
+but it would be a compiler for something else. A proof can only be as good as what it is a proof of.
+
+\section{The machine}
+
+The machine has a stack\index{stack} of numbers. One instruction pushes a number onto the stack. The other takes the two
+topmost numbers off it and pushes their sum.
+
+\code{Book.Sums.Op, Book.Sums.run}
+
+The code is a list of instructions, and so is easy to take apart: \texttt{[]} is the empty list, and
+\texttt{x :: xs} is the list that starts with \texttt{x} and goes on with \texttt{xs}. The stack is a list
+too, with its top first. So \texttt{run} says, line by line:
+
+\begin{itemize}
+\item With no code left, the answer is the stack as it stands.
+\item To push \texttt{n}, put it first on the stack and go on with the rest of the code.
+\item To add, there must be two numbers on the stack. The top one, \texttt{b}, was pushed last. Their sum
+  replaces them.
+\item If an \texttt{add} finds fewer than two numbers, the machine cannot go on, and the answer is \texttt{none}.
+\end{itemize}
+
+The last line is why the result has the type \texttt{Option (List Int)}. It is either \texttt{some} stack or \texttt{none}.
+In Lean, a function must have an answer for every input, so we cannot forget about the case where things go
+wrong. We have to say what happens in it.
+
+\section{The compiler}
+
+To compute\index{compiler, for sums} a sum on this machine, compute the left part, then the right part, then add.
+
+\code{Book.Sums.Exp.compile}
+
+The sign \texttt{++} joins two lists. For our sample the code has five instructions, and this is what they do.
+The top of the stack is on the left.
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Instruction} & \textbf{Stack afterwards}\\
+\midrule
+ & \texttt{[]}\\
+\texttt{push 1} & \texttt{[1]}\\
+\texttt{push 2} & \texttt{[2, 1]}\\
+\texttt{push 3} & \texttt{[3, 2, 1]}\\
+\texttt{add} & \texttt{[5, 1]}\\
+\texttt{add} & \texttt{[6]}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Lean agrees:
+
+\eval{Book.Sums}{run sample.compile []}
+
+\section{Saying that it is right}
+
+So the compiler\index{compiler, for sums} works for $1 + (2 + 3)$. We could try ten more sums, or a million. Each would tell us something about
+that sum, and nothing certain about the next one. What we want to say is about all of them:
+
+\statement{Book.Sums.compile_right}
+
+Read it aloud: for every expression \texttt{e}, running the compiled code of \texttt{e} on an empty stack gives a
+stack that holds the value of \texttt{e} and nothing else. This is a \term{theorem}\index{theorem}: a name, what it is about, and after the
+colon the claim. It says three things at once. The machine never gets stuck, since the answer is \texttt{some}. The
+number is the right one. And nothing is left lying about on the stack.
+
+The claim can be drawn as a square. There are two ways from an expression to its answer, and the theorem says
+that they lead to the same place:
+
+\begin{center}
+% alt: A square. From an expression, compile leads to code, and run leads from code to a stack. From the same expression, value leads to a number, which alone on a stack is the same stack.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small}]
+\node (e) at (0,2) {expression};
+\node (c) at (5,2) {code};
+\node (v) at (0,0) {number};
+\node (s) at (5,0) {stack};
+\draw[->] (e) -- node[above] {\texttt{compile}} (c);
+\draw[->] (e) -- node[left] {\texttt{value}} (v);
+\draw[->] (c) -- node[right] {\texttt{run}} (s);
+\draw[->] (v) -- node[below] {alone on a stack} (s);
+\end{tikzpicture}
+\end{center}
+
+Every compiler in this book has such a square. The corners grow more complicated, and the arrows harder to follow,
+but the square stays.
+
+\section{All sums at once}
+
+There are infinitely many sums, so we cannot check them one by one. But they are all made in only two
+ways, and that is enough. Suppose we can show two things:
+
+\begin{enumerate}
+\item The claim holds for every number \texttt{num n}.
+\item \emph{If} the claim holds for \texttt{a} and for \texttt{b}, it also holds for \texttt{add a b}.
+\end{enumerate}
+
+Then it holds for every sum. Take $1 + (2 + 3)$. By the first point the claim holds for 1, 2 and 3. By the
+second it then holds for $2 + 3$, and by the second again for the whole. Any other sum is reached in the same way,
+because it too was made in finitely many steps. This is \term{induction}\index{induction}. If you know it from school as
+something about the numbers 0, 1, 2 and so on, this is the same idea, but for trees.
+
+The ``if'' in the second point is a gift. While we prove the claim for \texttt{add a b}, we may use it for
+\texttt{a} and \texttt{b}. What we may use is called the \term{induction hypothesis}\index{induction hypothesis}. Here are both
+points in Lean:
+
+\code{Book.Sums.first_try}
+
+After \texttt{:= by} comes the proof, as a list of instructions to Lean. The first says that we go by induction on
+\texttt{e}, and then there is one case for each way to make an expression.
+
+For a number the proof is \texttt{rfl}. It is short for ``reflexivity'', and means: work out both sides, and see that
+they are the same. The code of \texttt{num n} is a single push, so both sides become \texttt{some [n]}.
+
+For a sum we get two hypotheses, which we have named \texttt{ha} and \texttt{hb}. The word \texttt{simp} asks Lean
+to simplify the claim, here with the definitions of \texttt{compile} and \texttt{value}. But Lean does not accept
+this proof. It answers that something is left to do:
+
+\says{Book.Sums.first_try}
+
+This is how Lean shows where a proof stands, and we will read many of these. Above the sign \texttt{⊢}
+is what we have, and after it what remains to be shown.
+
+So look at what we have, and what we need. We must run the code of \texttt{a}, followed by \emph{more code}. But
+\texttt{ha} only speaks of running the code of \texttt{a} on its own. And when the machine comes to the code of
+\texttt{b}, the value of \texttt{a} is already on the stack. But \texttt{hb} only speaks of an \emph{empty} stack. Both
+hypotheses are true, and neither can be used.
+
+\section{Asking for more}
+
+The claim is true, and still we cannot prove it this way. What is wrong is that it says too little. It describes compiled
+code that runs alone, from an empty stack, and inside a bigger sum the code never does.
+
+So let us say what the code of \texttt{e} does wherever it stands, with any code after it and
+anything on the stack before it:
+
+\statement{Book.Sums.compile_then}
+
+In words: running the code of \texttt{e} and then \texttt{rest} is the same as putting the value of \texttt{e} on the
+stack and running \texttt{rest}. The code of a sum, however long, behaves like a single push.
+
+This claims more than before, so one might expect it to be harder to prove. It is easier. In a proof by
+induction, the claim is not only what we must show. It is also what we are given for the smaller parts. If we
+ask for more, we get more to work with.
+
+\code{Book.Sums.compile_then}
+
+The words \texttt{generalizing rest st} matter. They say that the hypotheses should hold for \emph{every} rest and
+\emph{every} stack, and not just for the ones we began with. We need that, since \texttt{a} and \texttt{b} are followed by
+different code and meet different stacks.
+
+The second case is a \texttt{calc}, a chain of equalities where each step has its own reason. Follow it from the
+top:
+
+\begin{enumerate}
+\item The code of \texttt{add a b} is, by definition, the code of \texttt{a}, then that of \texttt{b}, then \texttt{add}. The
+  brackets have also been moved, so that we see the code of \texttt{a} followed by everything else.
+\item By \texttt{ha}, that is the same as putting the value of \texttt{a} on the stack and running everything else.
+  The word \texttt{rw}\index{\texttt{rw}}, for ``rewrite'', replaces the left side of an equality with its right side.
+\item By \texttt{hb}, the same goes for \texttt{b}. This time the stack is not empty: the value of \texttt{a} is on it.
+\item Now the machine adds, and \texttt{rfl}\index{\texttt{rfl}} is enough, since this is just what \texttt{run} says.
+\end{enumerate}
+
+It is the table from a few pages back once more, but for all sums at the same time. Where the table had 1 and 5, the
+proof has \texttt{a.value} and \texttt{b.value}.
+
+What we wanted in the first place is now a special case, with no code after and nothing on the stack:
+
+\code{Book.Sums.compile_right}
+
+The line with \texttt{have} takes the stronger\index{claim, a stronger one} theorem and fills in the empty list twice. The last line simplifies\index{\texttt{simp}}
+what it says, and finds that it is what we were to show. This time Lean says nothing at all. That is how it says yes.
+
+\section{What a mistake looks like}
+
+A proof that goes through is pleasant, but a proof that does not go through tells us more. Let us
+make a mistake on purpose. Here is a machine for minus instead of plus:
+
+\code{Book.Minus.run}
+
+Look at the line for \texttt{sub}. The top of the stack is the number pushed last, and that is the \emph{right} side of
+the subtraction. The line calls it \texttt{a}, and so takes the numbers in the wrong order. For plus it would not have
+mattered. Let us test it with $7 - 7$:
+
+\eval{Book.Minus}{run (Exp.sub (.num 7) (.num 7)).compile []}
+
+The answer is right, and a poorly chosen test has told us that all is well. Now try the same proof as before:
+
+\code{Book.Minus.compile_then}
+
+It does not go through, and this is what is left:
+
+\says{Book.Minus.compile_then}
+
+Read the last two lines. The machine has \texttt{b.value - a.value}, and it should have been
+\texttt{a.value - b.value}. Nobody had to think of a good test. The proof went through every case,
+and stopped at the one that does not hold.
+
+A proof that fails does not always mean that the claim is false. Our first try in this chapter failed too, and that claim was
+true. To know that something is false we need a proof of \emph{that}, and one example is enough:
+
+\code{Book.Minus.mistake}
+
+The sign \texttt{¬} means ``not'', and \texttt{∀} means ``for every''. The proof supposes that the claim holds for every
+expression, looks at what it then says about $3 - 1$, and finds that $-2$ would have to be $2$.
+
+So there are three outcomes, and it pays to keep them apart. The claim is proved. Its opposite is
+proved. Or we do not know yet.
+
+\section{What we know now}
+
+Here is the box from chapter~1 again, filled in for this chapter.
+
+\begin{status}
+Proved & For every sum, the compiled code runs to its end without getting stuck, and leaves the value of the sum
+  alone on the stack.\\[3pt]
+Tested & Nothing that matters. The examples were there to help us read.\\[3pt]
+Assumed & That Lean checks proofs correctly, and that its axioms hold. That \texttt{value} says what we mean by a sum. That a
+  real machine would do what \texttt{run} says.\\
+\end{status}
+
+The last row is never empty. Lean can tell us which axioms a proof rests on:
+
+\says{#print axioms compile_right}
+
+These are two of the three axioms that proofs in Lean usually build on. If we had left a hole in the proof,
+it would have shown here.
+
+The assumption about the machine deserves a second look. Our stack has room for any
+number of numbers, and the numbers can be as large as they like. No real machine is like that. Exercise~\ref{ex:room}
+gives the stack an end. In part~III we meet a machine where the numbers have 32 bits, the memory can run
+out, and the theorem has to say so.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first two need only pen and paper. For the others, copy \file{Book/Sums.lean} and change the copy. The answers
+follow, and those written in Lean are also in \file{Book/SumsAnswers.lean}.
+
+\exercise{By hand}\label{ex:hand} Write down the code of $(1 + 2) + 3$, and the stack after each instruction. How
+much room on the stack does it need, compared with ${1 + (2 + 3)}$?
+
+\exercise{Better tests}\label{ex:tests} The test $7 - 7$ did not find the mistake in the machine for minus. Which
+tests of the form $x - y$ do? Is there an expression with two subtractions, and no zeros in it, that gives the right answer
+all the same?
+
+\exercise{Multiplication}\label{ex:mul} Add multiplication to the language, the machine and the compiler. How much of
+the proof has to change?
+
+\exercise{Leaving out zeros}\label{ex:tidy} Write a function \texttt{tidy} that takes $0 + e$ and $e + 0$ to
+$e$, everywhere in a sum. Prove that the value stays the same, and then that compiling the tidied sum still gives the
+right answer. You should not need to do any new induction over what the machine does.
+
+\exercise{A stack with an end}\label{ex:room} Give the machine a stack with room for only so many numbers,
+and let a push onto a full stack give \texttt{none}. Write a function that says how much room a sum needs, and prove that the
+code runs as it should when there is that much.
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:hand}{By hand} The code is \texttt{push 1}, \texttt{push 2}, \texttt{add}, \texttt{push 3}, \texttt{add}. The stacks are
+\texttt{[1]}, \texttt{[2, 1]}, \texttt{[3]}, \texttt{[3, 3]} and \texttt{[6]}. It never holds more than two numbers, while $1 + (2 + 3)$ needs
+room for three. A sum that leans to the left is cheaper, since each part is finished before the next begins.
+
+\answer{ex:tests}{Better tests} All those where $x$ and $y$ differ. The machine gives $y - x$, and that equals $x - y$ only
+when $x = y$. Two subtractions can be put together in two ways. For $x - (y - z)$ the machine first gets $z - y$, and then
+$z - y - x$. The right answer is $x - y + z$, and they are equal only when $x = 0$. For $(x - y) - z$ it gets $z - (y - x)$, that
+is $x - y + z$, and the right answer is $x - y - z$. They are equal only when $z = 0$. So the answer is no: with two
+subtractions and no zeros, every test finds the mistake.
+
+\answer{ex:mul}{Multiplication} There is one new line in each definition, and one new case in the proof, which
+is the same as the case for plus:
+
+\code{Book.Times.compile_then}
+
+Here the \texttt{calc} has been replaced by a single \texttt{simp}, which is told about the definitions and the
+hypotheses, and finds the same steps by itself.
+
+\answer{ex:tidy}{Leaving out zeros} One function handles a single addition, and another uses it everywhere:
+
+\code{Book.Sums.plus, Book.Sums.Exp.tidy}
+
+The value is the same, first for the one and then for the other:
+
+\code{Book.Sums.plus_value, Book.Sums.tidy_value}
+
+In the first proof, \texttt{unfold} puts in the definition of \texttt{plus}, \texttt{split} makes one case for each of its
+lines, and \texttt{<;>} says that what follows is to be done in all of them. The rest follows from
+what we already know about the compiler:
+
+\code{Book.Sums.tidy_right}
+
+That proof does not mention the machine. This is what theorems are for: once \texttt{compile\_right} is
+proved, we can use it without remembering why it holds.
+
+\answer{ex:room}{A stack with an end} The new machine looks at the length of the stack before it pushes. The rest is
+as before.
+
+\code{Book.Sums.runIn, Book.Sums.Exp.need}
+
+While \texttt{b} is computed, the value of \texttt{a} is already on the stack, which explains the \texttt{+ 1}. The
+theorem now has a condition, that there is room enough:
+
+\statement{Book.Sums.runIn_then}
+
+\statement{Book.Sums.runIn_right}
+
+The proof follows the same path as before, but in each step we must also show that the condition holds for the
+parts. Those are small inequalities, and Lean has a procedure for them, called \texttt{omega}. The whole proof is in
+the file.

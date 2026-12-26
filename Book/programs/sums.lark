@@ -1,0 +1,36 @@
+module Sums
+
+fn append(xs : List(Int), ys : List(Int)) : List(Int) =
+  match xs with
+  | Nil => ys
+  | Cons(h, t) => Cons(h, append(t, ys))
+  end
+
+fn total(xs : List(Int)) : Int =
+  match xs with
+  | Nil => 0
+  | Cons(h, t) => h + total(t)
+  end
+
+fn larger(a : Int, b : Int) : Int = if a <= b then b else a
+
+(*|
+theorem total_append(xs : List(Int), ys : List(Int)) :
+    total(append(xs, ys)) = total(xs) + total(ys)
+  by induction xs with
+  | Nil => arith
+  | Cons(h, t) => rewrite total_append(t, ys), arith
+  end
+
+theorem larger_left(a : Int, b : Int) : a <= larger(a, b) = true
+  by cases a <= b with
+  | true => arith
+  | false => arith
+  end
+
+theorem larger_same(a : Int, b : Int) : if b <= a then larger(a, b) = a
+  by arith
+
+theorem larger_first(a : Int, b : Int) : larger(a, b) = a
+  by arith
+|*)

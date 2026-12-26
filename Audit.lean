@@ -17,6 +17,7 @@ import Grow.Proof.Verifier
 import Grow.Proof.Threads
 import Enkel.Proof.Verifier
 import Basal.Proof.Verifier
+import Lambda.Proof.Verifier
 import Lcore.Cubical.Interval
 
 /-!
@@ -307,3 +308,30 @@ those stated here. The three that occur are Lean's usual ones.
 
 /-- info: 'Proof.Basal.basal_backward' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Proof.Basal.basal_backward
+
+/-- info: 'Proof.Lambda.compile_forward' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Lambda.compile_forward
+
+/-- info: 'Proof.Lambda.compile_backward' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Lambda.compile_backward
+
+/-- info: 'Proof.Lambda.trap_why' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Lambda.trap_why
+
+/-- info: 'Proof.Lambda.lambda_safe' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Lambda.lambda_safe
+
+/-- info: 'Proof.Lambda.lambda_same' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Lambda.lambda_same
+
+/-- info: 'Proof.Lambda.lambda_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Lambda.lambda_total
+
+/-- info: 'Proof.Lambda.lambda_forward' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Lambda.lambda_forward
+
+/-- info: 'Proof.Lambda.lambda_backward' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Lambda.lambda_backward
+
+/-- info: 'Proof.Lambda.accepted_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms Proof.Lambda.accepted_iff

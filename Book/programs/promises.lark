@@ -1,0 +1,13 @@
+module Promises
+
+fn max(x : Int, y : Int) : {v : Int | v >= x and v >= y} =
+  if x < y then y else x
+
+fn sum(n : Int) : {v : Int | v >= n} =
+  if n <= 0 then 0 else n + sum(n - 1)
+
+fn mix(x : Int, y : Int) : {v : Int | v >= x and v >= y} =
+  if x < y then x else y
+
+fn never(x : Int) : {v : Int | false} =
+  never(x)

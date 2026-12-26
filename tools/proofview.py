@@ -20,10 +20,10 @@ ROOT = os.path.dirname(HERE)
 OUT = os.path.join(HERE, "proofview.html")
 
 # The folders in the order in which README.md presents them.
-ORDER = ["Common", "While", "Grow", "Enkel", "Basal", "Lark", "Lcore", "spec", "tools"]
+ORDER = ["Common", "While", "Grow", "Enkel", "Basal", "Lambda", "Lark", "Lcore", "Book", "spec", "tools"]
 PARTS = ["Proof", "Check", "Prove", "hott", "Cubical", "tests", "probes"]
 KINDS = {".lean", ".lark", ".while", ".prove", ".lcore", ".cub", ".txt", ".c", ".h", ".md", ".sh", ".py",
-         ".tex", ".toml"}
+         ".tex", ".toml", ".lua", ".css", ".yaml"}
 
 
 def place(path):
@@ -185,7 +185,8 @@ const FILES = /*__DATA__*/;
 
 /* ---- Colours ------------------------------------------------------------- */
 const words = s => new Set(s.split(/\s+/));
-// line: a comment to the end of the line; block: a comment that can hold others, unless flat
+// line: a comment to the end of the line; block: a comment that can hold others, unless flat;
+// inside: what begins a comment with theorems in it, which are coloured as code
 const LANGS = {
   lean: {line:"--", block:["/-","-/"], str:true, kw:words(`import open namespace section end theorem lemma def abbrev
     structure inductive class instance deriving where example private protected partial mutual variable universe
@@ -194,7 +195,7 @@ const LANGS = {
     for in while unless mut try catch throw intro intros rintro exact apply refine simp simpa simp_all rw omega
     cases rcases obtain induction constructor calc at using generalizing unfold subst split exists injection
     contradiction rfl decide only next case all_goals any_goals repeat first change specialize sorry`)},
-  lark: {block:["(*","*)"], str:true, kw:words(`module import type fn let in if then else match with end of impl trait
+  lark: {block:["(*","*)"], inside:"(*|", str:true, kw:words(`module import type fn let in if then else match with end of impl trait
     for measure where as and or not true false forall exists theorem by induction cases compute rewrite arith`)},
   "while": {line:"--", kw:words("requires ensures while do end if then else invariant measure skip and or not true false")},
   prove: {line:"--", str:true, kw:words(`import def theorem data where by match with end fun let in have intro exact
@@ -228,8 +229,11 @@ function highlight(src, lang){
   const n = src.length, push = (cls, j) => { out += span(cls, src.slice(i, j)); i = j; };
   const match = re => { re.lastIndex = i; const m = re.exec(src); return m && m[0]; };
   const [open, close] = lang.block || [];
+  let inside = false;
   while(i < n){
     const c = src[i];
+    if(lang.inside && !inside && src.startsWith(lang.inside, i)){ inside = true; push("t-com", i + lang.inside.length); continue; }
+    if(inside && src.startsWith(close, i)){ inside = false; push("t-com", i + close.length); continue; }
     if(open && src.startsWith(open, i)){
       let depth = 1, j = i + 2;
       while(j < n && depth > 0){

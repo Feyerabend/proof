@@ -1,0 +1,37 @@
+module Totals
+
+measure len(xs : List(a)) : {v : Int | v >= 0} =
+  match xs with
+  | Nil => 0
+  | Cons(_, r) => 1 + len(r)
+  end
+
+measure total(xs : List(Int)) : Int =
+  match xs with
+  | Nil => 0
+  | Cons(x, r) => x + total(r)
+  end
+
+fn insert(x : Int, xs : List(Int))
+  : {v : List(Int) |
+      len(v) == len(xs) + 1 and total(v) == total(xs) + x} =
+  match xs with
+  | Nil => Cons(x, Nil)
+  | Cons(h, t) =>
+      if x <= h then Cons(x, Cons(h, t)) else Cons(h, insert(x, t))
+  end
+
+fn sort(xs : List(Int))
+  : {v : List(Int) | len(v) == len(xs) and total(v) == total(xs)} =
+  match xs with
+  | Nil => Nil
+  | Cons(h, t) => insert(h, sort(t))
+  end
+
+fn copy(x : Int, xs : List(Int))
+  : {v : List(Int) |
+      len(v) == len(xs) + 1 and total(v) == total(xs) + x} =
+  match xs with
+  | Nil => Cons(x, Nil)
+  | Cons(h, t) => Cons(h, Cons(h, t))
+  end

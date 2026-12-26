@@ -1,0 +1,16 @@
+module Shares
+
+fn share(total : Int, people : {v : Int | v > 0}) : Int =
+  total / people
+
+fn guarded(total : Int, people : Int) : Int =
+  if people > 0 then share(total, people) else total
+
+fn careless(total : Int, people : Int) : Int =
+  total / people
+
+fn square(x : Int) : {v : Int | v >= 0} =
+  x * x
+
+fn same(a : String, b : String) : Bool =
+  a == b

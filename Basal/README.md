@@ -29,7 +29,8 @@ So the main program must not run into a subroutine; usually an `END` stands befo
 - `compile_verified`: if a program makes sense and fits, the verifier accepts its code.
 - `basal_forward`, `basal_backward`: then the first two theorems hold for the machine without checks too.
 
-That the verifier refuses every other program is not proved, only seen in the tests.
+The verifier accepts some other programs too. It does not look at code that is never reached, while `Fits` counts the
+values of every expression. Of the programs that break the first two rules, the tests have not found any that it accepts.
 
 ## Running it
 

@@ -258,4 +258,15 @@ def parse (line : String) : Except String Cmd := do
     return .define x (← done expr (← lex rest.toList))
   else return .eval (← done expr (← lex line.toList))
 
+/-- The commands in a file, one per line. A line that begins with a space continues the command
+above it, and a line that begins with `--` is a comment. -/
+def commands (text : String) : List String :=
+  let lines := (text.splitOn "\n").filter fun l =>
+    !l.trimAsciiStart.startsWith "--" && !l.trimAscii.isEmpty
+  let joined := lines.foldl (init := []) fun (done : List String) l =>
+    match done with
+    | c :: cs => if l.startsWith " " then s!"{c} {l.trimAscii}" :: cs else l.trimAscii.toString :: done
+    | [] => [l.trimAscii.toString]
+  joined.reverse
+
 end Cubical

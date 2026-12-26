@@ -1,11 +1,11 @@
-# Machine-checked proofs about six small languages.  make check runs all the tests here.
+# Machine-checked proofs about seven small languages.  make check runs all the tests here.
 
 # where the code of the two books is, for make compare
 STACK ?= $(CURDIR)/../GitHub/stack
 GROW  ?= $(CURDIR)/../GitHub/grow
 export STACK GROW
 
-TESTS := While Grow Enkel Basal Lark Lcore/Check Lcore/Prove Lcore/hott Lcore/Cubical
+TESTS := While Grow Enkel Basal Lambda Lark Lcore/Check Lcore/Prove Lcore/hott Lcore/Cubical
 
 build:
 	lake build
@@ -17,7 +17,7 @@ check: $(TESTS)
 $(TESTS): build
 	@./$@/run.sh
 
-compare: compare-grow compare-threads compare-enkel compare-basal compare-lark probes
+compare: compare-grow compare-threads compare-enkel compare-basal compare-lambda compare-lark probes
 	@echo "all: ok"
 
 compare-grow: build
@@ -28,16 +28,25 @@ compare-enkel: build
 	@./Enkel/run.sh grow
 compare-basal: build
 	@./Basal/run.sh grow
+compare-lambda: build
+	@./Lambda/run.sh grow
 compare-lark: build
 	@./Lark/run.sh stack
 probes: build
 	@./Lark/probes/run.sh
 	@./Lcore/probes/run.sh
 
+# the proofs once more, with two other checkers
+recheck: build
+	@./tools/recheck.sh
+
 spec: build
 	@./spec/run.sh
+
+book: build
+	@./Book/run.sh
 
 view:
 	@python3 tools/proofview.py --no-open
 
-.PHONY: build check $(TESTS) compare compare-grow compare-threads compare-enkel compare-basal compare-lark probes spec view
+.PHONY: build check $(TESTS) compare compare-grow compare-threads compare-enkel compare-basal compare-lambda compare-lark probes recheck spec book view

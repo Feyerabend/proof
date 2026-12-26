@@ -28,7 +28,8 @@ def notIso : Iso Bool Bool := ⟨not, not, Bool.not_not, Bool.not_not⟩
 /-- Univalence with the β-rule is false in Lean. -/
 theorem no_univalence
     (ua   : {A B : Type} → Iso A B → Id A B)
-    (beta : ∀ {A B : Type} (e : Iso A B) (a : A), transport (ua e) a = e.to a) :
+    (beta : ∀ {A B : Type} (e : Iso A B) (a : A),
+      transport (ua e) a = e.to a) :
     False := by
   have h := beta notIso true
   rw [uip (ua notIso) (.refl Bool)] at h

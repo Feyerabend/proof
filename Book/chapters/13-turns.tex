@@ -1,0 +1,277 @@
+\chapter{Taking turns}
+
+A thread\index{thread} reads the number 7, adds 1 and writes 8. In the meantime another thread has written 8, 9 and 10. All that work is lost, and nobody did anything wrong.
+
+So far one thing has happened at a time. In this chapter several parts of a program take turns, each with its own stack. We shall prove that none of them can touch the stack of another. Then we shall see two of them lose what they have counted, on the same machine and with the same proof.
+
+The machine is the one from chapter~8, with six more instructions. They are in the last chapters of \emph{Growing a Machine}\index{\emph{Growing a Machine}}, and here in \file{Grow/Proof/Threads.lean}. The programs are in \file{Book/Turns.lean}.
+
+\section{One that waits}
+
+A function that is called begins at its beginning, and is gone when it returns. A \term{coroutine}\index{coroutine} can stop in the middle, hand over a value, and later go on from the same place. This one counts:
+
+\code{Book.Turns.counter}
+
+The programs are longer now, so we write them with names for the instructions, and with names for the places to jump to. A small function, \texttt{asm}, turns the text into numbers. The main program begins at \texttt{main}, and the coroutine at \texttt{count}.
+
+\eval{Book.Turns}{go counter}
+
+\texttt{CORO count} makes a coroutine and pushes a reference\index{reference} to it. Nothing has run yet. \texttt{RESUME} takes a coroutine and a value from the stack, and lets the coroutine go on. The first time, the value becomes its first local, so \texttt{count} begins with 1. \texttt{YIELD}\index{\texttt{YIELD}} is the way back: it takes the top value, and gives it to the one that resumed. There it is on top of the stack, as if a function had returned.
+
+Between two \texttt{RESUME} the coroutine waits, with its number, in the middle of its loop. The next value it is sent is on its stack when it goes on. This one has no use for it, and so there is a \texttt{DROP}.
+
+\section{Where the stack goes}
+
+There is only one stack\index{stack} in the machine. While the coroutine\index{coroutine} runs, its part lies on top of the caller's. When it yields, the part is moved to a block\index{block} on the heap\index{heap}:
+
+\begin{center}
+% alt: Before YIELD the stack holds a reference to block 1, which is the caller's, and 1 and 1, which are the coroutine's. After YIELD it holds the reference and 1, and the coroutine's other 1 is in block 2 on the heap.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small},
+  cell/.style={draw,minimum width=9mm,minimum height=7mm,font=\ttfamily\small},
+  wide/.style={cell,minimum width=17mm}]
+\node[anchor=east] at (-1.2,0) {before \texttt{YIELD}};
+\node[wide] at (0,0) {block 1};
+\node[cell,fill=tint] at (1.5,0) {1};
+\node[cell,fill=tint] at (2.4,0) {1};
+\node at (0,0.7) {main};
+\node at (1.95,0.7) {\texttt{count}};
+\node[anchor=east] at (-1.2,-1.7) {after};
+\node[wide] at (0,-1.7) {block 1};
+\node[cell] at (1.3,-1.7) {1};
+\node[cell,fill=tint] (b) at (4.8,-1.7) {1};
+\node at (4.8,-1.0) {block 2};
+\draw[->] (1.5,-0.4) to[out=-60,in=170] (b);
+\end{tikzpicture}
+\end{center}
+
+The coroutine itself is a block with five fields. Here is the heap when the program has ended:
+
+\eval{Book.Turns}{blocks counter}
+
+Block 1 is the coroutine. First comes its \emph{state}: 0 is new, 1 has yielded, 2 is running, 3 is done. Then the position of the next instruction, the block where the stack is saved, the \texttt{fp}, and how many of the saved values belong to the stack. The rest of that block, if there is any, is the calls the coroutine was in the middle of. Each \texttt{YIELD} makes a new block, and blocks 2 and 3 are left from the first two.
+
+A coroutine may resume another, which may resume a third. The machine remembers the way back in a \term{chain}\index{chain, of coroutines}, with a link for each one that is running:
+
+\code{Proof.Grow.Threads.Link}
+
+The link says which coroutine it is, and what to go back to: how high the caller's stack was, how many frames\index{frame, of a call} there were, its \texttt{fp}, and its next instruction. The chain can have 64 links.
+
+\section{A thief again}
+
+In chapter~9 a function took a value from its caller's part of the stack. Can a coroutine\index{coroutine} do that? The main program has 42 on its stack:
+
+\code{Book.Turns.thief}
+
+\eval{Book.Turns}{go thief}
+
+The first \texttt{DROP} takes the 0 that the coroutine was sent, and that is allowed. The second would take something of the caller's. \texttt{RESUME} has set \texttt{fp} to where the coroutine's part begins, and no instruction takes anything from below \texttt{fp}. It is the old check, and it needed no change.
+
+One program is not a proof. There are many ways to go: a coroutine can call functions, resume others, yield\index{\texttt{YIELD}} from deep inside a call, and be resumed again when the caller's stack looks quite different. In the definition of the machine there is a question that is easy to miss:
+
+\code{Proof.Grow.Threads.own}
+
+Before a coroutine is put away, we ask if it still has only what is its own. If not, the answer is \texttt{undefined}: we have no rule for what happens. The machine in C never asks, and would simply go on. So we have to prove that the answer is never \texttt{undefined}:
+
+\statement{Proof.Grow.Threads.threads_total}
+
+As long as the machine is running there is a next state. This is for every program, good or bad.
+
+\section{Everything is still there}
+
+For the one that calls \texttt{RESUME}, this is the theorem that counts:
+
+\statement{Proof.Grow.Threads.resume_returns}
+
+It is long, but it can be read from the top. \texttt{t} is any state the machine can come to, and \texttt{t1} is the next. The chain has become longer, so the instruction was a \texttt{RESUME} that went through. \texttt{t'} is any state after that.
+
+Then there were two values on top of the stack, \texttt{a} and a reference to the coroutine\index{coroutine}, and below them a rest that we call \texttt{s}. Now there are two cases. Either the chain is still longer than it was, and we have not come back. Or there has been a state \texttt{u} on the way where we had: the same chain, the same \texttt{fp}, the same frames, and the instruction after \texttt{RESUME} as the next. The stack is \texttt{s}, with one value more.
+
+What did the coroutine do in between? The theorem does not ask. It may have run for a million steps, and resumed others that resumed others. The caller finds its own part as it left it.
+
+The proof needs an invariant\index{invariant}, as in chapter~4. It has to say more than we want to know in the end: for \emph{each} link in the chain, the stack from below up to that height is the stack that the caller had when it resumed. A step changes only what is on top of the last of them. \texttt{RESUME} puts one more on, and \texttt{YIELD}\index{\texttt{YIELD}} takes one away.
+
+\section{Changing the past}
+
+The fields of a coroutine are ordinary values in an ordinary block. A program can read them, and it can write in them. Then a coroutine that wakes up will remember something that never happened.
+
+In this program the body calls \texttt{f}, which yields in the middle. Meanwhile the main program changes a number in the saved block, with \texttt{SETF}:
+
+\code{Book.Turns.forger}
+
+\eval{Book.Turns}{blocks forger}
+
+The first three values in block 2 are the stack. After them come the position to return to from \texttt{f}, and the \texttt{fp} to go back to. That was 0, and now it is 3. When \texttt{f} returns, there will be one value on the stack, and the locals are said to begin after the third. The stack ends before its last piece begins.
+
+\eval{Book.Turns}{go forger}
+
+\texttt{RESUME} looks through the block before it believes any of it, and the function that does so is \texttt{part}. One of its questions is whether the saved \texttt{fp} are in order:
+
+\code{Proof.Grow.Threads.nested}
+
+Each call must begin at or below the one it has made. In the first printing of \emph{Growing a Machine} that check was missing, in the text and in the programs. All tests\index{test} went through, for no test had thought of this. The machine in C went on, read outside its array and crashed.
+
+It was found by the proof of \texttt{threads\_total}. The proof has to show that every coroutine that goes on has a stack in good order, also when somebody has written in the block. Without the check that is not true, so there was no way to finish the proof. The check is now in the code, and in the errata of the book.
+
+A proof is often spoken of as something you do at the end, to be sure. Here it did what a good test does. It asked about a case that nobody had thought of.
+
+\section{Stopped in the middle}
+
+A coroutine yields when it wants to. One that never does keeps the machine for ever. So there is another way to take turns\index{turns|see{slice}}: \texttt{SLICE}\index{slice} says how many instructions a turn may have, and when they are used up the coroutine is stopped, wherever it is. We then call it a \term{thread}\index{thread}.
+
+\code{Book.Turns.clocks}
+
+\eval{Book.Turns}{go clocks}
+
+\texttt{tick} has no \texttt{YIELD}. It prints its number in a loop of three instructions, and six of them make two rounds.
+
+Being stopped is different from yielding. A function that yields knows it, and has put its things in order. A thread can be stopped between any two instructions. Does it go on as if nothing had happened?
+
+\statement{Proof.Grow.Threads.stopped}
+
+The turn is over (\texttt{Due}), and the machine takes the step that stops the thread. The link \texttt{l} is gone from the chain. The block of the coroutine has state 4, which is ``stopped'', and it holds a \texttt{part} that can be read back. The last lines say what that part is worth. Put it on top of the same stack, in any memory \texttt{m'}, and you have the same stack, \texttt{fp}, frames and next instruction as in \texttt{t}. Nothing has been lost, and nothing has been added.
+
+Look at what is \emph{not} in the list. \texttt{p.on m'} has the heap and the memory of \texttt{m'}, not those of \texttt{t}. We shall come back to that.
+
+And does the turn really end?
+
+\statement{Proof.Grow.Threads.turn}
+
+If the same coroutines are running after each of \texttt{n} steps, then \texttt{n} is at most the slice. There is a condition in the middle: none of the instructions may be 36, and that is \texttt{SLICE}. We had to put it there, for this program is allowed:
+
+\code{Book.Turns.greedy}
+
+\eval{Book.Turns}{go greedy}
+
+As before, \texttt{go} gives up after 100\,000 steps. The thread sets the limit to 0, which means that there is none, and is never stopped again. It has not broken any rule. A condition in a theorem is often a hole in the thing it is about, and this one tells us who can be trusted with \texttt{SLICE}. On a real machine a program may not touch the clock, only the system it runs under.
+
+\section{Two that count}
+
+Now to the memory. There is a place 0, and it belongs to nobody. This thread\index{thread} adds 1 to it, as many times as it is told:
+
+\code{Book.Turns.adder}
+
+The two gaps, \texttt{before} and \texttt{behind}, are empty to begin with. \texttt{share} is a main program that makes two threads and gives them turns of \texttt{n} instructions until both are done. Then it prints what is in place 0. Each thread is told to add 20 times:
+
+\code{Book.Turns.race}
+
+\eval{Book.Turns}{go (race 0)}
+
+\eval{Book.Turns}{go (race 5)}
+
+With no limit the first thread does all its work before the second begins. With turns of five instructions, twelve additions are lost. We can follow how it begins. The first five instructions of a thread are \texttt{LOAD}, \texttt{JZ}, \texttt{PUSH}, \texttt{PUSH} and \texttt{LOADM}. So the first thread reads 0 from the memory, and is stopped. The second reads the same 0, and is stopped. The first adds 1, and writes 1. The second does the same, and writes 1 again.
+
+Go back to \texttt{stopped}. The theorem holds here, each time. The thread has its stack back, exactly as it was, and on it is the number that it read. That is just the trouble: the number is as it was, and the memory is not.
+
+How much is lost depends on the slice\index{slice}. Here it goes from 0 to 13:
+
+\eval{Book.Turns}{(List.range 14).map fun n => total (race n)}
+
+The worst is 20, where every other addition is lost. The last one looks good. If we had happened to test with turns of 13, we would have seen nothing wrong. Exercise~\ref{ex:thirteen} asks why.
+
+\section{A lock}
+
+The trouble is between reading and writing. While one thread is there, the other must stay out. For that there is \texttt{TAS}, \emph{test and set}. It takes an address, pushes what is there, and writes 1 in its place. We use place 1 as a lock\index{lock}, where 0 means open:
+
+\code{Book.Turns.lock, Book.Turns.unlock, Book.Turns.locked}
+
+If \texttt{TAS} gives 0, the lock was open, and now it is ours. If it gives 1, somebody else has it, and we try again. It has to be one instruction. With one that reads and one that writes, a thread could be stopped between them, and both would find the lock open.
+
+\eval{Book.Turns}{go (locked 5)}
+
+Is that right for every slice, or have we been lucky again? A thread that never has to wait needs 384 instructions for its 20 additions. If the slice is that long or longer, no thread is ever stopped, and all such slices give the same answer. So there are only so many cases, and we can try them all:
+
+\eval{Book.Turns}{(List.range 400).all fun n => total (locked n) = 40}
+
+This is more than tests can usually say, and it is worth asking why. The machine is a language in our sense, from chapter~3: there is at most one next state. Here turns are counted in instructions. Run it again, and the same thing is stopped at the same place. So one run says all there is to say about one slice.
+
+On most computers it is not so. There a clock ends the turn, or two threads run at the same time, and nobody knows between which instructions it will happen. Then a state has many next ones, and \texttt{det} is false. The same program may give 40 a thousand times, and 39 on the day it matters. Our model has nothing to say about such a machine.
+
+\section{What is not shown}
+
+We have not proved that the lock\index{lock} works. We have tried one program, with 20 additions, for all slices\index{slice}. We know nothing about 21, or about three threads.
+
+What would a proof look like? There would be an invariant that says something about both threads at once. If the lock is open, place 0 holds the number of additions made so far. If it is shut, just one thread has it, and until that thread has written, the number that it read is still the one in the memory. This has to be true between \emph{any} two instructions, for that is where a turn may end. In chapter~4 it was enough that the invariant held once in each round.
+
+And it would be a proof about this program. The lock is an agreement. Nothing in the machine says that place 0 belongs to place 1, and a third thread that writes in place 0 without asking breaks no rule of the machine. That is the difference between the two halves of this chapter. The stacks are kept apart by the machine, so there is a theorem for all programs. The memory is kept in order by the programs, so each needs its own.
+
+\section{What about the verifier?}
+
+It does not know the new instructions:
+
+\eval{Book.Turns}{look (asm counter)}
+
+It refuses as soon as it comes to one. So programs with coroutines\index{coroutine} always run with the checks. To accept them, it would have to know how many values there are on the stack when a coroutine goes on, and those come out of a block that anyone may have written in.
+
+But have we disturbed the old programs? The new machine has more in its state, and does more in each step. For a program that the verifier\index{verifier} accepts there is no difference:
+
+\code{Book.Turns.old_program}
+
+After any number of steps, both machines have the same stack, the same memory and the same output. The verifier has promised that the program never comes to an instruction that the old machine does not know. So everything we proved in chapters~9 to~11 about accepted programs is still true.
+
+\section{What we know now}
+
+\begin{status}
+Proved & For every program: the machine with threads always has a rule for what to do next. The one that resumes a coroutine finds its stack and its calls as it left them, if the coroutine comes back. A thread that is stopped has all of its stack saved, and its turn is not longer than the slice, unless it uses \texttt{SLICE} itself. A program that the verifier accepts does the same as on the old machine.\\[3pt]
+Tested & That the two threads with a lock count to 40, for every slice. That the model does the same as the machine in C, on the tests in \emph{Growing a Machine} and on 2000 programs made at random.\\[3pt]
+Assumed & That the rules in the model are those in the specification. That a turn is counted in instructions, as it is there. Nothing is said about threads that run at the same time.\\
+\end{status}
+
+That ends the part about the machine. We have asked what goes wrong when the program runs, and found out by checking at each step, or by reading the code before. In the next part the language itself does the reading. It has types, and a program that gets through them cannot get stuck.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+Only the fourth needs a proof. For the others, make a file of your own that begins with \texttt{import Book.Turns}. The answers follow, and are also in \file{Book/TurnsAnswers.lean}.
+
+\exercise{The sum so far}\label{ex:sums} Write a coroutine that is sent a number each time, and yields the sum of all it has been sent. It can be done in four instructions.
+
+\exercise{Turns of 13}\label{ex:thirteen} Without a lock, and with turns of 13 instructions, no addition is lost. Why? Find other slices where the same thing happens, and try them.
+
+\exercise{A lock that stays shut}\label{ex:shut} Leave out \texttt{unlock}. What happens? Does it go against \texttt{turn}, or against \texttt{threads\_total}?
+
+\exercise{Back as before}\label{ex:back} \texttt{resume\_returns} has two cases. Prove that if the chain in \texttt{t'} is no longer than it was before \texttt{RESUME}, then the machine has been back, with the stack that the caller had, without its two topmost values and with one new.
+
+\exercise{Two locks}\label{ex:locks} One thread takes lock 1 and then lock 2. Another takes lock 2 and then lock 1. Both add 1 to place 0 when they have both locks. Find a slice where they never finish. How can it be avoided?
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:sums}{The sum so far} The sum waits on the stack of the coroutine, and the number that is sent is put on top of it:
+
+\code{Book.Turns.sums}
+
+\eval{Book.Turns}{go sums}
+
+\texttt{LOAD 0} makes a copy to yield, and the sum itself is still there. When the coroutine goes on, \texttt{ADD} has the two values it needs.
+
+\answer{ex:thirteen}{Turns of 13} One round in the loop is 13 instructions. So each turn is one whole round, and it always ends in the same place, before the next \texttt{LOAD 0}. No thread is ever stopped between reading and writing. The same is true for two rounds, or three:
+
+\eval{Book.Turns}{[13, 26, 39, 52].map fun n => total (race n)}
+
+It is not something to rely on. One more instruction in the loop, and it is gone.
+
+\answer{ex:shut}{A lock that stays shut} The first thread takes the lock, adds 1, and comes back to a lock that is shut. It has shut it itself:
+
+\code{Book.Turns.shut}
+
+\eval{Book.Turns}{go (shut 5)}
+
+Both threads now ask for the lock for ever, each in its turn. The turns end as they should, so \texttt{turn} is true. There is always a next step, so \texttt{threads\_total} is true. Neither says that anything useful gets done.
+
+\answer{ex:back}{Back as before} The first case says that the chain is longer, and we have assumed that it is not. The second gives the state:
+
+\code{Book.Turns.back_as_before}
+
+\texttt{drop 2} takes away the two values that \texttt{RESUME} took. The rest is \texttt{s}.
+
+\answer{ex:locks}{Two locks} \texttt{taker} takes the locks in the order it is told:
+
+\code{Book.Turns.taker, Book.Turns.crossed}
+
+\eval{Book.Turns}{go (crossed 4)}
+
+In the first turn each thread takes its first lock. After that each waits for the one that the other has. This is called a \term{deadlock}\index{deadlock}. It cannot happen if everyone takes the locks in the same order, for then the one that has the first lock never finds the second taken by somebody who waits for the first:
+
+\code{Book.Turns.ordered}
+
+\eval{Book.Turns}{go (ordered 4)}

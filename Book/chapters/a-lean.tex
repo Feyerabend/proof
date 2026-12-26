@@ -1,0 +1,252 @@
+\chapter{Lean, as much as is needed here}
+
+The book explains Lean\index{Lean} as it goes along, each thing where it is first needed. This appendix has the same things in one
+place, for when you have forgotten one of them, or began in the middle. It is not a course in Lean. It is enough
+to read the code in this book, and most of what stands in the folders beside it.
+
+The examples are in \file{Book/Phrases.lean}. They speak of lamps and even numbers, and need nothing from the other
+files.
+
+\section{Definitions}
+
+A definition has a name, its parameters with their types, the type of the answer, and after \texttt{:=} the answer itself:
+
+\code{Book.Phrases.twice}
+
+\texttt{Nat} is the whole numbers from 0 and up, and \texttt{Int} has the negative ones too. A function is used by writing its argument after
+it, without brackets: \texttt{twice 21}. Brackets are only there to group, as in \texttt{twice (twice 3)}. The command \texttt{\#eval}
+works out an expression:
+
+\eval{Book.Phrases}{twice 21}
+
+A function can take a function. The type \texttt{α → α} is that of functions from \texttt{α} to \texttt{α}, and
+\texttt{fun n => n + 3} is a function without a name:
+
+\code{Book.Phrases.again}
+
+\eval{Book.Phrases}{again (fun n => n + 3) 10}
+
+Here \texttt{α} may be any type. We did not say so, and did not have to. When a small letter turns up that nobody has declared,
+Lean adds it as a parameter that is filled in by itself. Such a parameter is called \term{implicit}\index{implicit argument}. When it is written out it
+stands in curly brackets, as \texttt{\{α : Type\}}.
+
+A new type is made with \texttt{inductive}, which lists the ways to make something of that type. A function on it can then \texttt{match}, and has one line for
+each way:
+
+\code{Book.Phrases.Lamp, Book.Phrases.Lamp.uses}
+
+There are two uses of the dot here. \texttt{.off} is short for \texttt{Lamp.off}, when Lean knows that a \texttt{Lamp} is wanted. And
+since the name of the function begins with \texttt{Lamp}, it can be written after the lamp:
+
+\eval{Book.Phrases}{(Lamp.on 40).uses}
+
+A type with a single way to make it, and names for the parts, is a \texttt{structure}:
+
+\code{Book.Phrases.Room, Book.Phrases.Room.dark}
+
+\texttt{r.lamp} is the lamp in the room \texttt{r}. The curly brackets after \texttt{:=} say ``as \texttt{r}, but with another
+lamp''. Nothing is changed in \texttt{r}. In Lean nothing ever is, and we get a new room. A room can also be written with angle
+brackets, with the parts in order:
+
+\eval{Book.Phrases}{(Room.dark ⟨.on 40, 6⟩).chairs}
+
+A few more things turn up in the code:
+
+\begin{center}\small
+\begin{tabular}{@{}p{34mm}p{84mm}@{}}
+\toprule
+\texttt{[]}, \texttt{x :: xs}, \texttt{xs ++ ys} & The empty list, a list with \texttt{x} first, and two lists joined.\\[2pt]
+\texttt{none}, \texttt{some x} & The two ways to make an \texttt{Option}: no answer, or the answer \texttt{x}.\\[2pt]
+\texttt{(a, b)}, \texttt{p.1}, \texttt{p.2} & A pair, and its first and second part.\\[2pt]
+\texttt{\_} & Something we do not name, or that Lean can work out.\\[2pt]
+\texttt{(· + 3)} & Short for \texttt{fun n => n + 3}.\\[2pt]
+\texttt{f <| x}, \texttt{x |> f} & Both are \texttt{f x}, with fewer brackets.\\[2pt]
+\texttt{let x := e} & Calls \texttt{e} by the name \texttt{x} in what follows.\\[2pt]
+\texttt{namespace N} & Until \texttt{end N}, a definition of \texttt{x} has the full name \texttt{N.x}.\\[2pt]
+\texttt{/-- ... -/}, \texttt{-- ...} & Comments. The first kind belongs to what stands below it.\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Claims}
+
+A claim is something that can be true or false, and its type is \texttt{Prop}. These are the signs that claims are built with:
+
+\begin{center}\small
+\begin{tabular}{@{}p{34mm}p{84mm}@{}}
+\toprule
+\texttt{a = b}, \texttt{a ≠ b} & They are equal, or not.\\[2pt]
+\texttt{p ∧ q}, \texttt{p ∨ q}, \texttt{¬ p} & Both hold; at least one holds; \texttt{p} does not hold.\\[2pt]
+\texttt{p → q} & If \texttt{p} holds, so does \texttt{q}.\\[2pt]
+\texttt{p ↔ q} & Each follows from the other.\\[2pt]
+\texttt{∀ x, p} & \texttt{p} holds for every \texttt{x}.\\[2pt]
+\texttt{∃ x, p} & There is an \texttt{x} for which \texttt{p} holds.\\[2pt]
+\texttt{x ∈ xs} & \texttt{x} is in the list \texttt{xs}.\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A chain of arrows is read from the right: \texttt{p → q → r} says that \texttt{r} follows when we have both \texttt{p} and \texttt{q}.
+
+We can make claims of our own with \texttt{inductive}. This one says what it is to be even, by listing the ways to be it:
+
+\code{Book.Phrases.Even}
+
+Zero is even, and if \texttt{n} is, so is \texttt{n + 2}. No other number is, since there are only these ways. The rules for
+what a program does are written like this all through the book.
+
+A theorem looks much like a definition. It has a name, parameters, a claim after the colon, and a proof after \texttt{:=}. Some of
+the parameters are things that the claim speaks of, and some are what we suppose. Take this one:
+
+\statement{Book.Phrases.add}
+
+It says: for all numbers \texttt{n} and \texttt{m}, if \texttt{n} is even and \texttt{m} is even, then \texttt{n + m} is even. The
+names \texttt{hn} and \texttt{hm} stand for the two things we suppose, so that the proof can speak of them. Names
+that begin with \texttt{h}, for hypothesis, are only a habit. As before, \texttt{n} and \texttt{m} are implicit.
+
+So this is how to read a long theorem. Find the first colon that stands outside all brackets. What stands after it is
+claimed, and what stands before it is supposed.
+
+\section{Proofs that are written directly}
+
+A proof is a value, and its type is the claim. That is the subject of chapter~19, but one can go a long way with a few examples. A
+proof that 4 is even is made with the two ways we have:
+
+\code{Book.Phrases.four}
+
+A proof of ``and'' is a pair, so we can take out its parts, and make a new one with angle brackets:
+
+\code{Book.Phrases.swap}
+
+A proof of \texttt{p → q} is a function that takes a proof of \texttt{p} and gives one of \texttt{q}. In the same way, a proof of
+\texttt{∀ x, p} takes an \texttt{x}. A theorem with hypotheses is such a function too, so to use one we write its arguments
+after it. And a proof of \texttt{∃ x, p} is a pair, of an \texttt{x} and a proof that \texttt{p} holds for it.
+
+Now and then, an argument has to be given by name, as in \texttt{(n := 3)}. The sign \texttt{@} before a name means that all the
+implicit arguments are written out.
+
+\section{Proofs in steps}
+
+After \texttt{:= by} the proof\index{proof, in steps|see{tactics}} is instead a list of steps, called \term{tactics}\index{tactics}. At each point there are some things we have, and
+something we have to show, the \term{goal}\index{goal}. A step changes them, and the proof is finished when there is no goal left.
+
+The best way to follow such a proof is to see the goals. Open the file in an editor with support for Lean, put the
+cursor on a line, and they are shown beside it. In this book we have used another way: we stop too early, and see what
+Lean says. Here is the theorem about sums of even numbers, stopped in its second case:
+
+\code{Book.Phrases.add_try}
+
+\says{Book.Phrases.add_try}
+
+The word \texttt{skip} does nothing. Above the sign \texttt{⊢} stands what we have, with one name on each line and its type after the
+colon. What stands after the sign is the goal. Here \texttt{k} is a number, \texttt{hk} says that it is even, and \texttt{ih} is what
+the induction\index{induction} gives us for it. With \texttt{ih} and one more \texttt{step} we get \texttt{Even (k + m + 2)}. The goal says the same
+in another order, so we have to turn it round first:
+
+\code{Book.Phrases.add}
+
+The \texttt{@} before \texttt{step} is there so that we can name \texttt{k}, which is implicit.
+
+Here are three more proofs, which together use most of what the longer ones are made of. In the first, \texttt{ih} says that there is a number,
+\texttt{obtain} calls it \texttt{k}, and we give back \texttt{k + 1}:
+
+\code{Book.Phrases.half}
+
+The second goes the other way, by induction on a number. A number is either zero or \texttt{succ k}, the one after \texttt{k}:
+
+\code{Book.Phrases.double}
+
+The third uses both. The dots set off the proof of each part, one for each direction:
+
+\code{Book.Phrases.even_iff}
+
+To show that something is \emph{not} so, we suppose it and arrive at something impossible. If 1 were even, it would have been made in one of the two
+ways. Neither gives 1, so \texttt{cases} has no case left, and the proof is finished:
+
+\code{Book.Phrases.one}
+
+\section{The tactics}
+
+These are the ones that occur\index{tactics} most often, in the book and in the folders. Some finish a goal, or say what is to be done:
+
+\begin{center}\small
+\begin{tabular}{@{}p{34mm}p{84mm}@{}}
+\toprule
+\texttt{exact e} & \texttt{e} is a proof of the goal.\\[2pt]
+\texttt{refine e} & The same, but \texttt{e} may have holes, written \texttt{?\_}. Each becomes a goal.\\[2pt]
+\texttt{have h : p := e} & Proves \texttt{p} on the way, and calls it \texttt{h}.\\[2pt]
+\texttt{show p} & Writes the goal in another way that means the same.\\[2pt]
+\texttt{calc} & A chain of equalities or inequalities, each with a reason.\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Some take claims apart, or put them together:
+
+\begin{center}\small
+\begin{tabular}{@{}p{34mm}p{84mm}@{}}
+\toprule
+\texttt{intro h} & The goal is \texttt{p → q} or \texttt{∀ x, p}. Supposes the first part, and calls it \texttt{h}.\\[2pt]
+\texttt{constructor}\index{\texttt{constructor}} & The goal is ``and'' or \texttt{↔}. Gives one goal for each part.\\[2pt]
+\texttt{left}, \texttt{right} & The goal is ``or''. Chooses which side to prove.\\[2pt]
+\texttt{cases h}\index{\texttt{cases}} & Gives one goal for each way in which \texttt{h} can have been made.\\[2pt]
+\texttt{obtain ⟨x, h⟩ := e} & Takes apart an ``and'' or a ``there is'', and names the parts.\\[2pt]
+\texttt{rcases}, \texttt{rintro} & \texttt{cases} and \texttt{intro} that take apart several layers at once. A bar, as in \texttt{h | h}, separates
+  the cases, and \texttt{rfl}\index{\texttt{rfl}} in place of a name uses an equality at once.\\[2pt]
+\texttt{induction h} & As \texttt{cases}, with an induction hypothesis for each smaller part.\\[2pt]
+\texttt{by\_cases h : p} & Gives two goals, one where \texttt{p} holds and one where it does not.\\[2pt]
+\texttt{split} & Gives one goal for each branch of an \texttt{if} or a \texttt{match} in the goal.\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+And some calculate:
+
+\begin{center}\small
+\begin{tabular}{@{}p{34mm}p{84mm}@{}}
+\toprule
+\texttt{rfl} & Both sides are the same when they are worked out.\\[2pt]
+\texttt{rw [h]}\index{\texttt{rw}} & Replaces the left side of the equality \texttt{h} with its right side. With \texttt{←} before \texttt{h}, the other way
+  round.\\[2pt]
+\texttt{simp [d, h]}\index{\texttt{simp}} & Simplifies as far as it goes, with the definitions and equalities in the brackets and a large number that Lean
+  has already. \texttt{simp only} uses nothing but those in the brackets.\\[2pt]
+\texttt{simpa using h} & Simplifies both the goal and \texttt{h}, and then they should be the same.\\[2pt]
+\texttt{unfold f} & Puts in the definition of \texttt{f}.\\[2pt]
+\texttt{subst h} & \texttt{h} says that a variable equals something. Puts that in everywhere.\\[2pt]
+\texttt{omega}\index{\texttt{omega}} & Proves equalities and inequalities between whole numbers, when nothing is multiplied but by a constant.\\[2pt]
+\texttt{decide}\index{\texttt{decide}} & The claim can be tested by running a function. Runs it.\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Most of those that calculate can also be used on what we have instead of on the goal, as in \texttt{rw [h] at h'}. An \texttt{at *}
+means everywhere. And some signs steer the others: \texttt{·} begins the proof of one goal, \texttt{next h =>} does the same and names what
+is new, \texttt{t <;> u} does \texttt{u} in every goal that \texttt{t} leaves, and \texttt{all\_goals u} does it in every goal there is.
+
+This proof has several of them:
+
+\code{Book.Phrases.larger, Book.Phrases.larger_ge}
+
+There is no need to know how \texttt{simp} and \texttt{omega} find their proofs. What they find is checked like every other proof. That
+is explained in chapter~20.
+
+\section{Asking Lean}
+
+Four commands are useful when one reads. We have met \texttt{\#eval}. The next one gives the type of something. For a theorem, that is what it says, with
+the implicit parameters written out:
+
+\code{#check half}
+
+\says{#check half}
+
+The third says which axioms\index{axiom} a theorem rests on, however far down they are:
+
+\code{#print axioms half}
+
+\says{#print axioms half}
+
+Lean has three axioms, and these are all of them. If a proof somewhere has a hole, written \texttt{sorry}\index{\texttt{sorry}}, there would be a fourth,
+\texttt{sorryAx}. Chapter~22 says what the three claim, and what else we trust.
+
+The fourth, \texttt{\#guard\_msgs in}, stands before another command in our files, with a comment above it. It compares what Lean answers with the comment,
+and the build fails if they are not the same. All answers from Lean in this book are kept in that way.

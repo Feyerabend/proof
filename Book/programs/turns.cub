@@ -1,0 +1,15 @@
+:let Loop = Path S1 base base
+
+:let round = (<i> loop i : Loop)
+
+:let join = (\p q. <i> hcomp S1 [~i → <j> base, i → <j> q @ j] (p @ i)
+  : Loop → Loop → Loop)
+
+:let over = (\x. S1ind (\_. Type) Z step x : S1 → Type)
+
+:let turns = (\p. transp (<i> over (p @ i)) 0 (inl zero) : Loop → Z)
+
+turns (<i> base)
+turns round
+turns (join round round)
+turns (<i> round @ ~i)

@@ -1,0 +1,29 @@
+module Refused
+
+fn size(xs : List(Int)) : Int =
+  match xs with
+  | Nil => 0
+  | Cons(_, t) => 1 + size(t)
+  end
+
+fn up(n : Int) : Int = 1 + up(n)
+
+(*|
+theorem circle(xs : List(Int)) : size(xs) = 0
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) => rewrite circle(Cons(h, t))
+  end
+
+theorem itself(n : Int) : n = 0
+  by rewrite itself(n)
+
+theorem before(n : Int) : n = 1
+  by rewrite after(n)
+
+theorem after(n : Int) : n = 1
+  by rewrite before(n)
+
+theorem endless(n : Int) : up(n) - up(n) = 1
+  by compute
+|*)

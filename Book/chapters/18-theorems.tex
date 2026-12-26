@@ -1,0 +1,278 @@
+\chapter{Theorems in the program}
+
+Turn a list round, and turn it round again. You have the list you started with. Everybody can see that it must be so, and no type says it. These are the functions, in Lark:
+
+\source{Book/programs/twice.lark}{append, reverse}
+
+And in the same file, below them, we can write down what we see:
+
+\source{Book/programs/twice.lark}{at_once, by_parts, by_itself}
+
+A theorem\index{theorems in a Lark file} has a name, some variables and two sides that are to be equal, whatever the variables are. After \texttt{by} comes the proof. In the file the theorems stand between \texttt{(*|} and \texttt{|*)}. To Lark that is a comment, and the program runs as before, but \texttt{larkcheck}\index{\texttt{larkcheck}} reads it. Here is the same theorem with three different proofs, and none of them is good enough:
+
+\eval{Book.Rewrites}{theorems (include_str "programs/twice.lark")}
+
+The checker does not say that the theorem is false. It says how far the proof came, and what then remained to be shown. In this chapter we find a proof by reading such answers. Then we build a small checker of our own, and prove that what it accepts is true.
+
+The code is in \file{Book/Rewrites.lean}. The checker for all of Lark is in \file{Lark/Proof/Theorems.lean}.
+
+\section{What remains}
+
+The first proof is a single step, \texttt{compute}. It runs the functions as far as they go. But \texttt{reverse} begins with a \texttt{match} on its list, and \texttt{xs} may be any list. So nothing happens, and both sides remain as they were.
+
+The second proof goes by induction, as in so many chapters before. A list is \texttt{Nil}, or it has a first element \texttt{h} and a rest \texttt{t}. For \texttt{Nil} it is enough to compute. For \texttt{Cons(h, t)} one round of \texttt{reverse} can be run, and then we are stuck at
+\begin{center}
+\texttt{reverse(append(reverse(t), Cons(h, Nil)))}\quad and\quad\texttt{Cons(h, t)}.
+\end{center}
+
+In an induction we may use the theorem\index{theorem} for the rest of the list. The third proof tries to. \texttt{rewrite by\_itself(t)}\index{rewriting, in Lark} takes the theorem for \texttt{t}, looks for its left side, \texttt{reverse(reverse(t))}, and puts \texttt{t} there. But no \texttt{reverse(reverse(t))} is to be found. There is an \texttt{append} in between.
+
+This is the most useful answer of the three. It tells us what we need to know: what is the reverse of an \texttt{append}? Think of two trains of cars, one after the other. Seen from the other end the last train comes first, and each train is itself turned round:
+\begin{center}
+\texttt{reverse(append(xs, ys)) = append(reverse(ys), reverse(xs))}
+\end{center}
+With this the outer \texttt{reverse} comes in to where it is needed. A theorem that is there to help another is often called a \term{lemma}\index{lemma}. This one has to be proved too, and when we try, two more turn up. One says that the empty list at the end changes nothing, the other that it does not matter which of two \texttt{append} is done first.
+
+\section{Four theorems}
+
+We need four theorems in all. The first two are about \texttt{append}, and each is proved in the same way:
+
+\source{Book/programs/reverse.lark}{append_nil, append_assoc}
+
+Then comes the one about the trains, which uses them both, and at last the one that we wanted:
+
+\source{Book/programs/reverse.lark}{reverse_append, reverse_reverse}
+
+\eval{Book.Rewrites}{theorems (include_str "programs/reverse.lark")}
+
+The proofs have only three kinds of steps. \texttt{compute} runs the functions, \texttt{rewrite}\index{rewriting, in Lark} uses a theorem from left to right, and \texttt{induction} gives one case for each way to build a list. The steps are written by us. The checker does not search for a proof, it only follows the one it is given. That makes it a much smaller program, and we can prove something about it.
+
+\section{A small checker}
+
+Our own checker knows only lists, \texttt{append} and \texttt{reverse}. These are the terms:
+
+\code{Book.Rewrites.Term}
+
+There is only one element with a name, \texttt{h}, for a proof by induction never needs more than one here. What a term means is given by the functions in Lean:
+
+\code{Book.Rewrites.append, Book.Rewrites.reverse, Book.Rewrites.Term.value}
+
+To compute with terms is almost the same thing, but a variable may be in the way. Then the term is left as it is:
+
+\code{Book.Rewrites.join, Book.Rewrites.turn, Book.Rewrites.Term.compute}
+
+This works on the terms and not on the lists, and we need to know that the value stays the same, as with \texttt{tidy} in an exercise of chapter~2:
+
+\statement{Book.Rewrites.compute_right}
+
+A claim has two sides, and it is true if they have the same value for every element and all lists:
+
+\code{Book.Rewrites.Claim, Book.Rewrites.Claim.True}
+
+To use a claim we first put terms in place of its variables, with a function \texttt{fill}. Then we go through the goal and put the right side wherever the left side stands:
+
+\code{Book.Rewrites.swap, Book.Rewrites.Term.replace, Book.Rewrites.Claim.rewrite}
+
+Both the claim and the goal are computed here, so in our checker there is no need to write \texttt{compute}. What remains to write is which theorem to use, and for which lists:
+
+\code{Book.Rewrites.Step, Book.Rewrites.Script}
+
+\section{Following the steps}
+
+\texttt{known} has the theorems that are proved already. \texttt{self} is there only in the second case of an induction, and has the theorem that is being proved and the number of the variable that the induction is on:
+
+\code{Book.Rewrites.follow}
+
+\code{Book.Rewrites.closes, Book.Rewrites.check}
+
+For \texttt{Cons} we put \texttt{cons (var n)} in place of variable \texttt{n}. The same name now stands for the rest of the list, so that we need no new one. This is why \texttt{again} has the condition \texttt{given args n = .var n}: the theorem that we are proving may be used for the rest of the list, and for nothing else. The other variables are free. \texttt{plain} says that there is no \texttt{h} in the claim itself, and one of the exercises shows what happens without it.
+
+This is \texttt{reverse\_reverse} for our checker:
+
+\code{Book.Rewrites.reverse_reverse}
+
+\texttt{Theorem.show} prints both sides at the start and after each step:
+
+\eval{Book.Rewrites}{reverse_reverse.show four}
+
+After the first step \texttt{Cons} has come out in front, and then \texttt{reverse(reverse(xs))} stands there, as we wanted.
+
+\section{What is accepted is true}
+
+\statement{Book.Rewrites.check_right}
+
+If the theorems that may be used are true, and the checker says yes, then the claim is true. The proof has two parts.
+
+The first is about the steps. A step puts one thing in place of another that has the same value, so the goal\index{goal} after the step holds exactly when the goal before it does. At the end the two sides are the same term. Then they are surely equal, and we can go back, step by step, to the goal we began with:
+
+\code{Book.Rewrites.rewrite_right}
+
+The second part is about the induction\index{induction}. The checker has said yes to two lists of steps, and nowhere has it done an induction. We do that, in Lean, on the list that is the value of the variable. For the empty list we use the first list of steps. For \texttt{a :: rest} we use the second, and there we have to show that \texttt{again} was right to use the claim. It was used for \texttt{rest}, and that is what the induction in Lean gives us. One proof in Lean is enough for all inductions that anybody will ever write in our small language.
+
+A file has several theorems, and each may use those before it:
+
+\code{Book.Rewrites.accepted}
+
+\statement{Book.Rewrites.accepted_right}
+
+All four go through. The one that was proved last stands first:
+
+\eval{Book.Rewrites}{(accepted four []).map (·.1)}
+
+And as the terms get their meaning from functions in Lean, we have a theorem about those functions, without any induction of its own:
+
+\code{Book.Rewrites.reverse_twice}
+
+\section{Going in a circle}
+
+A theorem\index{theorems in a Lark file} that may use itself is dangerous. Here is one that says that all lists are empty when they are turned round:
+
+\code{Book.Rewrites.empty}
+
+For \texttt{Cons} it uses itself, for the very list that it is about. That is to say that it is true because it is true. The checker says no:
+
+\eval{Book.Rewrites}{check [] empty.claim empty.proof}
+
+If we cheat, and put the claim among the known ones, it says yes to the same step:
+
+\code{Book.Rewrites.cheat}
+
+\eval{Book.Rewrites}{check [("empty", empty.claim)] empty.claim cheat}
+
+This does not go against \texttt{check\_right}, which asks for the known theorems to be true. The checker trusts them, and so \texttt{accepted} must see to it that a theorem is not there until it is proved.
+
+\texttt{larkcheck}\index{\texttt{larkcheck}}\index{checker, for Lark files} has the same rules. These five theorems should not get through, and they do not:
+
+\source{Book/programs/refused.lark}{up, circle, itself, before, after, endless}
+
+\eval{Book.Rewrites}{theorems (include_str "programs/refused.lark")}
+
+\texttt{size} counts the elements of a list, so \texttt{circle} is our circle again. \texttt{before} and \texttt{after} make a circle together. There is an order in the file, and a proof can only look up, never down.
+
+The last one is of another kind. \texttt{up} calls itself for ever. It breaks no rule of chapter~14, for it never gets stuck, and its type is right. But suppose that a theorem could speak of it. \texttt{up(n)} is \texttt{1 + up(n)}. Take \texttt{up(n)} from both sides, and we have that 0 is 1. In a program a call without an answer is only a nuisance. In a proof it would make everything true. So a theorem may only speak of functions that always answer, and the checker accepts those that call themselves with a part of their argument.
+
+\section{Numbers and cases}
+
+There are two more kinds of steps in Lark, and here they are at work:
+
+\source{Book/programs/sums.lark}{larger, total_append, larger_left, larger_same, larger_first}
+
+\eval{Book.Rewrites}{theorems (include_str "programs/sums.lark")}
+
+\texttt{total} is the sum of a list. \texttt{arith} shows that two sides are equal by arithmetic, and may use the theorem for the rest of the list if we rewrite\index{rewriting, in Lark} with it first. In \texttt{larger\_same} there is a condition in front. The theorem then speaks only of the numbers for which it holds.
+
+\texttt{cases} splits a proof on the value of an expression. In \texttt{larger\_left} there is an \texttt{if} inside a comparison, and \texttt{arith} alone does not find its way. When we know if \texttt{a <= b} is true or false, only a line of arithmetic remains in each case.
+
+\texttt{larger\_first} is false, and here too we can read what remains. The sides are different when \texttt{a <= b} and \texttt{b} is not \texttt{a}. Take 1 and 2.
+
+In chapter~16 the type of a function that sorts could not say all that we want of it. That took a theorem in Lean, about a program that we had written over by hand. Now it can stand in the Lark file. The file \file{Lark/tests/theorems.lark} has a function that sorts by putting in one number at a time, and two theorems about it: \texttt{sort\_sorted} says that the answer is in order, and \texttt{count\_sort} that every number is there as many times as before. Together they are what we mean by sorting.
+
+\section{In the real program}
+
+The checker for all of Lark is much larger than ours, but it is built in the same way, and it has the same kind of theorem. First, what does it mean that two sides are equal in a program? They are the same when both compute to the same value. If the type is a function, they must be the same for each argument it can get:
+
+\code{Book.Rewrites.SameAnswer}
+
+\texttt{Ev l v} says that \texttt{l} computes to \texttt{v}, and \texttt{Tot a x} that \texttt{x} is a value that always gives an answer, also when it is a function. The variables of a theorem are such arguments. And this is what we know when the checker says yes:
+
+\statement{Book.Rewrites.lark_theorems_true}
+
+\texttt{Runs} follows the program while its functions get their values, and says that all the theorems are then true of these functions. So this is not about some other functions in Lean that look the same. It is about the program that we run.
+
+But the program is in the model, and the theorem too. The way there from the file has the dashed arrow of chapter~17. A theorem is translated to a function that gives its left side for \texttt{true} and its right side for \texttt{false}, and that this is done in the right way is only tested. If it were wrong, the checker would prove something, but not what stands in the file.
+
+\section{What we know now}
+
+\begin{status}
+Proved & What our small checker accepts is true, for all lists. Turning a list round twice gives the same list. The theorems that the checker for Lark accepts are true when the program in the model runs.\\[3pt]
+Tested & That theorems are translated to the model in the right way. The false theorems in our files, and those in \file{Lark/tests}, are turned down.\\[3pt]
+Assumed & Lean's kernel. That a theorem says what we had in mind.\\
+\end{status}
+
+A no is still not a proof that something is false. It may be that the proof has a gap, or that the checker knows too little.
+
+This is the end of part~IV. We have seen types that keep a program from getting stuck, types that say more, and theorems that say what we like. Each time a checker has said yes, and each time we have had to prove in Lean that its yes can be trusted. For a new kind of step there has to be a new piece of that proof. Is there a checker so small, and so general, that it needs to be trusted only once? In the next part a proof is itself a program, and to check it is to check its type.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first and the last are written in Lark, and the others are about the small checker. The answers follow, and are also in \file{Book/RewritesAnswers.lean}.
+
+\exercise{The size of a list}\label{ex:size}
+Write \texttt{size}, which counts the elements of a list, and prove in Lark that \texttt{size(reverse(xs)) = size(xs)}. Which lemma do you need?
+
+\exercise{The same backwards}\label{ex:backwards}
+Somebody claims that \texttt{reverse(xs) = xs}, and tries to prove it by induction. What remains after the step \texttt{again}? Use it to find a list for which the claim is false.
+
+\exercise{A condition too few}\label{ex:plain}
+Take away the condition that the claim is \texttt{plain} from \texttt{check}. Find a false claim that is then accepted.
+
+\exercise{From right to left}\label{ex:flip}
+In Lark one can write \texttt{rewrite <-} to use a theorem from right to left. Our checker cannot. Give it the possibility, without changing \texttt{follow} or \texttt{check}, and show that what is accepted is still true.
+
+\exercise{With an accumulator}\label{ex:onto}
+\texttt{reverse} goes through the list again for each element. This is a quicker way:
+
+\source{Book/programs/onto.lark}{onto}
+
+Prove in Lark that \texttt{onto(xs, Nil) = reverse(xs)}. Induction on the theorem as it stands does not work. Why?
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:size}{The size of a list}
+What remains without a lemma is the size of an \texttt{append}, so that is where to begin:
+
+\source{Book/programs/sizes.lark}{size, size_append, size_reverse}
+
+\eval{Book.Rewrites}{theorems (include_str "programs/sizes.lark")}
+
+\answer{ex:backwards}{The same backwards}
+We write the claim and the steps as for the four theorems, and print the sides:
+
+\code{Book.Rewrites.same_backwards}
+
+\eval{Book.Rewrites}{same_backwards.show []}
+
+What remains is \texttt{append(xs, Cons(h, Nil)) = Cons(h, xs)}. It says that it does not matter if \texttt{h} is put last or first. That is false as soon as \texttt{xs} begins with something else than \texttt{h}. So we take two different elements:
+
+\code{Book.Rewrites.same_backwards_false}
+
+What remains is not always false when the theorem is. But it is a good place to look.
+
+\answer{ex:plain}{A condition too few}
+The claim that remained in the last exercise will do:
+
+\code{Book.Rewrites.either_end}
+
+\eval{Book.Rewrites}{careless [] either_end.claim either_end.proof}
+
+\eval{Book.Rewrites}{check [] either_end.claim either_end.proof}
+
+\texttt{careless} is \texttt{check} without the condition. The claim has an \texttt{h} of its own. In the case for \texttt{Cons} the first element is also called \texttt{h}, as if the two were the same. So the proof only shows the claim for lists where all elements are \texttt{h}, and for those it is true. It is one name for two things, as with the function and its parameter in chapter~1.
+
+\answer{ex:flip}{From right to left}
+A theorem from right to left is also a theorem. We add them all to the known ones, with new names:
+
+\code{Book.Rewrites.Claim.flip, Book.Rewrites.bothWays}
+
+\statement{Book.Rewrites.bothWays_right}
+
+\texttt{check\_right} asks only that the known theorems are true, and does not mind where they come from. So there is nothing more to prove. Here is a claim that is easier in that direction:
+
+\code{Book.Rewrites.three, Book.Rewrites.backwards}
+
+\eval{Book.Rewrites}{check (accepted four []) three backwards}
+
+\eval{Book.Rewrites}{check (bothWays (accepted four [])) three backwards}
+
+\answer{ex:onto}{With an accumulator}
+After one round the second argument is no longer \texttt{Nil}. What remains is \texttt{onto(t, Cons(h, Nil))}, and the theorem speaks only of \texttt{onto(t, Nil)}. We have to say what \texttt{onto} does for any second argument. That is a stronger theorem, and it is easier to prove, for then we may also use more:
+
+\source{Book/programs/onto.lark}{onto_append, onto_reverse}
+
+\texttt{append\_assoc} and \texttt{append\_nil} are as before. In the file the first attempt is there too, as \texttt{too\_little}:
+
+\eval{Book.Rewrites}{theorems (include_str "programs/onto.lark")}
+
+We saw the same thing in chapter~2, where the theorem about the compiler had to speak of any stack, and not only of the empty one.

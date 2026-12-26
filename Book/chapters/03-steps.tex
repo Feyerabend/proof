@@ -1,0 +1,346 @@
+\chapter{What a language is}
+
+In chapter~2 we said what a sum means with a function that gives its value, and what code does with a function that
+gives the stack at the end. It was simple, and it only worked because sums always end.
+
+Most languages have programs that never do. Such a program has no value and no stack at the end, and a function that is to
+give one has nothing to answer. So we need another way to say what a program does. This chapter does it by saying what
+\emph{one step} is. It turns out that very little has to be known about a language before we can say useful things about it,
+and that the same few lines will do for every language in this book.
+
+The code is in \file{Book/Steps.lean}, and what all the languages share is in \file{Common/Language.lean}.
+
+\section{A language of numbers}
+
+Let us start with a language where the programs are plain numbers. A program runs like this:
+
+\begin{itemize}
+\item If the number is 1, stop. That is the answer.
+\item If it is even, halve it.
+\item If it is odd, multiply it by three and add one.
+\end{itemize}
+
+\code{Book.Hail.next}
+
+The function gives the next number, if there is one. It speaks of a single step, so it always has something to answer. By using it
+over and over we can follow a program for as long as we like, here at most 100 numbers:
+
+\eval{Book.Hail}{trail 100 6}
+
+The program 6 takes eight steps to its answer. Others take longer. The program 27 climbs to 9232 before it comes down, and passes
+112 numbers in all:
+
+\eval{Book.Hail}{(trail 1000 27).length}
+
+And one never gets anywhere. Half of 0 is 0, and so it goes on:
+
+\eval{Book.Hail}{trail 5 0}
+
+Does every program except 0 come to an answer? Nobody knows. The question is called the \term{Collatz conjecture}\index{Collatz conjecture}. It has been
+open since the 1930s, and an enormous number of programs have been tested without finding one that fails. After chapter~1 we know
+what to make of that.
+
+Even so, we have no trouble saying what the language \emph{is}. The three rules above say all of it. What a program does and
+whether it ever ends are two different questions, and the first has an answer even when the second does not.
+
+\section{States, steps and answers}
+
+Here is what the languages in this book have in common.
+
+\code{Proof.Language}
+
+A \texttt{class} in Lean is a list of things to provide. To make \texttt{S} into a language we must give four things. The first two
+say what the language is:
+
+\begin{itemize}
+\item \texttt{Step s s'}\index{step} says that the state\index{state} \texttt{s} can go to \texttt{s'} in one step.
+\item \texttt{Final s} says that \texttt{s} is an answer.
+\end{itemize}
+
+\texttt{Prop} is the type of claims, so \texttt{Step} is a claim about two states, and \texttt{Final} about one. The other two are
+promises, and we have to prove them:
+
+\begin{itemize}
+\item \texttt{final\_stops}: an answer takes no step. The sign \texttt{¬} means ``not''.
+\item \texttt{det}: from any state there is at most one next step. If \texttt{s} can go to \texttt{a} and to \texttt{b}, they are the same.
+\end{itemize}
+
+What a \term{state} is, the class does not say. It is whatever is needed to go on: for our numbers the number itself, for a
+program with variables what is left to run together with the values of the variables, for a machine its code, its stack and its memory.
+
+This is how the numbers become a language:
+
+\code{Book.Hail.language}
+
+A step is what \texttt{next} says, and the answer is 1. The lines after \texttt{:= by} are the proofs of the two promises. Neither is hard. There is no
+next number after 1, and a function has only one result.
+
+\section{Three ways to go}
+
+Put a program in such a language and let it run. There are three things that can happen.
+
+\begin{enumerate}
+\item It comes to an \textbf{answer}, as 6 does.
+\item It goes on \textbf{for ever}, as 0 does.
+\item It comes to a state that is no answer, and has no next step. Then it is \textbf{stuck}.
+\end{enumerate}
+
+Our numbers never get stuck, but the machine of chapter~2 can. There, too, we can say what a step is. A state is the code that
+is left together with the stack, and each step carries out one instruction:
+
+\code{Book.Sums.State, Book.Sums.OpStep}
+
+This is \texttt{inductive} again, but now it makes a claim and not a kind of data. It lists the ways in which one state can step
+to another, and \emph{these are the only ones}. There are two rules. A push moves a number from the code to the stack. An \texttt{add} takes two
+numbers and puts back their sum. For an \texttt{add} with fewer than two numbers there is no rule, and so there is no step:
+
+\statement{Book.Sums.stuck}
+
+The first line says that this state is no answer, and the second that no state \texttt{m} comes after it. (\texttt{: State}
+tells Lean what kind of pair it is.)
+
+The function \texttt{run} had to say \texttt{none} in that case. Here we say nothing at all. Being stuck is the absence of a
+rule. For many languages the most important theorem is that it cannot happen to a program that has passed some check, and
+we will see several of that kind in parts III and~IV.
+
+\section{At most one answer}
+
+To talk about a whole run, we put steps after each other.
+
+\code{Proof.Steps, Proof.Reach, Proof.Ev}
+
+\texttt{Steps k a b} says that exactly \texttt{k} steps lead from \texttt{a} to \texttt{b}. No steps lead from a state to itself, and
+a step followed by \texttt{k} steps makes \texttt{k + 1}. \texttt{Reach a b} says that there is some such number: \texttt{∃} means ``there
+is''. And \texttt{Ev s v} says that \texttt{s} comes to the answer \texttt{v}. It asks for two things, that \texttt{v} is an answer and that
+it is reached. For example:
+
+\statement{Book.Hail.six}
+
+Now we can prove something about \emph{every} language at once, also those that nobody has thought of yet:
+
+\statement{Proof.Ev.unique}
+
+If a program comes to the answer \texttt{v} and also to the answer \texttt{w}, they are the same. It may seem too obvious to be worth proving.
+But it is not true of everything one could call a language, and the proof shows what it rests on. Follow the two runs side by side
+from \texttt{s}:
+
+\begin{itemize}
+\item If both have stopped, they are at the same state, and we are done.
+\item If one has stopped and the other goes on, then an answer has taken a step. By \texttt{final\_stops} that cannot happen.
+\item If both take a step, they come to the same state, by \texttt{det}. From there we go on in the same way, with one step less.
+\end{itemize}
+
+Each promise is used once, and neither can be left out. That is the reason why there are just these two.
+
+They also show what has been left out of the book. A language that rolls dice has several next steps, and so has a program with
+threads if nobody knows whose turn it is. They are languages too, but not in our sense, and \texttt{Ev.unique} is false for them.
+
+\section{What each step keeps}
+
+We said that the program 0 never comes to an answer. The five zeros above do not prove it. They are a test, and there might be something else
+after a thousand steps. The reason is of another kind: 0 steps to 0, so \emph{being zero} is something that every step keeps. What each step
+keeps, the whole run keeps, however long it is:
+
+\statement{Proof.Reach.keeps}
+
+\texttt{I} is any claim about states. If each step takes a state with \texttt{I} to a state with \texttt{I}, then so does every run. The proof
+is by induction\index{induction} on the number of steps. Such an \texttt{I} is called an \term{invariant}\index{invariant}, and it is the most useful tool in this
+book after induction itself.
+
+With ``is zero'' as invariant, the rest is short. If 0 came to an answer, that answer would be zero. But the only answer is 1.
+
+\statement{Book.Hail.zero_never}
+
+Compare what we did with what a test would do. We looked at one step, and learnt something about runs that never end.
+
+\section{Sums, one step at a time}
+
+Now back to the sums. We can give them steps\index{step} too. A step carries out one addition, the leftmost one that is ready:
+
+\code{Book.Sums.Exp.Step}
+
+The first rule adds two numbers. The other two say where to look when the parts are not yet numbers. If the left part can
+take a step, the whole takes that step. If the left part \emph{is} a number, it is the right part's turn. So
+$1 + (2 + 3)$ goes to $1 + 5$ by the rules \texttt{right} and \texttt{add}, and then to $6$ by \texttt{add}.
+
+The answers are the numbers, and this is a language: a number takes no step, and the rules never leave a choice.
+
+\section{When one language carries out another}
+
+We now have two languages, sums and machine states, and can let the same program run in both. Here is $1 + (2 + 3)$. On the
+left is the machine, and on the right the sum that it still has to work out.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Code left} & \textbf{Stack} & \textbf{Stands for}\\
+\midrule
+\texttt{push 1, push 2, push 3, add, add} & \texttt{[]} & $1 + (2 + 3)$\\
+\texttt{push 2, push 3, add, add} & \texttt{[1]} & $1 + (2 + 3)$\\
+\texttt{push 3, add, add} & \texttt{[2, 1]} & $1 + (2 + 3)$\\
+\texttt{add, add} & \texttt{[3, 2, 1]} & $1 + (2 + 3)$\\
+\texttt{add} & \texttt{[5, 1]} & $1 + 5$\\
+ & \texttt{[6]} & $6$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The machine takes five steps and the sum takes two. The three pushes only move numbers to where they are needed. The sum does not notice
+them. Then each \texttt{add} is one step of the sum. So a step of the machine is one of two things:
+
+\begin{center}
+% alt: Two pictures. On the left, bookkeeping: a machine state m steps to m', and both stand for the same sum s. On the right, a real step: m steps to m', m stands for s and m' for s', and s steps to s'.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small}]
+\node (m) at (0,0) {\texttt{m}};
+\node (n) at (3,0) {\texttt{m'}};
+\node (s) at (1.5,1.7) {\texttt{s}};
+\draw[->] (m) -- node[below] {step} (n);
+\draw[dashed] (m) -- (s);
+\draw[dashed] (n) -- (s);
+\node at (1.5,-1) {bookkeeping};
+\node (a) at (6,0) {\texttt{m}};
+\node (b) at (9,0) {\texttt{m'}};
+\node (c) at (6,1.7) {\texttt{s}};
+\node (d) at (9,1.7) {\texttt{s'}};
+\draw[->] (a) -- node[below] {step} (b);
+\draw[->] (c) -- node[above] {step} (d);
+\draw[dashed] (a) -- (c);
+\draw[dashed] (b) -- (d);
+\node at (7.5,-1) {a real step};
+\end{tikzpicture}
+\end{center}
+
+The dashed lines mean ``stands for''. This is worth a definition of its own, for any two languages \texttt{M} and \texttt{S}:
+
+\code{Proof.Simulation}
+
+Here \texttt{R m s} says that \texttt{m} stands for \texttt{s}. The part called \texttt{step} is the two pictures, with \texttt{∨} for
+``or'' and \texttt{∧} for ``and''. The part called \texttt{stop} says that when the machine has no next step, both have come to an answer. So the
+machine does not get stuck.
+
+There is one more thing in it, and it is easy to miss. During bookkeeping, a number called \texttt{work} must go down. Without that, a
+machine that only kept books\index{bookkeeping}, for ever, would pass as carrying out any program at all. It would never do anything wrong, and
+never do anything.
+
+\section{What it is good for}
+
+If one language carries out another in this sense, their answers agree, both ways.
+
+\statement{Proof.Simulation.sound}
+
+\statement{Proof.Simulation.complete}
+
+The first says that an answer of the machine is right: it stands for an answer of the program. The second says that if the program has an
+answer, the machine finds it. We need both. A machine that never stops has the first property, since it never gives a wrong answer.
+
+Both are proved once, for all languages. To use them for sums we must say when a state of the machine stands for a sum. The table above
+gives the idea: run the rest of the code, but on \emph{sums} instead of numbers, and do not add anything. Just build the tree.
+
+\code{Book.Sums.readBack, Book.Sums.StandsFor}
+
+A push puts a number on the stack as a sum. An \texttt{add} takes two sums, and makes one bigger sum of them. The sum left at the end is
+what the state stands for. In \texttt{StandsFor}, \texttt{m.1} is the code of the state and \texttt{m.2} its stack, and \texttt{map .num} makes each
+number on the stack into a sum.
+
+Three things are then left to show.
+
+\begin{enumerate}
+\item What the compiler makes stands for the sum it came from. This is an induction much like the one in chapter~2.
+\item A push changes nothing in what the state stands for, and the code gets shorter. That is the bookkeeping\index{bookkeeping}, and the
+  length of the code is its \texttt{work}.
+\item When an \texttt{add} is carried out, the sum that the state stands for takes a step. This is the hard part.
+\end{enumerate}
+
+The third needs a stronger\index{claim, a stronger one} claim, just as in chapter~2. The two numbers that are added end up somewhere deep in a big tree, and we must know
+that the step there is a step of the whole tree. By the rules it is, if everything to the left of it has been worked out. And it has,
+because what lies below on the stack is only numbers:
+
+\statement{Book.Sums.readBack_step}
+
+Read \texttt{above ++ a :: ...} as a stack with the sum \texttt{a} somewhere in it, and only numbers below. If \texttt{a} takes a
+step, so does the whole. In the end we get the theorem we wanted:
+
+\code{Book.Sums.compile_answer}
+
+The machine ends with \texttt{n} alone on the stack exactly when the sum steps to \texttt{n}. The proof has one half for each direction. One
+uses \texttt{sound}, and the other \texttt{complete}. The word \texttt{obtain} takes apart a claim that something exists, and gives names to the
+pieces.
+
+For sums this was a detour, since chapter~2 did it in half a page. But nothing here used that sums always end. \texttt{Simulation}
+says as much about a program that loops: the one halts exactly when the other does. With loops, this is the way that remains.
+
+\section{What we know now}
+
+\begin{status}
+Proved & In every language with the two promises, a program has at most one answer. If one language carries out another, their
+  answers agree. The stack machine carries out sums. The program 0 in the language of numbers never comes to an answer.\\[3pt]
+Tested & The programs 6 and 27 in that language come to the answer 1. For 6 there is also a proof.\\[3pt]
+Assumed & That the rules say what we mean by the languages. As in chapter~2, that a real machine would do as the rules say.\\
+\end{status}
+
+One line is missing from the box, since it fits nowhere: whether all programs but 0 in the language of numbers come to an
+answer. It is neither proved nor assumed. It is something we do not know, and we do not need it.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first two need only pen and paper. For the others, make a file of your own that begins with \texttt{import Book.Steps}. The answers follow, and
+those written in Lean are also in \file{Book/StepsAnswers.lean}.
+
+\exercise{By hand}\label{ex:trace} Make the table for $(1 + 2) + (3 + 4)$, with code, stack and what each state stands for. How many
+steps are bookkeeping?
+
+\exercise{Broken promises}\label{ex:promises} Make up a language with two or three states where \texttt{det} is broken and a program has two
+answers. Then make one where \texttt{det} holds and \texttt{final\_stops} is broken, and a program still has two answers.
+
+\exercise{Never back to zero}\label{ex:positive} Prove that a program in the language of numbers that is greater than 0 never
+reaches 0. Which invariant do you need?
+
+\exercise{Never stuck}\label{ex:stuck} Prove that compiled code never gets stuck: whatever state it reaches is an answer, or has a
+next step. The file \file{Common/Language.lean} has a theorem \texttt{Simulation.reach} that helps.
+
+\exercise{Steps and values}\label{ex:value} We have two ways to say what a sum means, \texttt{value} from chapter~2 and the steps from this
+one. Prove that they agree. The theorem \texttt{Reach.map} is useful: a run inside a part is also a run of the whole.
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:trace}{By hand} Four of the seven steps are bookkeeping, one for each number.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Code left} & \textbf{Stack} & \textbf{Stands for}\\
+\midrule
+\texttt{push 1, push 2, add, push 3, push 4, add, add} & \texttt{[]} & $(1 + 2) + (3 + 4)$\\
+\texttt{push 2, add, push 3, push 4, add, add} & \texttt{[1]} & $(1 + 2) + (3 + 4)$\\
+\texttt{add, push 3, push 4, add, add} & \texttt{[2, 1]} & $(1 + 2) + (3 + 4)$\\
+\texttt{push 3, push 4, add, add} & \texttt{[3]} & $3 + (3 + 4)$\\
+\texttt{push 4, add, add} & \texttt{[3, 3]} & $3 + (3 + 4)$\\
+\texttt{add, add} & \texttt{[4, 3, 3]} & $3 + (3 + 4)$\\
+\texttt{add} & \texttt{[7, 3]} & $3 + 7$\\
+ & \texttt{[10]} & $10$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\answer{ex:promises}{Broken promises} A coin: the state \texttt{toss} steps to \texttt{heads} and also to \texttt{tails}, and both are answers.
+For the second, let \texttt{a} step to \texttt{b} and nothing else happen, but call both of them answers. Then \texttt{a} comes to the
+answer \texttt{a} in no steps, and to the answer \texttt{b} in one.
+
+\answer{ex:positive}{Never back to zero} The invariant is the claim itself, that the number is greater than 0. Half of an even number greater
+than 0 is greater than 0, and so is three times a number plus one.
+
+\code{Book.Hail.stays_positive}
+
+\answer{ex:stuck}{Never stuck} By \texttt{reach}, whatever the machine reaches stands for some sum. If it has no next step, \texttt{stop} says
+that it is an answer.
+
+\code{Book.Sums.never_stuck}
+
+\answer{ex:value}{Steps and values} By induction on the sum. First the left part runs to its value, inside the whole, then the right part, and last
+comes the addition.
+
+\code{Book.Sums.steps_to_value}
+
+Together with \texttt{compile\_answer} this gives once more what chapter~2 proved: the machine ends with the value of the sum.

@@ -1,0 +1,12 @@
+module Rewritten
+
+fn square(x : Int) : {v : Int | v >= 0} =
+  let y = x * x in
+  if y >= 0 then y else 0
+
+fn saved(total : Int, people : Int) : Int =
+  let some = people > 0 in
+  if some then total / people else total
+
+fn unsaved(total : Int, people : Int) : Int =
+  if people > 0 then total / people else total

@@ -1,0 +1,53 @@
+module Onto
+
+fn append(xs : List(Int), ys : List(Int)) : List(Int) =
+  match xs with
+  | Nil => ys
+  | Cons(h, t) => Cons(h, append(t, ys))
+  end
+
+fn reverse(xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Nil
+  | Cons(h, t) => append(reverse(t), Cons(h, Nil))
+  end
+
+fn onto(xs : List(Int), ys : List(Int)) : List(Int) =
+  match xs with
+  | Nil => ys
+  | Cons(h, t) => onto(t, Cons(h, ys))
+  end
+
+(*|
+theorem too_little(xs : List(Int)) : onto(xs, Nil) = reverse(xs)
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) => compute, rewrite too_little(t)
+  end
+
+theorem append_assoc(xs : List(Int), ys : List(Int), zs : List(Int)) :
+    append(append(xs, ys), zs) = append(xs, append(ys, zs))
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) => compute, rewrite append_assoc(t, ys, zs)
+  end
+
+theorem append_nil(xs : List(Int)) : append(xs, Nil) = xs
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) => compute, rewrite append_nil(t)
+  end
+
+theorem onto_append(xs : List(Int), ys : List(Int)) :
+    onto(xs, ys) = append(reverse(xs), ys)
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) =>
+      compute,
+      rewrite onto_append(t, Cons(h, ys)),
+      rewrite append_assoc(reverse(t), Cons(h, Nil), ys)
+  end
+
+theorem onto_reverse(xs : List(Int)) : onto(xs, Nil) = reverse(xs)
+  by rewrite onto_append(xs, Nil), rewrite append_nil(reverse(xs))
+|*)

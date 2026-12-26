@@ -5,6 +5,8 @@ import Lcore.Cubical.Check
     cubical a.cub b.cub            check the files in order; b may use what is in a
     cubical file.cub false.txt     also test that every line of false.txt gives a type error
 
+A line that begins with a space continues the line above it.
+
 With `--sides` first, the result of every `transp` and `hcomp` is compared with what must hold
 on the sides, and every evaluated expression is read in and checked again against its type. That
 costs time but reveals errors in the computation rules.
@@ -12,9 +14,7 @@ costs time but reveals errors in the computation rules.
 
 open Cubical
 
-def rows (f : System.FilePath) : IO (List String) := do
-  let ls := (← IO.FS.lines f).toList.map fun l => l.trimAscii.toString
-  return ls.filter fun l => l != "" && !l.startsWith "--"
+def rows (f : System.FilePath) : IO (List String) := return commands (← IO.FS.readFile f)
 
 def step (s : St) (l : String) : Except String (Option (String × String) × St) := do
   (run (← parse l)).run s

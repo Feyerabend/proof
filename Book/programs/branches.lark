@@ -1,0 +1,18 @@
+module Branches
+
+type Tree = | Leaf | Node of Tree, Tree
+
+fn pick(a : Tree, b : Tree) : Int =
+  match (a, b) with
+  | (Leaf, _) => 1
+  | (_, Leaf) => 2
+  | (Node(Leaf, _), _) => 3
+  | (_, Node(_, _)) => 4
+  end
+
+fn gap(a : Tree, b : Tree) : Int =
+  match (a, b) with
+  | (Leaf, _) => 1
+  | (_, Leaf) => 2
+  | (Node(Leaf, _), _) => 3
+  end

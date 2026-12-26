@@ -1,0 +1,268 @@
+\chapter{While, and what a loop keeps}
+
+This program divides\index{division, in While} \texttt{a} by \texttt{b}. It takes \texttt{b} away from \texttt{a} as many times as it can, and counts.
+
+\source{Book/programs/plain.while}
+
+When it is done, \texttt{q} is the quotient and \texttt{r} is what remains. Try it with 17 and 5: we can take away 5 three times, and 2 is
+left. So far it is right.
+
+But is it always right? In chapter~2 we proved something about every sum, by induction: a sum is made of smaller sums, and what
+holds for the small ones holds for the big one. A loop\index{loop} gives us no such hold. When it has gone one round, the same loop is there
+again, with the same text, and it has not become any smaller.
+
+This chapter is about what to hold on to instead. There are two things. One is something that stays the same in every round, and it tells
+us that the answer is right. The other is something that gets smaller in every round, and it tells us that there is an answer.
+The code is in \file{Book/Loops.lean}.
+
+\section{A small language}
+
+The language is called While\index{While}. It has variables with whole numbers in them, and these commands:
+
+\code{Proof.While.Com}
+
+An \texttt{Exp} is an expression with numbers, variables, plus, minus and times. A \texttt{Cond} is a condition, made from \texttt{<=} and \texttt{=}
+with \texttt{not}, \texttt{and} and \texttt{or}. A loop has a condition and a body, and between them there is room for two notes, \texttt{inv} and
+\texttt{dec}. The notes do nothing when the program runs. We leave them empty for now, and come back to them at the end of the chapter.
+
+A \term{store}\index{store} says what number each variable has, and to assign\index{assignment} is to change it in one place:
+
+\code{Proof.While.Name, Proof.While.Store.set}
+
+As in chapter~3, we say what the programs mean by saying what a step is. A state is what is left of the program, together with a store:
+
+\code{Proof.While.State, Proof.While.Step}
+
+The command \texttt{skip} does nothing, and a program is done when only \texttt{skip} is left. The last two rules are about loops. If the
+condition is true, a loop turns into its body followed by the same loop. If it is false, the loop turns into \texttt{skip}.
+
+This is a language in the sense of chapter~3: there is at most one next step, and nothing happens after \texttt{skip}. So all that we proved there about
+languages holds for this one, and a program has at most one answer.
+
+\section{Watching a loop}
+
+Here is the program again, as Lean sees it:
+
+\code{Book.Loops.body, Book.Loops.loop, Book.Loops.divide}
+
+Let us write down \texttt{q} and \texttt{r} every time the loop\index{loop} is about to test its condition. The function \texttt{watch} does that, for as many
+steps as we let it have:
+
+\eval{Book.Loops}{watch ["q", "r"] 100 divide (store [("a", 17), ("b", 5)])}
+
+The first pair is from before the first round, and the last from when the loop stops. But look at what happens if \texttt{b} is 0:
+
+\eval{Book.Loops}{watch ["q", "r"] 20 divide (store [("a", 17), ("b", 0)])}
+
+There were only 20 steps to spend, and more of them would not have helped. We take away 0, and take away 0 again. The program never halts.
+
+So two questions must be kept apart. If the program halts, is the answer right? And does it halt?
+
+\section{What stays true}
+
+Take the first list and look for something that all four pairs have in common.
+
+\begin{center}\small
+\begin{tabular}{@{}rrl@{}}
+\toprule
+\texttt{q} & \texttt{r} & \texttt{q * b + r}\\
+\midrule
+0 & 17 & $0 \cdot 5 + 17 = 17$\\
+1 & 12 & $1 \cdot 5 + 12 = 17$\\
+2 & 7 & $2 \cdot 5 + 7 = 17$\\
+3 & 2 & $3 \cdot 5 + 2 = 17$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The numbers change, but \texttt{q * b + r} is always 17, the number that we divide. This is no accident. A round makes \texttt{r} smaller by
+\texttt{b}, and it makes \texttt{q * b} bigger by \texttt{b}.
+
+Something that is true each time the loop tests its condition is called an \term{invariant}\index{invariant} of the loop. We met the word in chapter~3, for
+something that every step keeps. Here it is enough that a whole round keeps it. In the middle of the body, when \texttt{r} has changed but
+\texttt{q} has not, the sum is wrong, and that does no harm.
+
+\begin{center}
+% alt: Before the loop an arrow leads to a box that says the invariant is true. From it one arrow, marked the test is true, leads to one round of the body and back again. Another arrow, marked the test is false, leads out of the loop, where the invariant is true and the test is false.
+\begin{tikzpicture}[font=\small,>=Stealth,box/.style={draw=accent,rounded corners=2pt,inner sep=6pt,align=center}]
+\node (start) at (0,0) {before the loop};
+\node[box] (inv) at (4,0) {the invariant\\is true};
+\node[box] (round) at (4,-2.2) {one round\\of the body};
+\node[box] (end) at (9,0) {the invariant is true\\and the test is false};
+\draw[->] (start) -- (inv);
+\draw[->] ([xshift=-7mm]inv.south) -- node[left] {the test is true} ([xshift=-7mm]round.north);
+\draw[->] ([xshift=7mm]round.north) -- ([xshift=7mm]inv.south);
+\draw[->] (inv) -- node[above] {false} (end);
+\end{tikzpicture}
+\end{center}
+
+The figure is the whole idea. If the invariant is true when we come to the loop, and each round leaves it true, then it is true when the loop stops,
+no matter how many rounds there were. And at that point we know one thing more: the test is false. In Lean:
+
+\statement{Book.Loops.loop_keeps}
+
+Here \texttt{b} is the test, \texttt{c} the body and \texttt{I} the invariant, which may be any claim about a store. There are two things to
+show. The first, \texttt{round}, is that if \texttt{I} holds in a store, the test is true, and the body runs from there to its end, then \texttt{I} holds again. The
+second, \texttt{start}, is that it holds when we come to the loop. What we get is on the last line.
+
+The proof is by induction\index{induction} after all, but not on the program. It is on the number of steps in the run. When a round has been made, the steps
+that are left are fewer.
+
+\section{Division is right}
+
+What do we need to know about division\index{division, in While} when the loop stops? Three things, and they go into the invariant:
+
+\code{Book.Loops.Kept}
+
+\texttt{A} and \texttt{B} are the numbers that we began with. The first claim is that \texttt{b} has not changed. The second is the one from the
+table. The third says that \texttt{r} is not below 0. It is easy to forget, since it is not what we thought about when we wrote the loop.
+
+One round of the loop makes \texttt{after σ} out of the store \texttt{σ}, and the theorem below it says that such a round keeps what we want kept:
+
+\code{Book.Loops.after, Book.Loops.round_keeps}
+
+In the first part we must show that taking away \texttt{b} and counting one more leaves the sum as it was. When $(q + 1) \cdot B$ has been multiplied out, the
+rest is adding and subtracting, and \texttt{omega}\index{\texttt{omega}} does it. In the second part we use the test. We only take away \texttt{b} when \texttt{r} is
+at least as big, so what is left is not below 0.
+
+Before the first round \texttt{q} is 0 and \texttt{r} is \texttt{a}, so the invariant holds if \texttt{a} is not below 0. Then the rule for loops gives this:
+
+\statement{Book.Loops.divide_right}
+
+The store \texttt{σ} is the one at the start, and \texttt{σ'} is the one at the end. The first two claims are the invariant. The third,
+that the remainder is less than \texttt{b}, comes from the test: the loop stopped, so it is not true that \texttt{b <= r}.
+
+Nothing here says that \texttt{b} must be greater than 0. The theorem holds for \texttt{b = 0} too! That sounds
+wrong, but read the first line again. It says that \emph{if} the program halts, the answer is right. For
+\texttt{b = 0} it does not halt, and then the theorem promises nothing.
+
+\section{What gets smaller}
+
+To show that a loop does halt\index{halting}, we need a number that gets smaller in every round. For division it is \texttt{r}, which was 17, 12, 7 and 2. Such
+a number is called a \term{measure}\index{measure}.
+
+To get smaller is not enough. Whole numbers go on below 0 for ever, so a number can get smaller in every round of a loop that never
+ends. There must also be a floor. If the measure is at least 0 each time a round begins, there can only be so many rounds:
+
+\statement{Book.Loops.loop_halts}
+
+The hypothesis \texttt{round} now asks for more. From a store where the invariant holds and the test is true, the measure must be at least 0, the body
+must come to its end, the invariant must hold again, and the measure must be less than it was.
+
+For division the floor is in the invariant already, as \texttt{0 ≤ r}. That \texttt{r} gets smaller is true if \texttt{b} is greater than 0, and there we find
+the condition that was missing:
+
+\statement{Book.Loops.divide_halts}
+
+Together the two theorems say all that one could ask of the program. If \texttt{a} is not below 0 and \texttt{b} is greater than 0, it halts, and then
+\texttt{q} and \texttt{r} are the quotient and the remainder. It is common to prove the two halves apart, as here, since the reasons are different. The first
+is called \term{partial correctness}\index{partial correctness}, and the two together \term{total correctness}\index{total correctness}.
+
+The first half alone can be worth very little. This loop does nothing for ever:
+
+\statement{Book.Loops.forever}
+
+Since it never halts, everything we say about its answers is true. It divides, it sorts, and it proves that 1 is 0, if it halts.
+
+\section{Finding the invariant}
+
+The proofs above were routine once we had the invariant\index{invariant}. To find it is the part that takes thought. Here is a program where it is harder to see. It
+takes the square root\index{square root} of \texttt{n}, rounded down, with nothing but additions in the loop:
+
+\source{Book/programs/root.while}
+
+The new words will be explained soon. First let us watch \texttt{r}, \texttt{x} and \texttt{y} when \texttt{n} is 20:
+
+\eval{Book.Loops}{watch ["r", "x", "y"] 100 root.body (store [("n", 20)])}
+
+In the middle are the squares 1, 4, 9, 16, 25, and the last numbers are the odd ones, 1, 3, 5, 7, 9. Each square is the one before it plus the next odd number. So
+\texttt{x} is always the square of \texttt{r + 1}, and the loop stops when that square is bigger than \texttt{n}. Then \texttt{r} is the number we want.
+
+When you look for an invariant, there are three things to ask.
+
+\begin{itemize}
+\item \emph{Is it enough at the end?} Together with the test being false, it must give what the program promises. Here \texttt{r * r <= n} is part of the
+  promise, so it must be in the invariant. The rest of the promise, \texttt{n < (r + 1) * (r + 1)}, comes from the test.
+\item \emph{Does a round keep it?} Often it does not at first, because the round uses something we have not said. To see that \texttt{x} becomes the next
+  square, we must know that \texttt{y} is the odd number \texttt{2 * r + 1}. So that goes in as well.
+\item \emph{Is it true from the start?} An invariant that says too much fails here.
+\end{itemize}
+
+The second is the stronger\index{claim, a stronger one} claim of chapter~2 once more. There the claim about an empty stack could not be proved, and the claim about every stack
+could. Here too, it can be easier to prove more, because then there is more to use.
+
+\section{Writing it down}
+
+An invariant is worth keeping, also for the one who reads the program later. So While has room for it. This is division with all that we found:
+
+\source{Book/programs/divide.while}
+
+After \texttt{requires} comes what must be true at the start, and after \texttt{ensures} what is promised at the end. The invariant and the measure\index{measure}
+stand between the test and the body. They are the two notes in \texttt{Com} that we left empty.
+
+With these lines in place there is not much left for us to do. Which claims must be shown can be read from the program, and each of them is
+a little arithmetic. A program can do that, and it is what the next chapter is about.
+
+\section{What we know now}
+
+\begin{status}
+Proved & If each round keeps the invariant, it is true when the loop stops. If a measure goes down in each round and has a floor, the loop stops. If \texttt{a} is
+  not below 0 and \texttt{b} is greater than 0, the program for division halts with the right answer.\\[3pt]
+Tested & That the program for square roots is right, for 20. That what we proved is about the text at the start of the chapter: a test
+  compares what the reader makes of that file with \texttt{divide}.\\[3pt]
+Assumed & That the rules for While say what we mean by the language. That numbers can be as big as they like: in a language with
+  32 bits for a number, there would be more to show.\\
+\end{status}
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first two need only pen and paper. For the others, make a file of your own that begins with \texttt{import Book.Loops}. The answers follow, and
+those written in Lean are also in \file{Book/LoopsAnswers.lean}.
+
+\exercise{Watch it}\label{ex:watch} Write down \texttt{q} and \texttt{r} for each round when 20 is divided by 6. What happens if \texttt{a} is $-3$ and
+\texttt{b} is 5? Which part of the proof stops that case?
+
+\exercise{Find it}\label{ex:find} This loop adds up the numbers from 1 to \texttt{n}:
+\texttt{i := 1; s := 0; while i <= n do s := s + i; i := i + 1 end}. Find an invariant that gives \texttt{2 * s = n * (n + 1)} when it stops, and a measure. What
+must be true of \texttt{n}?
+
+\exercise{Dividing by nothing}\label{ex:zero} Prove that \texttt{divide} never halts if \texttt{a} is not below 0 and \texttt{b} is 0 or less. You need no
+new induction. Use a theorem from this chapter.
+
+\exercise{Odd numbers and squares}\label{ex:odd} Let \texttt{x = (r + 1) * (r + 1)} and \texttt{y = 2 * r + 1}. Prove in Lean that both are true again after
+one round of the program for square roots.
+
+\exercise{Adding up}\label{ex:add} Prove that the loop in exercise~\ref{ex:find} is right, with \texttt{loop\_keeps} and the invariant you found.
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:watch}{Watch it} The pairs are 0 and 20, 1 and 14, 2 and 8, 3 and 2. With $-3$ and 5 the test is false at once, and the
+program halts with \texttt{q} equal to 0 and \texttt{r} equal to $-3$. The sum is right, but a remainder should not be below 0. The proof stops it
+at the start: the invariant says that \texttt{0 ≤ r}, and that is not true before the first round.
+
+\answer{ex:find}{Find it} When the loop tests its condition, \texttt{s} is the sum of the numbers before \texttt{i}, so \texttt{2 * s = i * (i - 1)}. At the end
+we need to know that \texttt{i} is exactly \texttt{n + 1}. The test says that it is greater than \texttt{n}, and so the invariant must
+also say that \texttt{i <= n + 1}. The measure is \texttt{n + 1 - i}. All this is true from the start if \texttt{n} is at least 0.
+
+\answer{ex:zero}{Dividing by nothing} Suppose that it halts. Then \texttt{divide\_right} says that the remainder is at least 0 and less than \texttt{b}. But
+\texttt{b} is 0 or less, and there is no such number.
+
+\code{Book.Loops.divide_by_zero}
+
+So a theorem that says nothing about whether a program halts can be used to show that it does not.
+
+\answer{ex:odd}{Odd numbers and squares} The square must be multiplied out before \texttt{omega} can do the rest. It is easier to see if \texttt{r + 1} is called \texttt{s}
+first, which is what \texttt{generalize} does.
+
+\code{Book.Loops.root_round}
+
+\answer{ex:add}{Adding up} The loop, and what it keeps, with \texttt{N} for the number that \texttt{n} was from the start:
+
+\code{Book.Loops.addBody, Book.Loops.addLoop, Book.Loops.AddKept}
+
+\code{Book.Loops.add_right}
+
+The three claims in \texttt{refine} are the three in \texttt{AddKept}. On the last lines the test gives \texttt{i = n + 1}, and that is put into the
+sum.

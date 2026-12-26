@@ -1,0 +1,20 @@
+module Levels
+
+measure len(xs : List(a)) : {v : Int | v >= 0} =
+  match xs with
+  | Nil => 0
+  | Cons(_, r) => 1 + len(r)
+  end
+
+fn copy(x : Int, xs : List(Int))
+  : {v : List(Int) | len(v) == len(xs) + 1} =
+  match xs with
+  | Nil => Cons(x, Nil)
+  | Cons(h, t) => Cons(h, Cons(h, t))
+  end
+
+fn level(xs : List(Int)) : {v : List(Int) | len(v) == len(xs)} =
+  match xs with
+  | Nil => Nil
+  | Cons(h, t) => copy(h, level(t))
+  end

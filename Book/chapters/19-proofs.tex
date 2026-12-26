@@ -1,0 +1,291 @@
+\chapter{A proof is a program}
+
+Here is a small function in Lean. It takes a pair, and gives the two halves in the other order:
+
+\code{Book.Proofs.turn}
+
+And here is a theorem. If \texttt{a} and \texttt{b} are both true, then so are \texttt{b} and \texttt{a}:
+
+\code{Book.Proofs.and_turn}
+
+It is the same program. The only difference is that Lean writes a proof\index{proof, as a program} of an ``and'' with the brackets \texttt{⟨} and \texttt{⟩}. A proof of \texttt{a ∧ b} is a pair, with a proof of \texttt{a} and a proof of \texttt{b}. The theorem says that whoever has such a pair can get one with the halves turned round, and the proof is a function that does it.
+
+So far we have used Lean to prove things about programs, and not asked what a proof is made of. The answer is that it is made of the same things as a program. What the theorem says is the type, and the proof is a program of that type. To check the proof is to check the type, and that is something we know how to do.
+
+This is an old discovery, made by logicians before there was much to run programs on. In part~V we use it to ask the question that has been waiting since chapter~1: who checks the proof? In this chapter we build a small checker for proofs, and show that no contradiction gets through. Then we meet lcore\index{lcore}, which is the same idea on a full scale.
+
+The code is in \file{Book/Proofs.lean}. lcore is in the directory \file{Lcore/Proof}: the rules in \file{TypeTheory.lean}, and why they are consistent in \file{Consistency.lean}.
+
+\section{What we say, and what we have}
+
+For each way to put claims together there is a kind of data:
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Claim} & \textbf{What a proof of it is}\index{proof, as a program}\\
+\midrule
+\texttt{a} and \texttt{b} & A pair, with a proof of each\\
+\texttt{a} or \texttt{b} & A proof of one of them, and a mark that says which\\
+if \texttt{a} then \texttt{b} & A function from proofs of \texttt{a} to proofs of \texttt{b}\\
+never & Nothing: a type without values\\
+not \texttt{a} & A function from proofs of \texttt{a} to never\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The two last lines need a word. A claim that cannot be true is a type that has no values. ``Not \texttt{a}'' has no kind of its own. It says that if we had a proof of \texttt{a}, then we could make something that does not exist.
+
+All of this can be a language of its own. These are the claims, where a letter stands for any claim at all:
+
+\code{Book.Proofs.Claim}
+
+And these are the proofs, which are terms in a small language with functions:
+
+\code{Book.Proofs.Term}
+
+A variable is a number, as in chapter~17: \texttt{var 0} is the parameter of the nearest function, \texttt{var 1} the one outside it. \texttt{cases} looks at the mark on an ``or'' and goes on with \texttt{l} or \texttt{r}, and in both of them \texttt{var 0} is what was behind the mark. With \texttt{absurd} we get anything we like from a proof of \texttt{never}. That is safe, if there is no such proof.
+
+\section{A checker for proofs}
+
+The checker\index{checker, for proofs} goes through the term and finds what it proves. It could just as well be a type checker for a small programming\index{proof, as a program} language, and in fact it is one. A function may only be called with an argument of the right type. In a proof this means that from ``if \texttt{a} then \texttt{b}'' and \texttt{a} we get \texttt{b}, and from anything else than \texttt{a} we get nothing.
+
+The body of a function may use its parameter, so there the checker has one more thing to go by. In the same way each half of \texttt{cases} may use what was behind the mark. And both halves must prove the same claim, for we do not know which of them will run. \texttt{known} is the list of what the variables are proofs of:
+
+\code{Book.Proofs.Term.proves}
+
+Here is our first theorem again, and the same for ``or'':
+
+\code{Book.Proofs.both_turn, Book.Proofs.either_turn}
+
+\eval{Book.Proofs}{both_turn.show}
+
+\eval{Book.Proofs}{either_turn.show}
+
+We never write down what is to be proved. The checker says what we have proved. A program that does not follow the rules proves nothing. This one calls the first half of a pair as if it were a function:
+
+\code{Book.Proofs.no_function}
+
+\eval{Book.Proofs}{no_function.show}
+
+\section{Why a contradiction has no proof}
+
+Is there a term that proves \texttt{never}? It would be a disaster. With \texttt{absurd} it would prove everything, and a yes from the checker would be worth nothing. We can try many terms and not find one. But we want to know it of all of them.
+
+The way to do this is to give the claims a meaning that has nothing to do with proofs. Suppose that somebody tells us which letters are true. Then we can work out for every claim if it is true, as in a table with one row for each way to choose:
+
+\code{Book.Proofs.Claim.holds}
+
+\texttt{never} is false in every row. And what has a proof is true, if everything we have assumed is true:
+
+\statement{Book.Proofs.proves_right}
+
+The proof goes by induction on the term, with one case for each kind. Each is short. Take \texttt{call}. By induction ``if \texttt{a} then \texttt{b}'' is true in the row, and so is \texttt{a}. Then \texttt{b} is true as well, for so we have filled in the table. In the case for \texttt{fn} the body has one more thing in \texttt{known}. If that is true in the row, the induction gives us the rest, and if it is false there is nothing to show.
+
+With an empty list there is nothing assumed. So if \texttt{never} had a proof it would be true in every row, and it is true in none:
+
+\code{Book.Proofs.never_unproved}
+
+It is worth looking at how this was done. We did not go through the proofs and see that none of them ends in \texttt{never}. We found something that all rules keep, and that \texttt{never} does not have. It is the invariant\index{invariant} of chapter~4 once more, now for a language of proofs. Such a meaning, where all the rules hold, is called a \term{model}\index{model, of rules or claims}. Rules that cannot prove a contradiction\index{contradiction} are said to be \term{consistent}\index{consistent rules}, and a model is how one shows it.
+
+The table is useful for more than \texttt{never}. A single row where a claim is false is enough to know that it has no proof:
+
+\statement{Book.Proofs.no_proof}
+
+\code{Book.Proofs.not_first}
+
+In the last chapter a no from the checker told us only that this proof was not good enough. This is another kind of no. It holds for every proof that anybody can think of.
+
+\section{Numbers, and claims about them}
+
+Our claims are built from letters, and cannot say anything about a number. For that we need types that speak of values. In Lean \texttt{add n 0 = n} is a type, and there is one for each \texttt{n}. Its simplest value is \texttt{rfl}, which is a proof\index{proof, as a program} that something is equal to itself.
+
+A theorem for all \texttt{n} is then a function. It takes a number, and gives a proof about that very number:
+
+\code{Book.Proofs.add, Book.Proofs.add_zero}
+
+This is a proof by induction\index{induction}, but it looks like any function that calls itself. For 0 we have the answer at once. For \texttt{n + 1} we call the function for \texttt{n}, and get a proof that \texttt{add n 0 = n}. \texttt{congrArg} adds 1 on both sides. The induction hypothesis is what the call gives back.
+
+But there was a warning in the last chapter about functions that call themselves. What about this one?
+
+\code{Book.Proofs.forever}
+
+It has the right type, just as \texttt{up} had in Lark. To prove \texttt{False}, call the one that proves \texttt{False}. Lean says no: \emph{fail to show termination}. The type is not enough. A program that never gives an answer may have any type, and so a language of proofs must not have such programs. That we saw \texttt{circle} in the last chapter, and an endless function too, was no accident. Here they are the same mistake.
+
+\section{lcore}
+
+lcore\index{lcore} is a language where such proofs can be written, and a checker for them. It comes from the book \emph{Lark Builds Itself}\index{\emph{Lark Builds Itself}}, where it is a small program in C. It has functions, pairs, numbers, truth values, ``or'', equality and an empty type\index{empty type}, and everything has to be written out. This is \texttt{add\_zero} in lcore:
+
+\source{Book/programs/addzero.lcore}
+
+It is not made for reading, but the parts can be found. After \texttt{:let} comes a name, and then a term and its type with a colon between them. \texttt{\bs n. t} is a function, \texttt{Π(n : Nat). B} is the type of functions that take a number \texttt{n} and give a \texttt{B}, where \texttt{B} may speak of \texttt{n}, and \texttt{Id Nat m n} is the type of proofs that \texttt{m} and \texttt{n} are the same number. \texttt{succ n} is \texttt{n + 1}.
+
+No function can call itself. Instead there is \texttt{natrec}, which goes down through a number. It is given what to answer for \texttt{zero}, and how to get from the answer for \texttt{k} to the one for \texttt{succ k}. With it we compute in \texttt{add}, and prove by induction in \texttt{add\_zero}. It is one and the same construction. As a number is only so big, it always comes to an end.
+
+\texttt{J} is the rule for equality: what is true of \texttt{m} is also true of anything that is equal to \texttt{m}. In \texttt{up} it does what \texttt{congrArg} did.
+
+\eval{Book.Proofs}{judged (include_str "programs/addzero.lcore")}
+
+Now some that should not get through:
+
+\source{Book/programs/rejected.lcore}
+
+\eval{Book.Proofs}{judged (include_str "programs/rejected.lcore")}
+
+\texttt{too\_quick} says that all numbers are 0, and tries with \texttt{refl}, which is the name for \texttt{rfl} here. \texttt{no\_type} calls a number. The checker writes \texttt{x0} for the first variable, whatever we have called it.
+
+The three others are more dangerous. Each is a rule that a language of proofs could have had, and each would let a contradiction\index{contradiction} in.
+
+\section{Three rules too many}
+
+\texttt{fix} takes a function and gives a value that the function does not change. In a programming language it is how a function gets to call itself. As a rule in lcore it would give a value of any type at all. Take the function that gives back what it gets:
+
+\code{Proof.Kernel.fix_inconsistent}
+
+The theorem says: if there were such a \texttt{fix}, then we would have a contradiction\index{contradiction}. The checker has no rule for the word, and says so.
+
+\texttt{itself} says that the type of all types is one of them. This looks harmless, and it was in fact a rule in one of the first languages of this kind, until somebody found a contradiction in it. The last one, \texttt{Set}, shows where the danger is. A value of that type is a set, given by some type \texttt{A} and a function that picks one member for each value of \texttt{A}. If that were allowed, we could take for \texttt{A} the type of all sets that are not members of themselves. Is the set we get a member of itself? If it is, then it is not, and if it is not, then it is. This is Russell's paradox\index{Russell's paradox}, and here it is a program:
+
+\statement{Proof.Kernel.smallV_inconsistent}
+
+\texttt{SmallV} describes a type with such sets. The way out is to have types in several levels. \texttt{Nat} is in \texttt{Type}, \texttt{Type} is in \texttt{Type\_1}, which is in \texttt{Type\_2}, and so on. \texttt{Set} speaks of\index{universe} all types in \texttt{Type}, and so it has to be one level up. Then it is not among those that it speaks of, and the circle is broken.
+
+These three we knew of. How do we know that there is not a fourth?
+
+\section{Why there is no fourth}
+
+We do as we did with our small language. First we need the rules as an object in Lean, as we have had for all the languages. They have the form
+\begin{center}
+\texttt{Γ ⊢ a ≡ b ∶ A}
+\end{center}
+and say that \texttt{a} and \texttt{b} are equal values of type \texttt{A}, when \texttt{Γ} lists the types of the variables. That \texttt{a} has the type \texttt{A} is a special case, for that is to say that \texttt{a} is equal to itself in it: \texttt{Γ ⊢ a ∶ A}. There are sixty rules, a few for each kind of type.
+
+Then we need a model\index{model, of rules or claims}. A table with true and false will not do this time, for the types speak of values, and it matters which proof we have and not only that there is one. So we ask what a value of each type is, and we answer with what it does when it runs:
+
+\code{Proof.Lcore.baseR}
+
+This is for the simplest types. \texttt{Red a tt} says that \texttt{a} computes to \texttt{tt}, which is true. So two terms are equal truth values if both compute to true or both to false. \texttt{NatR} says in the same way that both compute to the same number. And no two\index{consistent rules} terms are equal in the empty type\index{empty type}, whatever they do. For functions the definition goes back to the types they are made of:
+
+\code{Proof.Lcore.bindR}
+
+The first line is about functions. Two of them are equal if they give equal answers for equal arguments. Two pairs are equal if their halves are. The last line is for trees, which we do not need here.
+
+We have seen this before. In chapter~14 a promise about a function was a promise about what it does for each argument that keeps its own. It is the same idea, and for the same reason: we cannot see from the outside of a function if it is right, only from what it answers.
+
+Then one shows, rule by rule, that everything the rules say is true in the model:
+
+\statement{Proof.Lcore.sound}
+
+\texttt{Sem} is what \texttt{Γ ⊢ a ≡ b ∶ A} means in the model. Most of the work is not in this proof, but in saying what the model is, for a type is itself a term that has to be computed before we know which type it is. It takes some hundreds of lines in \file{Lcore/Proof/Model.lean}. After that it can be read off:
+
+\statement{Proof.Lcore.consistent}
+
+\texttt{[]} says that nothing is assumed, and \texttt{empty} is the type without values. No term has that type. If one had, it would be equal to itself in the empty type, and there nothing is equal to anything. If there had been a rule like \texttt{fix}, the proof would have stopped at that rule.
+
+\section{What more it says}
+
+As with the table, the model\index{model, of rules or claims} can be used for more. True and false are different, and no type is its own type:
+
+\statement{Proof.Lcore.tt_ne_ff}
+
+\statement{Proof.Lcore.no_type_in_type}
+
+And proofs can be run. Two terms that are equal values of type \texttt{Nat} compute to the same number. With the same term on both sides this says that every term of type \texttt{Nat} computes to a number, however strange the way there may be:
+
+\statement{Proof.Lcore.nat_canonical}
+
+The same holds for ``or''. A closed proof of it, one that assumes nothing, computes to one with a mark, and we can read which of the two it was that held:
+
+\statement{Proof.Lcore.sum_canonical}
+
+So whoever has a proof in lcore that each number is even or odd also has a program that finds out which. In mathematics as it is usually written one may say ``\texttt{a} or not \texttt{a}'' without knowing which. Such a proof cannot be run. Neither our small language nor lcore has that rule, and in the exercises we prove that in the small language it does not follow from the others. Lean gets it from an axiom\index{axiom}, and tells us when a theorem uses that axiom.
+
+\section{Who has proved it?}
+
+We have proved in Lean\index{Lean} that lcore is consistent\index{consistent rules}. Then what about Lean? Lean has the same kind of rules, and more of them. If Lean could prove a contradiction it could prove anything, also that lcore is consistent, and this chapter would be worth nothing.
+
+It is natural to want a language that proves this about itself. That is not possible. Kurt Gödel\index{Gödel, Kurt} showed in 1931 that rules which are consistent, and strong enough to speak of numbers and proofs, cannot prove their own consistency. One always has to stand on something stronger, and here that is Lean. The proof does not take away the need for trust. It moves it, from many rules in one system to a system that many others use and have looked at.
+
+There is another gap that is easier to do something about. The theorem is about the rules, as they are written down in Lean. It does not say that the program in C follows them, and it says nothing about a checker at all. For our small language the checker and the rules were the same thing. For lcore there is a way to go between them, and that is the next chapter.
+
+\section{What we know now}
+
+\begin{status}
+Proved & What our small checker accepts is true in every row of the table, so it accepts no proof of \texttt{never}. By the rules of lcore there is no proof of the empty type, and a number computes to a number.\\[3pt]
+Tested & That the checker for lcore accepts our true theorems and turns the others down.\\[3pt]
+Assumed & Lean's kernel, and that Lean itself has no contradiction. That the rules we have written down are those of lcore.\\
+\end{status}
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first four are about our small language, and the last is written in lcore. The answers follow, and are also in \file{Book/ProofsAnswers.lean}.
+
+\exercise{One step after the other}\label{ex:chain}
+Write terms that prove these two claims. What would you call them, if they were functions in a program?
+\begin{center}
+\texttt{((a → b) → ((b → c) → (a → c)))}\\
+\texttt{(((a and b) → c) → (a → (b → c)))}
+\end{center}
+
+\exercise{The other way round}\label{ex:other-way}
+If it rains the street gets wet. The street is wet, so it has rained. Show that no term proves \texttt{((a → b) → (b → a))}.
+
+\exercise{Twice not}\label{ex:notnot}
+We have no proof of ``\texttt{a} or not \texttt{a}''. But prove that it cannot be false: write a term for ``not not (\texttt{a} or not \texttt{a})''. Remember that not \texttt{a} is a function to \texttt{never}.
+
+\exercise{Three values}\label{ex:three}
+``\texttt{a} or not \texttt{a}'' is true in every row of the table, so \texttt{no\_proof} does not help to show that it has no proof. Make another table, with three values: 0 for false, 2 for true, and 1 for what we do not know. ``And'' takes the lower value and ``or'' the higher. Fill in ``if \texttt{a} then \texttt{b}'' so that every rule still holds. What does ``\texttt{a} or not \texttt{a}'' get when \texttt{a} is 1?
+
+\exercise{In lcore}\label{ex:lcore}
+\texttt{boolrec} is for truth values what \texttt{natrec} is for numbers. It is given a type for each value, then what to answer for \texttt{true} and for \texttt{false}, and at last the value to look at. Use it to write \texttt{not} in lcore, and to prove that \texttt{not (not b)} is \texttt{b}. Why is \texttt{refl b} not enough?
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:chain}{One step after the other}
+The first puts one function after another. The second takes a function of a pair, and makes it take its arguments one at a time:
+
+\code{Book.Proofs.chain, Book.Proofs.one_by_one}
+
+\eval{Book.Proofs}{chain.show}
+
+\eval{Book.Proofs}{one_by_one.show}
+
+Both are in the library of most languages with functions as values, often called \texttt{compose} and \texttt{curry}.
+
+\answer{ex:other-way}{The other way round}
+We need one row where it is false. There \texttt{b}, which is letter 1, is true and \texttt{a} is not: the street is wet, but somebody has washed the car.
+
+\code{Book.Proofs.not_back}
+
+\answer{ex:notnot}{Twice not}
+We get a function that takes ``\texttt{a} or not \texttt{a}'' to \texttt{never}, and are to give a \texttt{never}. So we call it, and say that not \texttt{a} holds. For that we need a function from \texttt{a} to \texttt{never}. It gets an \texttt{a}, and calls the same function again, but now says that \texttt{a} holds:
+
+\code{Book.Proofs.no, Book.Proofs.not_refuted}
+
+Read as a program it is rather sly. It says one thing, and when it is asked to show it, it takes what it is given and says the other.
+
+\answer{ex:three}{Three values}
+``If \texttt{a} then \texttt{b}'' is 2 if \texttt{b} is at least as high as \texttt{a}, and otherwise it is as high as \texttt{b}:
+
+\code{Book.Proofs.Claim.grade}
+
+With two values this is the old table. With three we can no longer say that a claim is true if all that is known is true. We say that it is at least as high as the lowest of them:
+
+\statement{Book.Proofs.grade_right}
+
+With nothing assumed we may take 2 as \texttt{low}, so what has a proof is 2 in every row. But if \texttt{a} is 1, then not \texttt{a} is 0, and the higher of them is 1:
+
+\code{Book.Proofs.middle_unproved}
+
+The rules cannot tell the two tables apart, for both are models. That is how one shows that something neither follows from the rules nor goes against them.
+
+\answer{ex:lcore}{In lcore}
+In the proof we look at each value by itself. The last line tries without:
+
+\source{Book/programs/notnot.lcore}
+
+\eval{Book.Proofs}{judged (include_str "programs/notnot.lcore")}
+
+\texttt{refl} works when the two sides compute to the same term. \texttt{not} waits to see if \texttt{b} is \texttt{true} or \texttt{false}, and \texttt{b} is only a variable. In each of the two cases it can run, and then \texttt{refl} is enough. That is what \texttt{compute} did in chapter~18, and it got stuck in the same way.

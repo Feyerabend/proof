@@ -84,8 +84,8 @@ says what every language has in common, and Section~\ref{sec:conditions} what th
 share. Section~\ref{sec:lark} defines the first language, Lark, Section~\ref{sec:while} the second, While,
 Section~\ref{sec:stack} the third, a stack machine that While programs are translated to, and
 Section~\ref{sec:grow} the fourth, a machine with calls, whose programs are verified before they run.
-Section~\ref{sec:enkel} defines the fifth, enkel/0, and Section~\ref{sec:basal} the sixth, basal/0, which are both
-translated to that machine.
+Section~\ref{sec:enkel} defines the fifth, enkel/0, Section~\ref{sec:basal} the sixth, basal/0, and Section~\ref{sec:lambda} the
+seventh, lambda/0, which are all translated to that machine.
 
 Each rule has the same name here as in Lean, and theorems are followed by their Lean name. In Lean
 variables are numbers that count binders; here they have names, and bound variables may be renamed
@@ -1371,5 +1371,101 @@ If $P$ also fits, then:
 \end{theorem}
 
 In the second point the machine can be in the middle of a number, which the program prints in one step.
+
+\section{lambda/0}\label{sec:lambda}
+
+\emph{In Lean:} \texttt{Language.lean}, \texttt{Compile.lean} and \texttt{Verifier.lean} in \texttt{Lambda/Proof}.
+
+The seventh language, from the same book too, is functional. A function is a value, and keeps the values of the names it
+uses from outside. It has no types.
+
+\subsection{Programs and steps}
+
+\begin{definition}[\lean{Lambda.Exp}]
+Let $n$ be an integer, and $x$ and $f$ names. The operators $\oplus$ and $R$ are $+, -, \cdot, \kw{div}, \kw{mod}$ and the
+comparisons of Section~\ref{sec:enkel}.
+\[
+\begin{array}{r@{\ }c@{\ }l}
+e & ::= & n \mid x \mid -e \mid e \oplus e' \mid e \mathrel{R} e' \mid \ifte{e}{e'}{e''} \mid \kw{print}\ e \mid e; e' \\
+  & \mid & \lam{x}{e} \mid e\ e' \mid \letin{x}{e}{e'} \mid \kw{let}\ \kw{rec}\ f = \lam{x}{e}\ \kw{in}\ e'
+\end{array}
+\]
+A program $P$ is an expression.
+\end{definition}
+
+A function of two arguments is $\lam{x}{\lam{y}{e}}$. The value of $\kw{print}\ e$ is that of $e$.
+
+\begin{definition}[\lean{Lambda.Val}, \lean{Lambda.Closure}, \lean{Lambda.Frame}, \lean{Lambda.Conf}, \lean{Lambda.next}]
+A value is an integer or $\kw{fn}\ r$, the function that was made as number $r$. An environment $\rho$ gives values to
+names. A state has a list $F$ of the functions that have been made, each with its parameter, its body and its $\rho$, what
+has been printed, a list of what is left to do, and one of \emph{running}, \emph{halted} and \emph{trapped}. It also
+has either an expression to compute in some $\rho$, or a value that has been computed. It is an answer if it is not
+running. At the start it is to compute $P$, and everything else is empty (\lean{Lambda.start}).
+\begin{itemize}
+  \item Parts are computed from left to right, in an application first the function and then the argument.
+  \item $\lam{x}{e}$ in $\rho$ puts $(x, e, \rho)$ last in $F$, and its value is $\kw{fn}\ r$, where $r$ is its number there.
+  \item $\kw{fn}\ r$ applied to $v$ computes the body $e$ of number $r$ in $F$, in its $\rho$ with $x = v$ added.
+  \item $\letin{x}{e}{e'}$ computes $e'$ with the value of $e$ as $x$. With $\kw{rec}$, $f$ is also in the $\rho$ of the function
+    itself.
+  \item In $\kw{if}$ only 0 is false, so a function counts as true. Two functions are equal if they have the same number.
+\end{itemize}
+Arithmetic, $<$ and its kin, $-e$ and $\kw{print}$ trap if they get a function, and an application traps if it gets a number
+in the place of the function. Numbers have 32 bits. If nothing is left to do, the program has halted.
+\end{definition}
+
+There is no limit to the number of functions, or to what is left to do.
+
+\begin{definition}[\lean{Lambda.Exp.Ok}] $P$ \emph{makes sense} if every name it uses is defined where it is used.
+\end{definition}
+
+\begin{theorem}[\lean{Lambda.trap\_why}] A program only traps by dividing by zero, by a function where there should be a
+number, or by a number where there should be a function.
+\end{theorem}
+
+\subsection{From lambda/0 to the machine}
+
+The code $\code{P}$ (\lean{Lambda.Exp.compile}) is the code of the expression, then $\kw{drop}, \kw{halt}$, and then the
+code of each function in the text, first those in the main expression, then those in their bodies, and so on
+(\lean{Lambda.order}). The value of $\lam{x}{e}$ is a block with the address of its code, followed by the values of the names
+$y_1 \dots y_n$ that it uses from outside, in the order of the alphabet (\lean{Lambda.make}, \lean{Lambda.fill}). A function has
+two local variables, its own block and its argument, so an application is
+\[ \code{e\ e'} = \code{e}, \code{e'}, \kw{over}, \kw{push}\ 0, \kw{getf}, \kw{calli}\ 2. \]
+In a function, $x$ is $\kw{load}\ 1$ and $y_i$ is $\kw{load}\ 0, \kw{push}\ i, \kw{getf}$. A name from $\kw{let}$ is a local variable. For
+$\kw{rec}$, the block of the function is also put in the block itself (\lean{Lambda.Exp.code}).
+
+The machine is \emph{full} when it has trapped because there would be more than 256 values or 256 frames, or because
+there is no room for a block (\lean{Lambda.Full}). \emph{Alike} means the same as in Section~\ref{sec:enkel}
+(\lean{Lambda.Alike}).
+
+\begin{theorem} Let $P$ be a program that makes sense, and let the machine run $\code{P}$, with the checks or without.
+\begin{enumerate}
+  \item For every state that $P$ comes to, the machine comes to one that is alike, or it is full and has printed the
+    beginning of the same. \hfill(\lean{Lambda.compile\_forward}, \lean{Lambda.lambda\_forward})
+  \item For every state that the machine comes to, $P$ comes to one that has printed the same. If the machine has
+    stopped, the two are alike, or the machine is full. \hfill(\lean{Lambda.compile\_backward}, \lean{Lambda.lambda\_backward})
+\end{enumerate}
+\end{theorem}
+
+For the first, each value of the program goes with one of the machine: $\kw{fn}\ r$ with a reference to the block that was made
+as number $r$. That the checks make no difference follows from the second:
+
+\begin{theorem} Let $P$ be a program that makes sense.
+\begin{enumerate}
+  \item With the checks, the machine never traps for a reason that the verifier is there to rule out.
+    \hfill(\lean{Lambda.lambda\_safe})
+  \item After any number of steps, it is in the same state without the checks as with them, and if it is running, it is
+    known what it does next. \hfill(\lean{Lambda.lambda\_same}, \lean{Lambda.lambda\_total})
+\end{enumerate}
+\end{theorem}
+
+The verifier cannot see this, since it does not know where $\kw{calli}$ goes. Let $P$ need at most 256 values on the stack in its
+main expression (\lean{Lambda.Exp.need}).
+
+\begin{theorem}[\lean{Lambda.accepted\_iff}] The verifier accepts $\code{P}$ if and only if $P$ has no application outside the
+bodies of its functions (\lean{Lambda.Exp.calls}).
+\end{theorem}
+
+If it has one, the verifier gets there and finds $\kw{calli}$ (\lean{Lambda.calls\_refused}). If not, nothing is ever called, and the
+verifier never gets to the code of the functions.
 
 \end{document}

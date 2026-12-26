@@ -1,0 +1,284 @@
+\chapter{Verify once, then trust}
+
+A loop goes round a million times, and each time there is an \texttt{ADD} in it. A million times the machine asks if there are two values on the stack. It is the same instruction in the same place, and the answer
+has been yes every time. Could we have asked once?
+
+A program that reads another program before it runs, and says whether it can do without some of the checks, is called a \term{verifier}\index{verifier}. The one in this chapter is from \emph{Growing a Machine}, and the idea is
+older: Java programs have been verified in this way since the 1990s. The verifier says yes or no. If it says no, nothing is lost, since the program can run with the checks. If it says yes when it should not, the machine
+runs without protection. So we want a proof.
+
+The verifier and its proof are in \file{Grow/Proof/Verifier.lean}. The programs in this chapter are in \file{Book/Trusts.lean}.
+
+\section{Without the checks}
+
+Here is a program with a mistake in it. The function at 10 gets one value, but \texttt{ADD} takes two:
+
+\eval{Book.Trusts}{list thief}
+
+The machine from the last chapter finds the mistake when it gets there:
+
+\eval{Book.Trusts}{go thief}
+
+In the model the checks were made only if \texttt{c} was true. Let it be false. The function \texttt{bare} runs a program on that machine:
+
+\eval{Book.Trusts}{bare thief}
+
+No trap, and two numbers that look like any others. But the main program had put 5 on the stack for itself, and when it came back to it, it was 12. The function had taken a value that belonged to its caller. This is
+what a check protects against: not that the machine stops, but that it goes on.
+
+It can be worse. If there is nothing at all on the stack, the program in C reads what happens to lie in front of the array. The model has no rule for that:
+
+\eval{Book.Trusts}{bare #[2, 0]}
+
+What do we gain by taking the risk? Less than one might think. \emph{Growing a Machine}\index{\emph{Growing a Machine}} has measured it. On one computer the programs became at most four per cent faster, and on another up to a quarter. The larger gain is
+of another kind: we know something about the program before it runs.
+
+\section{Counting without running}
+
+Whether there are two values on the stack does not depend on what they are. \texttt{ADD} takes two and leaves one, whichever numbers they may be. So the verifier\index{verifier} can follow the program and only
+\emph{count}. This is what it finds for the program that works out $5!$. The second column says how many values the current call has just before the instruction:
+
+\eval{Book.Trusts}{look (factorial 5)}
+
+Follow the function from 7. It begins with one value, its argument. \texttt{LOAD 0} puts one more there, and \texttt{JZ} takes it away. Then there are two ways to go, to 11 and to 23, and on both there is one
+value. At 18 \texttt{CALL 7 1} takes one value and gives back one, the answer, so at 21 there are three again.
+
+But is that so? The function has not come back yet, and perhaps it never will. The verifier does not follow the call and return from it. It \emph{assumes} that a call gives back one value, goes on at the next
+instruction, and looks at the function by itself. That is sound because \texttt{RET} always leaves exactly one value, whatever the call had on its stack. And since it looks at each function only once, 5 or 1000 makes no
+difference. It is ready in 15 steps, however long the program would run.
+
+\section{Reasons to refuse}
+
+The program from the beginning is refused, for the reason we hoped for:
+
+\eval{Book.Trusts}{look thief}
+
+There are sixteen reasons in all. Most of them are plain: an unknown instruction, a jump out of the program, a \texttt{LOAD} of something the call does not have. Some are not about one instruction, but about how the ways
+through the program meet. Here is one:
+
+\eval{Book.Trusts}{look uneven}
+
+The program is \texttt{PUSH 1}, \texttt{JZ 6}, \texttt{PUSH 8}, \texttt{PRINT}, \texttt{HALT}. If it goes straight on, there is one value at 6. If it jumps, there is none. A count that
+depends on how you got there is no count, so the verifier says no. Another is a function that is called with two values in one place and one in another:
+
+\eval{Book.Trusts}{look twice}
+
+Now run the first of these two:
+
+\eval{Book.Trusts}{go uneven}
+
+Nothing was wrong with it! The number tested is always 1, so the jump is never made. The verifier refused a program that would have done well.
+
+It must be so. Take any program that does nothing wrong, and put an instruction that fails at its end. Now the whole is safe exactly if the program never comes to its end. And no program can find out, for every other program, if it comes to an end.
+Turing\index{Turing, Alan}\index{halting} proved that in 1936. (On a machine with limits one could in principle go through every state it can be in, but they are far too many.) A verifier that always answers must sometimes be wrong, and we choose in which direction: it may refuse a good program, but never accept a bad one. The checker in
+chapter~5 made the same choice.
+
+\section{The work}
+
+The verifier has a table of what it has found, and a list of places it has yet to visit. It takes the first place on the list and does this:
+
+\code{Proof.Grow.visit}
+
+Here \texttt{pc} is the place, \texttt{d} the number of values there, and \texttt{fn} says which function it belongs to. If the place has been visited before, the numbers must be the same, and there is nothing more to do. Otherwise
+the function \texttt{flow} says where the program can go from there, with how many values, or why the program must be refused. All of that is put on the list, and so is a function that has not been called before.
+
+Does this come to an end? The list may grow, so its length is no measure. But each time it grows, a new place has been written in the table, and there are only so many places. An instruction puts at most two things
+on the list. So we count the list and add twice the number of places that are left:
+
+\statement{Proof.Grow.visit_less}
+
+That number goes down at every visit, just like the measures in chapter~4. Without it Lean would not have accepted the verifier as a function.
+
+\section{What the table says}
+
+When the list is empty, what do we know? Not yet anything about running. Only this about the table:
+
+\code{Proof.Grow.Table.Closed}
+
+The first line says: if a place is in the table, then \texttt{flow} had no objection to it, and each place where one can go from there is in the table too, with the right number. Or it is still on the list, \texttt{work}. The next
+says the same about functions, and the last that the program begins with nothing on the stack. A visit moves a place from the list to the table and keeps all this. At the end the list is empty, and then ``or''
+falls away: \emph{the table has no way out}.
+
+Now to the machine. While it runs, it should always be at a place in the table, with as many values as the table says:
+
+\code{Proof.Grow.Sound}
+
+The stack holds \texttt{m.fp} values that belong to the callers, and above them \texttt{d} that belong to the current call. But that is not enough. When the machine comes to \texttt{RET}, it goes back to the caller, and there too the number must be
+right. So we must also know something about all the calls that wait:
+
+\code{Proof.Grow.Frames}
+
+\pagebreak[2]
+
+Read \texttt{cons} from the figure in the last chapter, where $3!$ was worked out and the fourth call had just begun. The latest frame\index{frame, of a call} was \texttt{(21, 4)}:
+
+\begin{center}
+% alt: The stack during the fourth call of the factorial of 3. The third call has the values 1 1 from position 4. When the fourth call returns, its one value is replaced by the answer, and the third call has the three values that the table says at 21.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small},
+  cell/.style={draw,minimum width=9mm,minimum height=7mm,font=\ttfamily\small}]
+\node[cell] at (0,0) {3};
+\node[cell] at (0.9,0) {3};
+\node[cell] at (2.0,0) {2};
+\node[cell] at (2.9,0) {2};
+\node[cell] at (4.0,0) {1};
+\node[cell] at (4.9,0) {1};
+\node[cell,fill=tint] at (6.0,0) {0};
+\node (f) at (4.0,-1.1) {\texttt{f} is 4};
+\draw[->] (f) -- (4.0,-0.4);
+\node (fp) at (6.0,-1.1) {\texttt{fp} is 6};
+\draw[->] (fp) -- (6.0,-0.4);
+\draw (3.6,0.55) -- (3.6,0.7) -- (6.4,0.7) -- (6.4,0.55);
+\node at (5.0,1.0) {after \texttt{RET}: \texttt{d} is 3};
+\end{tikzpicture}
+\end{center}
+
+The table says that there are three values at 21. The third call has two, from 4 up to 6, and the answer will be the third. That is the equation \texttt{f + d = fp + 1}: $4 + 3 = 6 + 1$. The rest of the line says that the same holds for the
+call below, and so on down to the main program. Here the assumption from before is paid for. We said that a call gives back one value, and \texttt{Frames} remembers that for each call until it does.
+
+The proof then goes through the instructions, one by one, as in the last chapter: if \texttt{Sound} holds before a step, it holds after it.
+
+\section{Three promises}
+
+What have we been promised, if the verifier\index{verifier} says yes? First, that the checks were not needed:
+
+\statement{Proof.Grow.verified_safe}
+
+This is about the machine \emph{with} checks. It may trap\index{trap}, but only for a reason that is not \texttt{early}:
+
+\code{Proof.Grow.Why.early}
+
+The second list is what the verifier cannot know anything about. Whether we divide by 0 depends on the numbers, and whether the stack\index{stack, that is full} gets full depends on how deep\index{depth of calls} the calls go. Those checks are still made. The others are about
+the memory, and about threads, which we come to in chapter~13.
+
+The second promise is that the machine \emph{without} checks does the same:
+
+\statement{Proof.Grow.verified_same}
+
+After \texttt{k} steps, for any \texttt{k}, the two are in the same state. \texttt{unchecked} changes nothing in it, and only says that it now belongs to the other machine. So everything we know about the first machine
+holds for the second, if the program is accepted.
+
+The third is that the machine without checks never comes to a place where there is no rule:
+
+\statement{Proof.Grow.verified_total}
+
+For the C program this is the promise that counts. ``No rule'' stands for reading or writing outside an array, and what happens then nobody can say.
+
+\section{A promise about sums}
+
+The verifier may refuse\index{refusing what is right} good programs. If we have written a compiler, that is a worry: does it accept what the compiler makes? For the sums we can answer:
+
+\statement{Book.Trusts.sum_accepted}
+
+The compiler knows how many values there are at each instruction, so we let it write them down beside the code:
+
+\code{Book.Trusts.marks}
+
+The first of each pair is the number of values, and the second is the function, which here is always the main program. The code for \texttt{b} is run with the value of \texttt{a} already on the stack, and therefore it has \texttt{d + 1}. The proof
+shows that these numbers agree with \texttt{flow} at every instruction. So the verifier finds the same numbers, and has no reason to say no.
+
+Put this together with the theorem about sums from the last chapter, and with \texttt{verified\_same}:
+
+\code{Book.Trusts.bare_right}
+
+The statement is the same as before, with \texttt{false} instead of \texttt{true}. We have not had to say anything new about how the machine without checks works. The proof is three facts put together. (\texttt{reach\_unchecked} is
+\texttt{verified\_same} once more, but says it with \texttt{Reach} instead of a number of steps.)
+
+\section{What the tests did not see}
+
+\emph{Growing a Machine} did not have a proof, but it had good tests\index{test}: a collection of programs with known answers, and a program that writes others at random\index{random programs, tests on} and runs them both with checks and without. To see how good the tests were, each of the sixteen reasons
+to refuse was taken out of the verifier in turn. Would any test notice?
+
+For twelve of them, yes. For four, no:
+
+\begin{itemize}
+\item a jump into the middle of an instruction,
+\item code shared by two functions,
+\item a function called with different numbers of values,
+\item more values than the stack has room for.
+\end{itemize}
+
+What should one think of that? Either the tests are too weak, or the reasons are not needed. The tests cannot say which. The proof can, since we can look at where it uses them.
+
+\pagebreak[4]
+
+The third is needed. Here is the program that was refused for that reason:
+
+\eval{Book.Trusts}{list twice}
+
+\eval{Book.Trusts}{bare twice}
+
+The first call is good. The second gets one value, and asks for one that is not there. In C it reads the 20 that was left there by the first call, and prints it. The second in the list is also needed, and one of the exercises is to find out why.
+
+But the first is not. Nowhere in the proof is it used that a jump goes to where an instruction begins when the program is read from the start. The machine does not read from the start. It reads from where it is, and so does the verifier. If both
+begin in the middle of an instruction, they see the same thing there. The fourth is not used either. If it was taken away, the program would trap when the stack was full, since \texttt{push} still makes its check.
+
+So two of them are holes that the tests did not see, and two are there for other reasons than safety. It is hard to see such a thing by reading the code. A proof that goes through shows what is enough. Then one can take away an assumption, and see if it still goes through.
+
+\section{What we know now}
+
+\begin{status}
+Proved & For the model: a program that is accepted never fails a check that has been left out. Without them the machine goes through the same states, and always has a next step until it stops. The code for every sum that needs at most 256 places is
+  accepted.\\[3pt]
+Tested & That the verifier in the model is the one in C. On 2000 programs made at random they have given the same answer, with the same reason at the same place.\\[3pt]
+Assumed & That they agree on all other programs, and that the C program without checks does what the model does as long as there is a rule.\\
+\end{status}
+
+A verifier looks at one program at a time, and knows nothing about who wrote it. A proof about a compiler covers all the programs it can make. In \texttt{bare\_right} we have used both, and in the next chapters we do so for larger languages. In
+chapter~12 they will disagree.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first three need only pen and paper, but you can try your programs with \texttt{look}, \texttt{go} and \texttt{bare}. Make a file of your own that begins with \texttt{import Book.Trusts}. The answers follow, and are also in \file{Book/TrustsAnswers.lean}.
+
+\exercise{Count yourself}\label{ex:count} This is the program from the first exercise in chapter~8: \texttt{PUSH 3}, \texttt{DUP}, \texttt{PRINT}, \texttt{PUSH 1}, \texttt{SUB}, \texttt{DUP}, \texttt{JZ 12}, \texttt{JMP 2}, \texttt{HALT}. How many values are there before each
+instruction? Is it accepted?
+
+\exercise{A loop that grows}\label{ex:pile} The program \texttt{PUSH 1}, \texttt{JMP 0} goes round and leaves one more value each time. What does the machine say, and what does the verifier say? Why can no loop that grows be accepted?
+
+\exercise{Two owners}\label{ex:shared} Write a program where the main program jumps into a function without calling it. It must have been called first, or else it is refused for another reason. What happens if such a program runs without checks?
+
+\exercise{Room without the checks}\label{ex:bareroom} In the last chapter we proved that the stack never gets larger than 256 on the machine with checks. Prove the same for an accepted program on the machine without. Use \texttt{always\_room}, and
+\texttt{Enkel.reach\_checked}, which says that what the second machine reaches, the first does too.
+
+\exercise{A rule that is not needed}\label{ex:starts} \texttt{follow} does all the visits, and the places where an instruction begins are given to it in \texttt{starts}. Prove that the table is closed when \texttt{follow} is done, whatever \texttt{starts} is. Look
+at how \texttt{verify\_closed} is proved.
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:count}{Count yourself} It is accepted:
+
+\eval{Book.Trusts}{look count}
+
+The program comes to 2 in two ways, from 0 and from 10, and each time there is one value.
+
+\answer{ex:pile}{A loop that grows} The machine goes on until the stack is full. The verifier refuses the program:
+
+\eval{Book.Trusts}{go pile}
+
+\eval{Book.Trusts}{look pile}
+
+A loop comes back to where it has been. If it has grown, the number there is another than the first time, and two numbers in one place are refused. So in an accepted program only calls can fill the stack.
+
+\answer{ex:shared}{Two owners} The first value tested is 0, so the main program jumps to 12, and from there into the function at 14:
+
+\eval{Book.Trusts}{list shared}
+
+\eval{Book.Trusts}{look shared}
+
+The function comes to \texttt{RET}, and there is no call to go back from:
+
+\eval{Book.Trusts}{go shared}
+
+\eval{Book.Trusts}{bare shared}
+
+The verifier visits the call at 6 first, and then the function has a \texttt{RET} that is allowed. If it did not ask who owns the code, it would be content when it came there again from 12, since the number of values is the same.
+
+\answer{ex:bareroom}{Room without the checks} What holds for the first machine holds for the second:
+
+\code{Book.Trusts.bare_room}
+
+\answer{ex:starts}{A rule that is not needed} It is the proof of \texttt{verify\_closed} with another name for \texttt{starts}. The lemma \texttt{follow\_closed} already holds for all of them:
+
+\code{Book.Trusts.any_starts}

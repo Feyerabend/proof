@@ -1,0 +1,317 @@
+\chapter{What is still trusted}
+
+Every chapter has ended with a table of three rows: what is proved, what is tested, and what we only assume. The first row has grown through the book. The last one has never been empty, and it never will be.
+
+In this chapter we put the tables together. We look at what is left at the bottom, and how much one can do about it. Some of it can be checked once more by somebody else. Some of it can be moved up a row, with work. And some can only be read, slowly, by a person who knows what they want.
+
+Then it is your turn. We begin on an eighth language, a very small one, and leave the next one to you.
+
+The code is in \file{Book/Counters.lean}.
+
+\section{The tables put together}
+
+Between what you want and what the computer does there are several steps\index{assumed, proved or tested}, and each has to hold:
+
+\begin{center}
+% alt: Five boxes from top to bottom. What you want. The rules and the promise. The code in the model. The program that runs. The computer. Beside the arrow between the first two it says: assumed, and read by a person. Between the second and the third: proved. Between the third and the fourth: tested. Between the last two: assumed. An arrow from the side points at proved, from a box with Lean's kernel and its axioms.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small},
+  box/.style={draw,rounded corners=2pt,minimum width=44mm,minimum height=7mm}]
+\node[box] (a) at (0,0) {What you want};
+\node[box] (b) at (0,-1.6) {The rules and the promise};
+\node[box] (c) at (0,-3.2) {The code in the model};
+\node[box] (d) at (0,-4.8) {The program that runs};
+\node[box] (e) at (0,-6.4) {The computer};
+\draw[->,thick] (a) -- node[right=2mm] {assumed, and read by a person} (b);
+\draw[->,very thick] (b) -- node[right=2mm] (p) {\textbf{proved}} (c);
+\draw[->,thick,dashed] (c) -- node[right=2mm] {tested} (d);
+\draw[->,thick] (d) -- node[right=2mm] {assumed} (e);
+\node[draw,dashed,rounded corners=2pt,align=center] (k) at (5.2,-2.4) {Lean's kernel\\and its axioms};
+\draw[->] (k) -- (p);
+\end{tikzpicture}
+\end{center}
+
+Only one of the arrows is proved. It is the one where most mistakes are made, and where they are hardest to find: a compiler or a checker has to be right for \emph{all} programs, and no one can try them all. The other arrows are shorter. But they are there, and a chain is no better than its weakest part.
+
+Here are the seven languages, with what we compared the models with:
+
+\begin{center}\small
+\begin{tabular}{@{}p{24mm}p{53mm}p{37mm}@{}}
+\toprule
+\textbf{Language} & \textbf{Proved} & \textbf{Compared with}\\
+\midrule
+While & What the checker accepts keeps its promise. The code does what the program does. & A small machine in awk\\[3pt]
+Stack code & What the verifier accepts never fails a check that was left out. & The machine in C\\[3pt]
+enkel/0, basal/0, lambda/0 & The code does what the program does, or stops because the machine is full. & The compilers in \emph{Growing a Machine}\\[3pt]
+Lark & What is accepted has a program in the model that never gets stuck. The theorems accepted about it are true. & Lark's own checker and interpreter\\[3pt]
+lcore & What the checker accepts is true in the model, so there is no proof of the empty type. & The checker in C\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The third column is about the dashed arrow. For the languages in part~III we made 2000 programs at random\index{random programs, tests on} and let both sides run them, and 2000 more with faults put in for the compilers. For Lark there were 302 files. That is a good deal more than one does by hand, and still it is testing. If there is a difference that none of these programs shows, we do not know about it.
+
+\section{What the proofs rest on}
+
+Now for the arrow that is proved. A proof in Lean is checked by its kernel\index{kernel, of Lean}, and it may use axioms\index{axiom}, which are taken as true without a proof. There are three in ordinary use:
+
+\begin{itemize}
+\item \texttt{propext}\index{\texttt{propext}}: two claims that follow from each other are equal.
+\item \texttt{Quot.sound}\index{\texttt{Quot.sound}}: when we have decided to count some things as the same, they become equal.
+\item \texttt{Classical.choice}\index{\texttt{Classical.choice}}: if a type is not empty, we may take a value in it, without saying which.
+\end{itemize}
+
+They are old acquaintances from ordinary mathematics, and nobody has got a contradiction\index{contradiction} from them. But one can always add another, and it need not be as innocent. Leaving a hole in a proof is just that. We claim that every sum is 6:
+
+\code{Book.Counters.wish}
+
+Lean warns us, and goes on. The hole does not vanish. It follows along into everything that is proved with the help of \texttt{wish}, and we can ask for it:
+
+\says{#print axioms wish}
+
+There is another way to get more to trust than one had thought. A proof can say: run this program, and see that the answer is right.
+
+\code{Book.Counters.quick}
+
+\says{#print axioms quick}
+
+The theorem is true. But the kernel has not checked it. Lean's compiler made a program, the program ran, and its answer was turned into a new axiom. For large computations it may be worth it. Then the compiler has moved in among the things we trust, and nothing in the theorem itself tells us so.
+
+So we should not trust that somebody has looked. The file \file{Audit.lean}\index{\texttt{Audit.lean}} names 103 theorems, the main ones from all parts of the book. For each it says which axioms the theorem may rest on. If one of them comes to rest on something else, the build fails. There are no other axioms there than the three above. Appendix~B lists the theorems with what each of them says, and appendix~C tells how to run all of this yourself.
+
+\section{A second opinion}
+
+Then there is the kernel\index{kernel, of Lean}. It is a program, and it can have faults like any other. We cannot use Lean to find out if Lean's kernel is right, any more than we can use a ruler to measure itself.
+
+But we can use another ruler. A finished proof is a term, as in chapter~19, and to check it one needs only the rules. Lean can write its proofs to a file, and others have written programs that read such a file and check it from the beginning. Two of them come with Lean. One, nanoda, is written in Rust. The other, con-leche, is written in Lean, and its authors have proved in Lean that it accepts no proof of \texttt{False}. It is what we did in chapter~20, for the whole of Lean. They too have to assume something stronger, about sets, as Gödel\index{Gödel, Kurt} said they must. We have not gone through their proof.
+
+We let both check the 103 theorems, with everything that they build on. \texttt{make recheck} does it, and says
+
+\begin{panel}{answer}
+\begin{answertext}
+103 theorems
+nanoda: accepted 17795 declarations
+con-leche: accepted 16200 declarations (--verified)
+\end{answertext}
+\end{panel}
+
+They do not count in quite the same way, but both accept it all. A fault in Lean's kernel that let a false theorem through would now have to be in the other two as well. It could be. They follow the same description of the rules, and if that has a contradiction in it they all have it. But an ordinary slip, like the forgotten comparison in chapter~20, is not likely to be made three times in the same place.
+
+Does a yes from them mean anything? We gave them \texttt{1 + 1 = 3} with a hole for a proof, and then a true theorem where we had put in the wrong proof. Neither would take them. One should always try that. When we first wrote the script for \texttt{make recheck}, it looked for the names in the wrong way and found none. It gave the checkers an empty file, and the answer was
+
+\begin{panel}{answer}
+\begin{answertext}
+nanoda: accepted 0 declarations
+\end{answertext}
+\end{panel}
+
+and no complaint. Everything in the file was right, for there was nothing in it.
+
+\section{True, and of no use}
+
+The last example is no accident. A theorem can be proved, checked and true, and still say less than we think.
+
+We have met it before. In chapter~16 the function that always gave an empty list kept its promise\index{theorem that says too little} that the list was sorted. Here is another one. In chapter~3 we had \texttt{Simulation}, which says that one language carries out another. There is a relation that tells which state of the one stands for which state of the other. What if nothing stands for anything?
+
+\code{Book.Counters.empty_promise}
+
+Any language carries out any other. The proof is complete and needs no axioms\index{axiom} at all. For every pair that belongs together we have to show something, and there are no pairs.
+
+What is missing is one more theorem: that the state where the code \emph{starts} stands for the program we compiled. For the compilers in this book it has always been there, and it is easy to overlook, for the proof is often a single line. The kernel\index{kernel, of Lean} cannot tell us that it is missing. Nobody has claimed anything that is false.
+
+So here is some advice for reading a theorem, your own or somebody else's:
+
+\begin{itemize}
+\item Read the statement, and every definition in it. The proof you can skip. That is what the kernel is for.
+\item Look for what is assumed. Can it be true at all? If not, the theorem says nothing.
+\item Try it on a silly program, one that does nothing or never halts. If the theorem holds for that too, it does not say what you wanted.
+\item Try it on something that should fail, and see that it does.
+\end{itemize}
+
+It is testing again, but now it is the \emph{theorem} that we test.
+
+\section{From one row to another}
+
+The rows are not fixed. In chapter~5 the reader\index{reader} of While stood under \emph{Assumed}. The checker was proved from the tree and on, and we had to take it on trust that the tree was the right one. In chapter~7 the reader got a grammar and a proof, and what was assumed had shrunk to the grammar itself: some lines that one can read.
+
+That is how it goes when it goes well. The assumption does not vanish, but it gets \emph{smaller}. A reader is a program of some length, with cases and special cases. A grammar is short. In the same way the checker for lcore has been changed for its rules, and a compiler for the rules of two languages. We trade something long that is hard to survey for something short that is easier to read.
+
+One could go on. The machine in C could be proved too. For that one needs a model of C, with its memory and its numbers, and there are such models. Then one would trust the model of C, and the compiler that turns it into machine code. There are proved compilers for C as well, and they end in a model of the processor's instructions. Each time the gap moves down a step, and gets narrower.
+
+It does not close. At the bottom is a real thing, made of metal and electricity, and a theorem is about signs. At the top is what you want, and that is not made of signs either until you have written it down. No proof reaches the whole way at either end. In between, there is a lot that it can do.
+
+\section{An eighth language}
+
+Now we make a language of our own. It should be so small that we can do all of it here. It has counters\index{counters, a language with}, which hold the numbers from zero and up, and only two instructions:
+
+\code{Book.Counters.Instr}
+
+There is no addition, no comparison and no loop. Yet Marvin Minsky\index{Minsky, Marvin} showed in the 1960s that such a machine can compute everything that any computer can, if one has patience. A program is a list of instructions. The state is a place in the list, and what the counters hold:
+
+\code{Book.Counters.State, Book.Counters.next}
+
+\texttt{next} is the rules, and we could stop there. But if we show that it is a \texttt{Language}, as in chapter~3, we get everything in \file{Common/Language.lean} for nothing. We have to say when the program is done, that nothing happens after that, and that there is never a choice:
+
+\code{Book.Counters.language}
+
+For the languages before this one we wrote the rules one by one, and then showed that \texttt{next} follows them. Here \texttt{next} is so short that it can be the rules by itself. It is also what somebody has to read to know what the language means.
+
+\subsection*{When does it get stuck?}
+
+It is the first thing to ask\index{stuck} about a new language. A counter always has a value, and one that is zero is not made smaller. Only one thing can go wrong. A jump may lead out of the code, to a place where there is no instruction. So we demand that every jump fits:
+
+\code{Book.Counters.Fits}
+
+A jump to the place just after the last instruction is allowed. That is how a program stops. Now a step cannot lead out of the code, and inside the code there is always something to do:
+
+\statement{Book.Counters.next_fits}
+
+\statement{Book.Counters.goes_on}
+
+\code{Book.Counters.never_stuck}
+
+\texttt{Reach.keeps} is the theorem from the common part: what each step keeps is still true after any number of steps.
+
+\subsection*{A program}
+
+To add two numbers, take one from \texttt{b} and give it to \texttt{a}, until \texttt{b} is empty:
+
+\code{Book.Counters.plus}
+
+The last instruction is a jump. The counter \texttt{zero} is always zero, so it always jumps, back to the beginning. We try it:
+
+\code{Book.Counters.start}
+
+\eval{Book.Counters}{(run 1000 (code := plus) ⟨0, start 30 12⟩).map (· "a")}
+
+And for all numbers:
+
+\code{Book.Counters.plus_right}
+
+It is induction\index{induction} on \texttt{b}, for that is the number of rounds. If \texttt{b} is 0, the first instruction jumps to the end. Otherwise there are three steps, and we are back at the beginning with one more in \texttt{a} and one less in \texttt{b}. The induction hypothesis does the rest. \texttt{take\_one} and \texttt{add\_one} say what the counters hold after a change.
+
+The theorem says two things in one: that the program halts, and that the answer is right. It also says that \texttt{b} is 0 at the end. If we had wanted to keep \texttt{b}, we would have seen here that this program does not.
+
+\section{Your turn}
+
+We have done the first steps of a list that is in full in the file \file{Common/README.md}. It is the same for every language:
+
+\begin{enumerate}
+\item Write down the states and the steps.
+\item Show that it is a \texttt{Language}: that it stops when it is done, and that there is only one next step.
+\item Ask when a program can get stuck, and prove the answer.
+\item If programs should carry promises, make a checker for them, as in chapter~5.
+\item If the language is to run on a machine, write a compiler, and prove that the two go together, as in chapters~3 and~6.
+\item Put the main theorems in \file{Audit.lean}\index{\texttt{Audit.lean}}, and compare with a program that somebody else has made.
+\end{enumerate}
+
+The first three are an evening's work for a small language. The fifth is the big one, and exercise~\ref{ex:counted} does it for the counters\index{counters, a language with}.
+
+Which language should it be? Choose one that you care about, and make it smaller than you first had in mind. Here are some that each would teach something new:
+
+\begin{itemize}
+\item \emph{A pocket calculator}, with keys and a display. What is the state? What should happen when one divides by zero?
+\item \emph{A turtle} that draws lines. When do two programs draw the same picture? The steps differ, but not the picture.
+\item \emph{While with lists}\index{While}. An index can now be outside. Is that a promise for the checker, or does the program stop?
+\item \emph{A language with exceptions}. Where does it go on after an error, and what is left on the stack?
+\item \emph{Regular expressions}, with a machine that reads one character at a time. The machine is the easy part. What does it mean that a text fits?
+\end{itemize}
+
+There are languages that do not go into our frame as it is. If a program throws dice, or if two threads\index{thread} run at the same time, a state can have more than one next step, and then it is no longer true that a program has at most one answer. In chapter~13 we came round it by letting the machine decide whose turn it was. For the rest one needs another common part, and that would be a project of its own.
+
+Whatever you choose, begin at the end. Write down the theorem you would like to have, before there is a language to prove it for. It will tell you what the language has to say.
+
+\section{What we know now}
+
+\begin{status}
+Proved & For the counters: a program where every jump fits never gets stuck, and \texttt{plus} gives the sum of any two numbers. For the seven languages: the 103 theorems in \file{Audit.lean}, from three axioms.\\[3pt]
+Tested & That two other checkers accept the same proofs, and refuse two that are wrong. That the models do what the programs in C and Python do, on the programs we have tried.\\[3pt]
+Assumed & That the rules of Lean do not contradict each other. That the computer does what it should. That the rules and the promises say what you mean.\\
+\end{status}
+
+The book began with a test of a program, and the question of what a hundred right answers say about the next one. They say nothing for certain. A proof does, but only about what we have written down.
+
+So the last row is where a person is still needed. A machine can go through a proof of ten thousand steps without getting tired, and we have seen how small such a machine can be. But it does not know what the program was for. That has to be said by someone, clearly enough for others to read and object to. The rest can be left to the kernel.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The fifth has no answer here. The answers to the others follow, and they are in \file{Book/CountersAnswers.lean} too.
+
+\exercise{Out of the code}\label{ex:leap}
+Write a program with one instruction that gets stuck. Prove that it does.
+
+\exercise{Round and round}\label{ex:rounds}
+Write a program where every jump fits, but that never halts if \texttt{a} is 0 at the start. Prove both.
+
+\exercise{Seventeen}\label{ex:seventeen}
+Show that whenever your program from exercise~\ref{ex:rounds} halts, after a start with \texttt{a} equal to 0, the counter \texttt{a} is 17. What should the theorem have said?
+
+\exercise{A compiler for counters}\label{ex:counted}
+The machine in chapter~6 has \texttt{push}, \texttt{load}, \texttt{store}, \texttt{op}, \texttt{jump} and \texttt{jumpz}. Write a compiler from counters to its code. Show with \texttt{Simulation} that the machine halts exactly when the program does. A hint: let every instruction become equally many, and it is easy to know where to jump.
+
+\exercise{The ninth}\label{ex:ninth}
+Make a language of your own.
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:leap}{Out of the code}
+A jump to a place that is not there:
+
+\code{Book.Counters.leap, Book.Counters.leap_stuck}
+
+After one step it is at place 7. That is not the end, which is at 1, and there is no instruction there.
+
+\answer{ex:rounds}{Round and round}
+\code{Book.Counters.wait, Book.Counters.wait_fits}
+
+It jumps to itself. So the state is the same after every step, and that is all we need:
+
+\code{Book.Counters.waits, Book.Counters.never_done}
+
+By \texttt{never\_stuck} it always has a next step. That a program never gets stuck does not mean that it gets anywhere.
+
+\answer{ex:seventeen}{Seventeen}
+\code{Book.Counters.any_promise}
+
+It never halts, so whatever we say about the state where it has halted is true. The theorem should have said \emph{that} it halts as well, as \texttt{plus\_right} does. This is the difference between the two kinds of promise in chapter~5.
+
+\answer{ex:counted}{A compiler for counters}
+Six for each. To add one needs only four, so we put in a 0 that is added too:
+
+\code{Book.Counters.block, Book.Counters.compile}
+
+Instruction number \texttt{j} now begins at \texttt{6 * j}, and the last one ends where the code ends. A state of the counters has a place on the machine, with an empty stack:
+
+\code{Book.Counters.place}
+
+Most of the time the machine is in the middle of six instructions. We let the first of them count as the step in the counter program. After it, the machine is on its way to the next place:
+
+\code{Book.Counters.Soon}
+
+The step \texttt{later} may only be used inside a block. The machine carries out a state if it is on its way to its place:
+
+\code{Book.Counters.Carries}
+
+The main part of the work is to go through the six instructions, for both kinds and for zero and not zero:
+
+\statement{Book.Counters.begins}
+
+The rest is short. The bookkeeping is what remains of the block, at most five steps:
+
+\code{Book.Counters.compiled}
+
+\texttt{forward} says that a step goes one place forward, or to the start of a block. And here is the theorem that must not be forgotten, that the start of the code stands for the start of the program:
+
+\code{Book.Counters.at_start, Book.Counters.compiled_halts}
+
+We needed that every jump fits. For \texttt{leap} the theorem is of no help: it gets stuck, and so does its code, at place 42.
+
+Last, the program for addition on the machine of While:
+
+\code{Book.Counters.sum_of}
+
+\eval{Book.Counters}{sum_of 30 12}
+
+\answer{ex:ninth}{The ninth}
+This one is yours.

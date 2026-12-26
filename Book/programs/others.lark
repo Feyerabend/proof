@@ -1,0 +1,32 @@
+module Others
+
+fn nothing(xs : List(Int)) : List(Int) = Nil
+
+fn forever(xs : List(Int)) : List(Int) = forever(xs)
+
+fn add(x : Int, xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Cons(x, Nil)
+  | Cons(h, t) =>
+      if x < h then Cons(x, Cons(h, t))
+      else if h < x then Cons(h, add(x, t))
+      else Cons(h, t)
+  end
+
+fn once(xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Nil
+  | Cons(h, t) => add(h, once(t))
+  end
+
+fn copy(x : Int, xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Cons(x, Nil)
+  | Cons(h, t) => Cons(h, Cons(h, t))
+  end
+
+fn level(xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Nil
+  | Cons(h, t) => copy(h, level(t))
+  end

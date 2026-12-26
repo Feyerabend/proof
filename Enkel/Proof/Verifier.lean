@@ -331,7 +331,8 @@ def Stmt.need : Stmt → Nat
 
 /-- Every call has room for its values. -/
 def Program.Fits (p : Program) : Prop :=
-  p.body.need ≤ limit ∧ ∀ q ∈ p.procs, q.params + q.locals + max q.body.need 1 ≤ limit
+  p.body.need ≤ limit ∧
+  ∀ q ∈ p.procs, q.params + q.locals + max q.body.need 1 ≤ limit
 
 instance (p : Program) : Decidable p.Fits := inferInstanceAs (Decidable (_ ∧ _))
 
@@ -852,7 +853,8 @@ theorem Program.good (p : Program) (ok : p.Ok) (fits : p.Fits) (i : Nat) : Good 
   omega
 
 /-- The verifier accepts the code of every program that makes sense and fits. -/
-theorem compile_verified {p : Program} (ok : p.Ok) (fits : p.Fits) : ∃ t, verify p.compile = .ok t :=
+theorem compile_verified {p : Program} (ok : p.Ok) (fits : p.Fits) :
+    ∃ t, verify p.compile = .ok t :=
   marks_verified p.row (p.good ok fits) <| by
     have hm : Has p.marks 0 (p.body.marks true 0 0 ++ ([some (0, 0)] ++ procsMarks (p.body.size true + 1) p.procs)) := by
       rw [← List.append_assoc]; exact .all
@@ -864,16 +866,20 @@ variable {p : Program} {room : Mem → Nat → Bool}
 
 /-- What the program does, the machine without checks does too, unless it is full first. Then it has
 printed the beginning of what the program prints. -/
-theorem enkel_forward (ok : p.Ok) (fits : p.Fits) {s : State p} (r : Reach (start p) s) :
-    ∃ m, Reach (Grow.start p.compile room false) m ∧ (Alike s m ∨ Full m ∧ m.mem.out <:+ s.conf.out) :=
+theorem enkel_forward (ok : p.Ok) (fits : p.Fits) {s : State p}
+    (r : Reach (start p) s) :
+    ∃ m, Reach (Grow.start p.compile room false) m ∧
+      (Alike s m ∨ Full m ∧ m.mem.out <:+ s.conf.out) :=
   have ⟨_, hv⟩ := compile_verified ok fits
   unchecked_forward ok hv r
 
 /-- What the machine without checks does, the program does too: it prints the same, and if the machine
 stops, the program stops for the same reason, unless the machine is full. -/
-theorem enkel_backward (ok : p.Ok) (fits : p.Fits) {m : Grow.State p.compile room false}
+theorem enkel_backward (ok : p.Ok) (fits : p.Fits)
+    {m : Grow.State p.compile room false}
     (r : Reach (Grow.start p.compile room false) m) :
-    ∃ s, Reach (start p) s ∧ m.mem.out = s.conf.out ∧ (m.status = .running ∨ m.status = s.status ∨ Full m) :=
+    ∃ s, Reach (start p) s ∧ m.mem.out = s.conf.out ∧
+      (m.status = .running ∨ m.status = s.status ∨ Full m) :=
   have ⟨_, hv⟩ := compile_verified ok fits
   unchecked_backward ok hv r
 

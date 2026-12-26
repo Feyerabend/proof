@@ -1,0 +1,256 @@
+\chapter{Does it read what you wrote?}
+
+You write \texttt{10 - 3 - 2}. Is that 5 or 9? If we first take 3 from 10, it is 5. If we first take 2 from 3, it is 9. Everyone who has gone to school says 5, but
+the text does not say so. It is only a row of signs. Somebody has decided how it is to be read.
+
+So far all our proofs have been about trees. The checker says yes to a tree, and the compiler makes code from a tree. If the program that turns your text into a tree gets it
+wrong, they have done their work well on something you did not write.
+
+A program that makes a tree from a text is called a \term{parser}\index{parser|see{reader}}. Here we call it a \emph{reader}\index{reader}. In this chapter we say what it means that a reader is right, and prove it for a
+small one, for the sums of chapter~2. The one for While is right in the same sense. The small one is in \file{Book/Reads.lean}, and the one for While in \file{While/Check/}.
+
+\section{Pieces}
+
+Reading is done in two parts. First the signs are put together into words, numbers and symbols, which are called \term{tokens}\index{token}. Then the tokens are put together into a tree. We begin with the second
+part, and with as few tokens as we can:
+
+\code{Book.Reads.Tok}
+
+The text \texttt{1 + 2 + 3} is these five:
+
+\code{Book.Reads.three}
+
+What tree is that? We need rules that say which rows of tokens are a way of writing which tree. Such rules are called a \term{grammar}\index{grammar}, and we write them in the same way as the rules for steps in
+chapter~3. Here is a first attempt:
+
+\code{Book.Reads.Loose}
+
+\texttt{Loose u a} says that the tokens \texttt{u} are a way of writing the sum \texttt{a}. A number is written as itself. If \texttt{u} is a way of writing \texttt{a} and
+\texttt{v} a way of writing \texttt{b}, then \texttt{u}, a plus sign and \texttt{v} is a way of writing \texttt{add a b}. And there may be parentheses round a sum. The sign \texttt{++} joins two lists, and
+\texttt{::} puts something first in one.
+
+It all sounds right, and each rule by itself is right. But they allow too much:
+
+\statement{Book.Reads.two_ways}
+
+The same five tokens are a way of writing two different trees. The grammar is \term{ambiguous}\index{ambiguous grammar}. For sums this does no harm to the answer, since both give 6. With minus it would be the
+difference between 5 and 9.
+
+\section{Rules that say which}
+
+The trouble is that \texttt{add} has a sum on both sides, so either of them may take the plus sign in the middle. Let only the left side be a sum. On the right we ask for a \emph{part}, which is a number or something
+in parentheses:
+
+\code{Book.Reads.Part}
+
+The two definitions refer to each other, and therefore they stand together between \texttt{mutual}\index{\texttt{mutual}} and \texttt{end}. Now \texttt{1 + 2 + 3} must be split at the last plus sign. If we split at the first, the
+right side would be \texttt{2 + 3}, and that is not a part. The rules say that sums are grouped to the left.
+
+\begin{center}
+% alt: Two trees for 1 + 2 + 3. The left one adds 1 and 2 first and is allowed. The right one adds 2 and 3 first and is not allowed without parentheses.
+\begin{tikzpicture}[level distance=9mm,sibling distance=16mm,every node/.style={font=\ttfamily\small,inner sep=2.5pt}]
+\node {add} child {node {add} child {node {1}} child {node {2}}} child {node {3}};
+\node at (6,0) {add} child {node {1}} child {node {add} child {node {2}} child {node {3}}};
+\node[font=\small] at (0,-2.6) {allowed};
+\node[font=\small] at (6,-2.6) {only with parentheses};
+\end{tikzpicture}
+\end{center}
+
+Is there now only one tree for each text? It looks so, but we also thought that the first rules looked right. We want a proof, and it will come from an unexpected place: from the reader.
+
+\section{A reader}
+
+A grammar\index{grammar} says what is allowed. It does not say how to find the tree. For that we write a program:
+
+\code{Book.Reads.part}
+
+A reader\index{reader} takes tokens from the front of the list. It gives back the tree and \emph{the tokens that are left}, so that somebody else can go on with them. If there is nothing to read, the answer is
+\texttt{none}.
+
+\begin{itemize}
+\item \texttt{part} reads a number, or a left parenthesis, a sum and a right parenthesis.
+\item \texttt{more} already has a sum, \texttt{a}. If a plus sign comes next, it reads one more part, adds it, and goes on. If not, it is done.
+\end{itemize}
+
+A sum is then one part and \texttt{more}, and \texttt{read} also demands that no tokens are left:
+
+\code{Book.Reads.sum, Book.Reads.read}
+
+What is the number \texttt{n} for? The functions call each other, and Lean has to see that it comes to an end. So they have a limit that goes down by one in each call. If it reaches 0, the reader gives up. We
+let it be the number of tokens. That this is always enough is something we have to prove.
+
+\eval{Book.Reads}{(read three).map full}
+
+\eval{Book.Reads}{(read grouped).map full}
+
+\eval{Book.Reads}{(read [.num 1, .plus]).map full}
+
+The function \texttt{full} writes a tree with parentheses round every addition, so that we can see what was read. The second text is \texttt{1 + (2 + 3)}. That is the sum from chapter~2, and there we
+had to write the tree ourselves.
+
+\section{Nothing but what is allowed}
+
+What should be proved about a reader\index{reader}? The first thing is that it does not make things up: if it gives a tree, the tokens are a way of writing that tree.
+
+\statement{Book.Reads.read_sound}
+
+To prove it we must say what each of the two functions does, and also what they leave behind:
+
+\statement{Book.Reads.sound}
+
+The first half is about \texttt{part}: the tokens \texttt{ts} are some tokens \texttt{u} followed by the rest \texttt{r}, and \texttt{u} is a way of writing \texttt{a}. The second is about \texttt{more},
+which began with a sum already read. If \texttt{u} was a way of writing that sum, and \texttt{more} took the tokens \texttt{v}, then \texttt{u} and \texttt{v} together are a way of writing the
+new one. That is an invariant\index{invariant}, as for a loop. The proof is an induction on the limit, and follows the lines of the program.
+
+But this is not enough. A reader that always answers \texttt{none} has the same property. It never gives a wrong tree, since it never gives any. We met that in chapter~5, where a checker that always said no
+was right in the same sense. There we had to be content with that. Here we can ask for more.
+
+\section{Everything that is allowed}
+
+\statement{Book.Reads.read_complete}
+
+If the rules allow \texttt{ts} as a way of writing \texttt{a}, the reader\index{reader} answers \texttt{a}. Together the two say that the reader and the rules agree completely:
+
+\statement{Book.Reads.read_iff}
+
+The second direction is harder. We must show that the reader never goes wrong when there is a right way, and two things could make it do so.
+
+One is that it stops too late. When it has read \texttt{1} and sees a plus sign, it always goes on. That is right only if no rule allows a sum to end there with a plus sign after it, in the middle of
+something bigger. In our grammar\index{grammar} a sum is followed by a right parenthesis, by the end, or by a plus sign that belongs to it. So \texttt{more} stops only when no plus sign comes next, and then it gives back what it has:
+
+\statement{Book.Reads.more_stop}
+
+The other is the limit. Each time the limit goes down, a token has been used, so the limit is never smaller than the number of tokens that are left. This is counted in the proof. Had we set the limit
+too low, the proof would have failed, and the reader would have refused long texts that are perfectly good.
+
+\section{Only one tree}
+
+Now we get the answer to the question we left. Can one text be two trees?
+
+\code{Book.Reads.one_way}
+
+The proof is two lines. If the rules allow both \texttt{a} and \texttt{b} for the same tokens, the reader answers\index{ambiguous grammar} \texttt{a} and it answers \texttt{b}. But the reader is a function, and a function has one
+answer. So \texttt{a} and \texttt{b} are the same.
+
+We did not have to compare rules with each other. That there is a reader which agrees with the grammar is reason enough. It also tells us that no such reader can exist for the first grammar, and that is one of the exercises.
+
+\section{From signs to tokens}
+
+For While we also need the first part, from signs to tokens\index{token}. There too something has to be decided. Is \texttt{whiles} the word \texttt{while} with an \texttt{s} after it? Is \texttt{<=} one symbol or two?
+
+\eval{Book.Reads}{tokens "whiles<=10 -- a comment"}
+
+\eval{Book.Reads}{tokens "while s< =10"}
+
+The rule is: take as much as you can. These are the rules for one token:
+
+\code{Proof.While.Read.Grammar.Token}
+
+\texttt{Token u t v} says that the signs \texttt{u} are the token \texttt{t} \emph{when the signs} \texttt{v} \emph{come after them}. The last part is needed. The sign \texttt{<} is a token of its own
+if a blank comes next, but not if \texttt{=} does. \texttt{Longest isWord u v} says that all of \texttt{u} belongs to a word and that \texttt{v} does not go on with it. The rule
+\texttt{num} forbids \texttt{2y}, which is more likely to be a slip than a number and a name.
+
+\section{The grammar of While}
+
+The rest of the grammar\index{grammar} has more rules than ours, but only one new idea. It must say that \texttt{a + b * c} means \texttt{a + (b * c)}. This is the rule for operators that group to the left:
+
+\code{Proof.While.Read.Grammar.Left}
+
+Compare it with \texttt{Sum}. There the part between the plus signs was always the same thing. Here it is anything we like, \texttt{R}, and \texttt{ops} is the list of operators. So we can use the rule
+twice. A \emph{product} is factors with \texttt{*} between them, and a \emph{number} is products with \texttt{+} and \texttt{-} between them:
+
+\code{Proof.While.Read.Grammar.Number}
+
+The one inside binds harder. In \texttt{a + b * c} the right side of the plus sign must be a product, and \texttt{b * c} is one. We can see what the reader makes of it:
+
+\eval{Book.Reads}{reads "a + b * c"}
+
+\eval{Book.Reads}{reads "10 - 3 - 2"}
+
+So it is 5. The theorems are the same as for the small reader. Here is the one for a whole file\index{While}:
+
+\statement{Proof.While.Read.Grammar.file_iff}
+
+The reader answers with the program \texttt{p} exactly when the text is made of some tokens \texttt{ts}, and these are a way of writing \texttt{p}. And no file is two programs, for the same reason as before:
+
+\statement{Proof.While.Read.Grammar.Program.unique}
+
+What about files that are not programs? The theorem says that the reader refuses them, but not what it tells you:
+
+\eval{Book.Reads}{reads "y < 2"}
+
+That the messages are helpful, and that the line is the right one, is tested. There is no rule that says what a good message is.
+
+\section{The whole way}
+
+With this, part~II is done. We can say in one theorem what happens to a file:
+
+\code{Book.Reads.whole}
+
+Suppose that the text is read as \texttt{p}, that the checker says yes, that every loop has a measure, and that what the program requires is true from the start. Then the text is a way of
+writing \texttt{p}, its code halts, and the promise is true at the end. The proof only puts together what we already have: the reader from this chapter, the checker from chapter~5 and the compiler from chapter~6.
+
+What is left for you to look at? The promise in your file, which says what you want. The grammar\index{grammar}, so that you know what you have written. And the rules for the machine. You need not look at the reader, the
+checker or the compiler, and those are the big ones.
+
+\section{What we know now}
+
+\begin{status}
+Proved & The reader of While accepts exactly the texts that the grammar allows, and gives the program that the grammar gives. No text is two programs.\\[3pt]
+Tested & That the messages are about the right thing. There are files with an error in them, and each says what the answer should be.\\[3pt]
+Assumed & That the grammar is what you think it is. It is short, and it is there to be read. And that the file is taken in from the disk as it is, which is done by Lean's own
+  library.\\
+\end{status}
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+The first two need only pen and paper. For the others, make a file of your own that begins with \texttt{import Book.Reads}. The answers follow, and those written in Lean are
+also in \file{Book/ReadsAnswers.lean}.
+
+\exercise{By the rules}\label{ex:rules} Show with the rules for \texttt{Sum} and \texttt{Part} that \texttt{1 + (2 + 3)} is a way of writing the tree from chapter~2. Which rules do you
+use, and in which order?
+
+\exercise{Two minus signs}\label{ex:minus} What is assigned to \texttt{x} in \texttt{x := 1--1} and in \mbox{\texttt{x := 1 - -1}}? And how is \texttt{-a * b} read?
+
+\exercise{No reader}\label{ex:noreader} Prove that there is no function that agrees with \texttt{Loose}, in the way that \texttt{read} agrees with \texttt{Sum}.
+
+\exercise{Out and in again}\label{ex:write} Write a function that makes tokens from a tree, and prove that \texttt{read} gives the tree back.
+
+\exercise{As many of each}\label{ex:pairs} Prove that if \texttt{read} accepts some tokens, there are as many left parentheses as right ones among them.
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:rules}{By the rules} From the outside in: the whole is \texttt{add}, with \texttt{1} on the left and a part on the right. The left side is \texttt{one} and \texttt{num}. The right
+side is \texttt{group}, and in it is \texttt{add} once more. In Lean:
+
+\code{Book.Reads.by_hand}
+
+The lists with \texttt{\_} say how many tokens there are on the left of the plus sign. Lean cannot guess where to split.
+
+\answer{ex:minus}{Two minus signs} In the first, the two minus signs begin a comment, so \texttt{x} gets 1. In the second it gets 2.
+
+\eval{Book.Reads}{reads "1--1"}
+
+\eval{Book.Reads}{reads "1 - -1"}
+
+\eval{Book.Reads}{reads "-a * b"}
+
+A minus sign in front binds harder than \texttt{*}. The language has no such operator, so \texttt{-a} becomes \texttt{0 - a}. If a number comes after it, it is that number with a minus sign.
+
+\answer{ex:noreader}{No reader} It would have to give two answers for \texttt{1 + 2 + 3}.
+
+\code{Book.Reads.no_reader}
+
+\answer{ex:write}{Out and in again} The simplest way is to put parentheses round every addition. Then what is written is always a part, whatever the tree is:
+
+\code{Book.Reads.write, Book.Reads.write_part, Book.Reads.read_write}
+
+Nothing here is about how the reader works. We show that the \emph{rules} allow what was written, and \texttt{read\_complete} does the rest.
+
+\answer{ex:pairs}{As many of each} Again the rules are enough. Go through them one by one: each rule that adds a left parenthesis adds a right one too.
+
+\code{Book.Reads.part_pairs, Book.Reads.read_pairs}
+
+The two theorems use each other, as the rules do, so they also stand between \texttt{mutual} and \texttt{end}.

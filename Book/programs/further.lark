@@ -1,0 +1,14 @@
+module Further
+
+fn exact(x : Int, y : Int)
+  : {v : Int | v >= x and v >= y and (v == x or v == y)} =
+  if x < y then y else x
+
+fn above(x : Int, y : Int) : {v : Int | v >= x and v >= y} =
+  if x < y then y + 1 else x + 1
+
+fn never(x : Int) : {v : Int | false} =
+  never(x)
+
+fn odd(x : Int) : {v : Int | v > x} =
+  let y = never(x) in 0

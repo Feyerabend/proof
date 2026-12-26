@@ -51,10 +51,12 @@ def Com.code (i : Nat) : Com → List Instr
   | ite b c d    =>
     let yes := i + b.code.length + 1
     let no  := yes + (c.code yes).length + 1
-    b.code ++ .jumpz no :: (c.code yes ++ .jump (no + (d.code no).length) :: d.code no)
+    b.code ++ .jumpz no ::
+      (c.code yes ++ .jump (no + (d.code no).length) :: d.code no)
   | loop b _ _ c =>
     let yes := i + b.code.length + 1
-    b.code ++ .jumpz (yes + (c.code yes).length + 1) :: (c.code yes ++ [.jump i])
+    b.code ++ .jumpz (yes + (c.code yes).length + 1) ::
+      (c.code yes ++ [.jump i])
 
 def Com.compile (c : Com) : List Instr := c.code 0
 
@@ -98,7 +100,8 @@ theorem reach_push {n : Int} (h : code[i]? = some (.push n)) :
   .step (Stack.Step.push h) .refl
 
 theorem Exp.reach (a : Exp Name) (h : Has code i a.code) :
-    Reach (⟨i, s, σ⟩ : Stack.State code) ⟨i + a.code.length, a.eval σ :: s, σ⟩ := by
+    Reach (⟨i, s, σ⟩ : Stack.State code)
+      ⟨i + a.code.length, a.eval σ :: s, σ⟩ := by
   induction a generalizing i s with
   | lit n => exact reach_push h.head
   | var x => exact .step (Stack.Step.load h.head) .refl
@@ -146,7 +149,8 @@ end
 /-! ## Taking many steps -/
 
 /-- `s` can take at least `n` steps. -/
-def Long {S : Type u} [Language S] (n : Nat) (s : S) : Prop := ∃ k s', n ≤ k ∧ Steps k s s'
+def Long {S : Type u} [Language S] (n : Nat) (s : S) : Prop :=
+  ∃ k s', n ≤ k ∧ Steps k s s'
 
 namespace Long
 variable {S : Type u} [Language S] {a b v : S} {n k : Nat}
@@ -219,7 +223,8 @@ theorem Ev.goes {S : Type u} [Language S] {a b v : S} (h : Reach a b) (e : Ev a 
 theorem follow (n : Nat) (c : Com) {i : Nat} {s : List Int} {σ : Store}
     (h : Has code i (c.code i)) :
     (∃ σ', Reach (c, σ) (Com.skip, σ') ∧
-      Reach (⟨i, s, σ⟩ : Stack.State code) ⟨i + (c.code i).length, s, σ'⟩) ∨
+      Reach (⟨i, s, σ⟩ : Stack.State code)
+        ⟨i + (c.code i).length, s, σ'⟩) ∨
     (Long n (c, σ) ∧ Long n (⟨i, s, σ⟩ : Stack.State code)) := by
   induction n generalizing c i s σ with
   | zero => exact .inr ⟨.zero, .zero⟩
@@ -292,7 +297,8 @@ theorem Com.follow (c : Com) (σ : Store) (n : Nat) :
   · exact .inr l
 
 /-- Whatever answer the machine gives, the program gives, and the stack is empty. -/
-theorem compile_answer {m : Stack.State c.compile} (h : Ev (c.start σ) m) :
+theorem compile_answer {m : Stack.State c.compile}
+    (h : Ev (c.start σ) m) :
     ∃ σ', m = c.stop σ' ∧ Ev (c, σ) (Com.skip, σ') := by
   obtain ⟨hm, k, hk⟩ := h
   rcases c.follow σ (k + 1) with ⟨σ', e, e'⟩ | ⟨_, l⟩
@@ -300,7 +306,8 @@ theorem compile_answer {m : Stack.State c.compile} (h : Ev (c.start σ) m) :
   · exact (Long.bound hk hm l).elim
 
 /-- The program ends in `σ'` exactly when its code does. -/
-theorem compile_iff : Ev (c, σ) (Com.skip, σ') ↔ Ev (c.start σ) (c.stop σ') := by
+theorem compile_iff :
+    Ev (c, σ) (Com.skip, σ') ↔ Ev (c.start σ) (c.stop σ') := by
   constructor
   · intro h
     obtain ⟨hv, k, hk⟩ := h
@@ -312,7 +319,8 @@ theorem compile_iff : Ev (c, σ) (Com.skip, σ') ↔ Ev (c.start σ) (c.stop σ'
     cases congrArg Stack.State.store hs; exact e
 
 /-- The machine is never stuck. -/
-theorem compile_progress {m : Stack.State c.compile} (h : Reach (c.start σ) m) :
+theorem compile_progress {m : Stack.State c.compile}
+    (h : Reach (c.start σ) m) :
     Language.Final m ∨ ∃ m', Language.Step m m' := by
   obtain ⟨k, hk⟩ := h
   rcases c.follow σ (k + 1) with ⟨_, _, e⟩ | ⟨_, l⟩
@@ -328,8 +336,8 @@ theorem compiled_sound {p : Spec} (h : ∀ q ∈ p.questions, q.Holds) (hp : p.p
   exact answered_sound h hp e'
 
 /-- If every loop has a measure as well, the code does end. -/
-theorem compiled_total {p : Spec} (h : ∀ q ∈ p.questions, q.Holds) (t : p.body.total = true)
-    (hp : p.pre.eval σ = true) :
+theorem compiled_total {p : Spec} (h : ∀ q ∈ p.questions, q.Holds)
+    (t : p.body.total = true) (hp : p.pre.eval σ = true) :
     ∃ σ', Ev (p.body.start σ) (p.body.stop σ') ∧ p.post.eval σ' = true := by
   obtain ⟨σ', e, q⟩ := answered_total h t hp
   exact ⟨σ', compile_iff.1 e, q⟩

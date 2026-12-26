@@ -1,0 +1,14 @@
+:let up_down = (\z. case (\x. Path Z (up (down x)) x)
+    (\n. natrec (\k. Path Z (up (down (inl k))) (inl k))
+      (<i> inl zero) (\k _. <i> inl (succ k)) n)
+    (\n. <i> inr n) z
+  : Π(z : Z). Path Z (up (down z)) z)
+
+:let down_up = (\z. case (\x. Path Z (down (up x)) x)
+    (\n. <i> inl n)
+    (\n. natrec (\k. Path Z (down (up (inr k))) (inr k))
+      (<i> inr zero) (\k _. <i> inr (succ k)) n) z
+  : Π(z : Z). Path Z (down (up z)) z)
+
+:let step = (ua Z Z (isoToEquiv Z Z (up, (down, (up_down, down_up))))
+  : Path Type Z Z)

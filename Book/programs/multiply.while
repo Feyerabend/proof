@@ -1,0 +1,10 @@
+requires 0 <= n
+ensures p = n * m
+
+i := 0; p := 0;
+while i < n
+  invariant i <= n and p = i * m
+  measure n - i
+do
+  p := p + m; i := i + 1
+end

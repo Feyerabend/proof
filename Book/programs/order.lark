@@ -1,0 +1,13 @@
+module Order
+
+fn part(n : Int) : Int =
+  match n with
+  | 0 => 0
+  | k => 100 / k
+  end
+
+fn late(n : Int) : Int =
+  match n with
+  | k => 100 / k
+  | 0 => 0
+  end

@@ -1,0 +1,10 @@
+:let Z = Sum Nat Nat
+
+:let up = (\z. case (\_. Z) (\n. inl (succ n))
+    (\n. natrec (\_. Z) (inl zero) (\k _. inr k) n) z
+  : Z → Z)
+
+:let down = (\z. case (\_. Z)
+    (\n. natrec (\_. Z) (inr zero) (\k _. inl k) n)
+    (\n. inr (succ n)) z
+  : Z → Z)

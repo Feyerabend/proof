@@ -1,0 +1,105 @@
+\chapter{Running it all}
+
+You need not take the word of this book for anything that a computer can check. This appendix says how to check the proofs on a computer of your own, how
+to run the tests, and how to try the programs on files that you write.
+
+\section{What is needed}
+
+You need Lean\index{Lean} 4.37.1, a C compiler and Python~3. Lean is best installed with \texttt{elan}, which sees in the file
+\file{lean-toolchain} which version is wanted and fetches it. No library is needed besides the one that comes with Lean, so nothing else is
+downloaded. After a build the folder \file{.lake} takes about half a gigabyte. It can be removed at any time, and comes back
+with the next build.
+
+To read, no installation is needed. Open \file{tools/proofview.html} in a browser. It has all the files in one page, with colours, and needs no network.
+
+\section{Checking the proofs}
+
+Go to the top folder of the repository and write \texttt{make}. Lean then goes through every proof, and builds the programs. If it
+ends without an error, all theorems in the repository are proved, and those in appendix~B rest on no other axioms than the three.
+
+The first time it took less than two minutes on a laptop from 2026. The times below are from the same computer, one test at a time.
+After that, only what has changed is built again.
+
+Lean's own kernel has then checked the proofs. If you want a second opinion, write \texttt{make recheck}. It gives the proofs of the
+theorems in appendix~B, and everything they rest on, to two other checkers. Chapter~22 says what that is worth. It takes
+about half a minute.
+
+\section{Running the tests}
+
+The proofs are about models. The tests are for what is not proved: that the programs read files as they should, that they
+refuse what is wrong, and that two programs that should agree do so. With \texttt{make check} all these are run, and with \texttt{make While}, for example, only one:
+
+\begin{center}\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{24mm}>{\raggedright\arraybackslash}p{76mm}r@{}}
+\toprule
+Test & What it tries & Seconds\\
+\midrule
+\texttt{While} & Right and wrong programs, and those that cannot be read. Some are also run in three ways & 21\\[3pt]
+\texttt{Grow} & Small programs for the machine, and what the verifier says of them & 2\\[3pt]
+\texttt{Enkel}, \texttt{Basal}, \texttt{Lambda} & What small programs print, before and after they are compiled, and what is said of faulty ones & 1--2 each\\[3pt]
+\texttt{Lark} & Right and wrong programs, and true and false theorems & 32\\[3pt]
+\texttt{Lcore/Check} & The checker for lcore, on true and false theorems, beside a kernel in C & 40\\[3pt]
+\texttt{Lcore/Prove} & The proof language, in the same way & 48\\[3pt]
+\texttt{Lcore/hott} & The kernel in C with univalence and the circle as axioms & 2\\[3pt]
+\texttt{Lcore/Cubical} & The cubical kernel, on true and false theorems & 7\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+They do not depend on each other. With \texttt{make -j4 check} four are run at a time, and the whole takes about a minute.
+
+The machine, its languages and Lark come from two other books, and are written there in C and Python. With \texttt{make compare} our programs are
+compared with that code, on the programs of the books and on thousands of random\index{random programs, tests on} ones. For this you need the
+repositories \file{stack} and \file{grow}. \file{README.md} says where to put them. This takes about four minutes, and nothing is
+written in those two.
+
+\section{Trying it on your own files}
+
+The programs can be started with \texttt{lake exe} from the top folder. Here is \texttt{whilecheck} with a program from
+chapter~5:
+
+\run{whilecheck Book/programs/divide.while}
+
+It can also run it, if you give the variables that the program does not set itself:
+
+\run{whilecheck --run Book/programs/divide.while a=17 b=5}
+
+With \texttt{-{}-machine} instead of \texttt{-{}-run} the compiled code is run, and with \texttt{-{}-code} it is printed.
+
+The three languages of chapters 10 to 12 have a program each. This one, in \file{Book/programs/squares.p}, prints five squares:
+
+\source{Book/programs/squares.p}
+
+\run{enkelcheck Book/programs/squares.p}
+
+Here it is run by the rules of the language, without any machine. With \texttt{-c} it is compiled to a file, and that is
+run by \texttt{growcheck}, which first asks the verifier:
+
+\run{enkelcheck -c Book/programs/squares.p squares.vm}
+
+\run{growcheck squares.vm}
+
+\texttt{basalcheck}\index{basal/0} and \texttt{lambdacheck}\index{lambda/0} are used in the same way. Beside \file{squares.p} there are \file{squares.bas} and
+\file{squares.lam}, which print the same numbers. The verifier refuses the code of the last one, as chapter~12 explains, so \texttt{growcheck} then keeps
+the checks.
+
+\texttt{larkcheck}\index{\texttt{larkcheck}} says for each function whether it has the type that it promises, and if not, why:
+
+\run{larkcheck Book/programs/shares.lark}
+
+With \texttt{-{}-run} in front of the file it also runs the functions that take no arguments.
+
+For proofs there are three programs. \texttt{lcorecheck} reads terms as in chapter~19, \texttt{lcoreprove}\index{\texttt{lcoreprove}} the proof
+language of chapter~20, and \texttt{cubical} the language of chapter~21. All three have small files in
+\file{Book/programs}, which are a good place to start. This file has one theorem that is true and one with a proof that does not hold:
+
+\run{lcoreprove Book/programs/written.prove}
+
+Change something and see what happens. A checker is best understood by trying to fool it.
+
+\section{Making this book}
+
+\texttt{make book} builds the book as PDF and ePub. It needs \texttt{tectonic}, \texttt{pandoc} and \texttt{poppler} as well. All code
+in the chapters is fetched from Lean files that have just been built, and the answers above come from running the
+programs. So if you change a definition in \file{Book}, the page changes too, and if a proof no longer holds there is no
+book. \texttt{make spec} builds the specification, with the exact rules of the languages, and needs only \texttt{tectonic}.

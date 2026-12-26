@@ -139,8 +139,10 @@ def back (l : Link) (v : Value) : M Unit := do
 /-- Nothing is known about a coroutine that has taken from the part of the stack that is not its own. -/
 def own (l : Link) : M Unit := do
   let m ← get
-  if ¬(l.stack ≤ m.stack.length ∧ m.fp ≤ m.stack.length ∧ l.frames ≤ m.frames.length ∧
-      nested l.stack m.fp (top l.frames m.frames)) then throw .undefined
+  if ¬(l.stack ≤ m.stack.length ∧ m.fp ≤ m.stack.length ∧
+      l.frames ≤ m.frames.length ∧
+      nested l.stack m.fp (top l.frames m.frames)) then
+    throw .undefined
 
 /-- Saves the coroutine's part and goes back. The state of the machine that `room` is asked about
 is `before`. -/
@@ -1063,7 +1065,8 @@ theorem threads_fits (hc : ∀ z ∈ code, Small z) {t : State code room} (r : R
 
 /-- There is a next state until the machine has halted or trapped, whatever a program does to the
 fields of its coroutines. -/
-theorem threads_total {t : State code room} (r : Reach (start code room) t) (h : t.status = .running) :
+theorem threads_total {t : State code room}
+    (r : Reach (start code room) t) (h : t.status = .running) :
     (next t).isSome := by
   obtain ⟨hs, g⟩ := reach_any r
   have key := tick_good (code := code) (room := room) (fun _ _ => trivial) (by omega) (by omega) (fun _ _ => trivial) g
@@ -1076,12 +1079,18 @@ theorem threads_total {t : State code room} (r : Reach (start code room) t) (h :
 /-- What `resume` leaves is not touched. Either the coroutine that was resumed has not come back, or
 there was a state where it had: with the caller's stack, frames and `fp` as they were, one value more,
 and the instruction after `resume` as the next. -/
-theorem resume_returns {t t1 t' : State code room} (r : Reach (start code room) t) (hn : next t = some t1)
-    (hl : t.control.chain.length < t1.control.chain.length) (r' : Reach t1 t') :
+theorem resume_returns {t t1 t' : State code room}
+    (r : Reach (start code room) t) (hn : next t = some t1)
+    (hl : t.control.chain.length < t1.control.chain.length)
+    (r' : Reach t1 t') :
     ∃ a co s, t.mem.stack = a :: .ref co :: s ∧
       (t.control.chain.length < t'.control.chain.length ∨
-        ∃ u v, Reach t1 u ∧ Reach u t' ∧ u.control.chain = t.control.chain ∧ u.mem.stack = v :: s ∧
-          u.mem.fp = t.mem.fp ∧ u.mem.frames = t.mem.frames ∧ u.mem.pc = t.mem.pc + 1) := by
+        ∃ u v, Reach t1 u ∧ Reach u t' ∧
+          u.control.chain = t.control.chain ∧
+          u.mem.stack = v :: s ∧
+          u.mem.fp = t.mem.fp ∧
+          u.mem.frames = t.mem.frames ∧
+          u.mem.pc = t.mem.pc + 1) := by
   obtain ⟨hs, g⟩ := reach_any r
   obtain ⟨hs1, ⟨turn, -⟩, g1⟩ := next_good (fun _ _ => trivial) (by omega) (by omega) (fun _ _ => trivial) g hn
   rw [g.chain, g1.chain, List.length_map, List.length_map] at hl
@@ -1142,12 +1151,18 @@ theorem leave_saves {room : Mem → Nat → Bool} {h : Home} (ha : Above h.stack
 
 /-- The coroutine is stopped when its turn is over. If what it has saved is put back on the same stack,
 the machine is where it was, but for what others have done to memory and to the heap. -/
-theorem stopped {t t' : State code room} (hc : code.size < 2 ^ 32) (r : Reach (start code room) t)
-    (due : t.control.Due) (hn : next t = some t') (h : t'.status = .running) :
+theorem stopped {t t' : State code room} (hc : code.size < 2 ^ 32)
+    (r : Reach (start code room) t) (due : t.control.Due)
+    (hn : next t = some t') (h : t'.status = .running) :
     ∃ l b p, t.control.chain = l :: t'.control.chain ∧
-      t'.mem.heap[l.co]? = some b ∧ b.getD 0 (.num 0) = .num 4 ∧ part t'.mem.heap b.toList = some p ∧
-      ∀ m' : Mem, m'.stack = bottom l.stack t.mem.stack → m'.frames = bottom l.frames t.mem.frames →
-        p.on m' = { m' with stack := t.mem.stack, fp := t.mem.fp, frames := t.mem.frames, pc := t.mem.pc } := by
+      t'.mem.heap[l.co]? = some b ∧
+      b.getD 0 (.num 0) = .num 4 ∧
+      part t'.mem.heap b.toList = some p ∧
+      ∀ m' : Mem, m'.stack = bottom l.stack t.mem.stack →
+        m'.frames = bottom l.frames t.mem.frames →
+        p.on m' = { m' with
+          stack := t.mem.stack, fp := t.mem.fp
+          frames := t.mem.frames, pc := t.mem.pc } := by
   obtain ⟨hs, g⟩ := reach_good (S := fun _ => True) (N := 2 ^ 32 - 1) (fun _ _ => trivial) (by omega) (by omega)
     (fun _ _ => trivial) r
   have hk := g.chain
@@ -1356,9 +1371,11 @@ theorem next_turn {t t' : State code room} (hn : next t = some t') (h0 : 0 < t.c
 /-- A coroutine is stopped after at most as many instructions as a time slice has, even if it never
 yields: if the same coroutines are running after each of `n` steps in a row, and none of the steps was
 a `SLICE`, then `n` is not more than that. -/
-theorem turn {t : State code room} (r : Reach (start code room) t) (h0 : 0 < t.control.slice)
-    (hc : t.control.chain ≠ []) (n : Nat) (h : ∀ i < n, code[(run i t).mem.pc]? ≠ some 36 ∧
-      (run (i + 1) t).status = .running ∧ (run (i + 1) t).control.chain = t.control.chain) :
+theorem turn {t : State code room} (r : Reach (start code room) t)
+    (h0 : 0 < t.control.slice) (hc : t.control.chain ≠ []) (n : Nat)
+    (h : ∀ i < n, code[(run i t).mem.pc]? ≠ some 36 ∧
+      (run (i + 1) t).status = .running ∧
+      (run (i + 1) t).control.chain = t.control.chain) :
     n ≤ t.control.slice := by
   refine Nat.le_trans ?_ (fair r h0 hc)
   induction n generalizing t with
@@ -1435,7 +1452,8 @@ theorem code_old {z : Int} {op : Op} (h : Op.ofCode z = some op) : Grow.Op.ofCod
     exact List.getElem?_eq_none (by simp [Grow.Op.all]; omega)
 
 theorem verified_plain (h : verify code = .ok table) (k : Nat) :
-    (run k (start code room)).plain = Grow.run k (Grow.start code (room []) true) := by
+    (run k (start code room)).plain =
+      Grow.run k (Grow.start code (room []) true) := by
   refine plain_same (fun m r hm => ?_) k
   cases ho : code[m.mem.pc]?.bind Op.ofCode with
   | none => rfl

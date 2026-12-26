@@ -98,13 +98,15 @@ structure Table where
 /-- An address to visit, the number of values there and the function. -/
 abbrev Work := List (Nat × Nat × Nat)
 
-def visit (code : Array Int) (starts : HashMap Nat Unit) (t : Table) (pc d fn : Nat) (work : Work) :
-    Except String (Table × Work) :=
+def visit (code : Array Int) (starts : HashMap Nat Unit) (t : Table)
+    (pc d fn : Nat) (work : Work) : Except String (Table × Work) :=
   if pc ≥ code.size then .error "the program can run off its end"
-  else if ¬pc ∈ starts then .error "a jump into the middle of an instruction"
+  else if ¬pc ∈ starts then
+    .error "a jump into the middle of an instruction"
   else match t.seen[pc]? with
     | some (d', fn') =>
-      if d' ≠ d then .error "paths meet with different numbers of values"
+      if d' ≠ d then
+        .error "paths meet with different numbers of values"
       else if fn' ≠ fn then .error "code shared by two functions"
       else .ok (t, work)
     | none => match flow code pc d fn with
@@ -116,9 +118,13 @@ def visit (code : Array Int) (starts : HashMap Nat Unit) (t : Table) (pc d fn : 
         | none => .ok ({ t with seen }, work' ++ work)
         | some (f, k) => match t.args[f]? with
           | some k' =>
-            if k' ≠ k then .error "a function called with different numbers of arguments"
+            if k' ≠ k then
+              .error
+                "a function called with different numbers of arguments"
             else .ok ({ t with seen }, work' ++ work)
-          | none => .ok ({ seen, args := t.args.insert f k }, work' ++ (f, k, f) :: work)
+          | none =>
+            .ok ({ seen, args := t.args.insert f k },
+              work' ++ (f, k, f) :: work)
 
 /-- How many addresses have not been visited. -/
 def Table.left (code : Array Int) (t : Table) : Nat :=
@@ -152,7 +158,8 @@ theorem left_insert {code : Array Int} {t : Table} (h1 : pc < code.size) (h2 : t
   · simp
 
 /-- Every visit that is made leaves less to do. -/
-theorem visit_less (h : visit code starts t pc d fn work = .ok (t', work')) :
+theorem visit_less
+    (h : visit code starts t pc d fn work = .ok (t', work')) :
     work'.length + 2 * t'.left code < work.length + 1 + 2 * t.left code := by
   unfold visit at h
   split at h; · cases h
@@ -198,11 +205,15 @@ def verify (code : Array Int) : Except (Nat × String) Table :=
 /-! ## What the verifier has found out -/
 
 /-- Everything that can follow a visited address is visited too, or is waiting to be. -/
-structure Table.Closed (code : Array Int) (t : Table) (work : Work) : Prop where
-  next : t.seen[pc]? = some (d, fn) → ∃ fl, flow code pc d fn = .ok fl ∧
-    (∀ p d', (p, d') ∈ fl.next → t.seen[p]? = some (d', fn) ∨ (p, d', fn) ∈ work) ∧
+structure Table.Closed (code : Array Int) (t : Table) (work : Work) :
+    Prop where
+  next : t.seen[pc]? = some (d, fn) →
+    ∃ fl, flow code pc d fn = .ok fl ∧
+    (∀ p d', (p, d') ∈ fl.next →
+      t.seen[p]? = some (d', fn) ∨ (p, d', fn) ∈ work) ∧
     ∀ f k, fl.call = some (f, k) → t.args[f]? = some k
-  args : t.args[f]? = some k → t.seen[f]? = some (k, f) ∨ (f, k, f) ∈ work
+  args : t.args[f]? = some k →
+    t.seen[f]? = some (k, f) ∨ (f, k, f) ∈ work
   start : t.args[0]? = some 0
 
 theorem visit_closed {code : Array Int} {t : Table} (c : t.Closed code ((pc, d, fn) :: work))
@@ -340,17 +351,21 @@ theorem flow_ok {code : Array Int} (h : flow code pc d fn = .ok fl) :
 that the caller had left and for the one that is returned. -/
 inductive Frames (t : Table) : Nat → Nat → List (Nat × Nat) → Prop
   | nil : Frames t 0 0 []
-  | cons : t.seen[r]? = some (d, fn) → f + d = fp + 1 → Frames t fn f fs → Frames t g fp ((r, f) :: fs)
+  | cons : t.seen[r]? = some (d, fn) → f + d = fp + 1 →
+      Frames t fn f fs → Frames t g fp ((r, f) :: fs)
 
 /-- The machine is where the verifier has been, with as many values as it counted. -/
 def Sound (t : Table) (m : Mem) : Prop :=
-  ∃ d fn, t.seen[m.pc]? = some (d, fn) ∧ m.stack.length = m.fp + d ∧ Frames t fn m.fp m.frames
+  ∃ d fn, t.seen[m.pc]? = some (d, fn) ∧
+    m.stack.length = m.fp + d ∧ Frames t fn m.fp m.frames
 
 /-- The traps that the verifier rules out. -/
 def Why.early : Why → Bool
-  | runOff | unknown | operand | jump | underflow | noLocal | args | noCall => true
-  | overflow | frames | zero | notNumber | notReference | noAddress | notCharacter | badSize | noRoom
-  | bounds | notCoroutine | notReady | nested | noCoroutine | badSlice => false
+  | runOff | unknown | operand | jump | underflow | noLocal | args
+  | noCall => true
+  | overflow | frames | zero | notNumber | notReference | noAddress
+  | notCharacter | badSize | noRoom | bounds | notCoroutine | notReady
+  | nested | noCoroutine | badSlice => false
 
 /-- How an accepted program may stop, as far as the verifier knows. That it is never `undefined`
 follows from `cycle_fits`. -/
@@ -523,7 +538,8 @@ end Agree
 variable {code : Array Int} {room : Mem → Nat → Bool} {t : Table}
 
 /-- The same state, in the machine without checks. -/
-def State.unchecked (m : State code room true) : State code room false := ⟨m.mem, m.status⟩
+def State.unchecked (m : State code room true) :
+    State code room false := ⟨m.mem, m.status⟩
 
 /-- What holds in every state of an accepted program. -/
 def Good (t : Table) (m : State code room c) : Prop :=
@@ -566,14 +582,17 @@ theorem next_unchecked {m : State code room true} (h : verify code = .ok t) (g :
   · rfl
 
 /-- An accepted program never fails a check that the verifier has made. -/
-theorem verified_safe (h : verify code = .ok t) {m : State code room true}
-    (r : Reach (start code room true) m) (hm : m.status = .trapped w) : w.early = false :=
+theorem verified_safe (h : verify code = .ok t)
+    {m : State code room true}
+    (r : Reach (start code room true) m) (hm : m.status = .trapped w) :
+    w.early = false :=
   (r.keeps (I := Good t) (fun hn g => good_next h g hn) (good_start h)).2.2 w hm
 
 /-- After any number of steps, an accepted program has come to the same state without the checks as
 with them, and has printed the same. -/
 theorem verified_same (h : verify code = .ok t) (k : Nat) :
-    run k (start code room false) = (run k (start code room true)).unchecked := by
+    run k (start code room false) =
+      (run k (start code room true)).unchecked := by
   suffices ∀ k (m : State code room true), Good t m → run k m.unchecked = (run k m).unchecked from
     this k _ (good_start h)
   intro k
@@ -589,8 +608,10 @@ theorem verified_same (h : verify code = .ok t) (k : Nat) :
 
 /-- Without the checks, an accepted program never comes to a state where it is not known what the
 machine does. -/
-theorem verified_total (h : verify code = .ok t) {m : State code room false}
-    (r : Reach (start code room false) m) (hm : m.status = .running) : (next m).isSome := by
+theorem verified_total (h : verify code = .ok t)
+    {m : State code room false}
+    (r : Reach (start code room false) m) (hm : m.status = .running) :
+    (next m).isSome := by
   have key : ∃ m' : State code room true, m = m'.unchecked ∧ Good t m' := by
     refine r.keeps (I := fun m => ∃ m' : State code room true, m = m'.unchecked ∧ Good t m') ?_
       ⟨start code room true, rfl, good_start h⟩

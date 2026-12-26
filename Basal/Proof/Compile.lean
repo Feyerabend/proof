@@ -296,7 +296,8 @@ theorem fine_ok {s : Stmt} (h : s.fine p) : s.ok p := by
 /-- The code at `i` does what is left to do. -/
 inductive Cont (p : Program) (l : List Int) : Nat → List Stmt → Prop
   | done : Jumps l j i → Has l j [Op.halt.code] → Cont p l i []
-  | run : Jumps l j i → Has l j (s.code p.pos p.lib j) → s.fine p → Cont p l (j + s.size) k → Cont p l i (s :: k)
+  | run : Jumps l j i → Has l j (s.code p.pos p.lib j) → s.fine p →
+      Cont p l (j + s.size) k → Cont p l i (s :: k)
 
 theorem Cont.lt (h : Cont p code.toList i k) : i < code.size := by
   induction h with
@@ -374,7 +375,8 @@ theorem find_cont {l : List Int} {s : Stmt} (h : Has l i (s.code p.pos p.lib i))
 theorem start_cont (ok : p.Ok) : Cont p p.compile.toList 0 [p.body] :=
   .run .here p.has_body.left (fine_body ok) (.done .here (p.has_body.right (by simp)))
 
-theorem at_cont (ok : p.Ok) (h : p.has l) : Cont p p.compile.toList (p.pos l) (p.at l) := by
+theorem at_cont (ok : p.Ok) (h : p.has l) :
+    Cont p p.compile.toList (p.pos l) (p.at l) := by
   unfold Program.has at h
   obtain ⟨k, hk⟩ := Option.isSome_iff_exists.mp h
   obtain ⟨j, h1, h2⟩ := find_cont p.has_body.left (fine_body ok)
@@ -389,8 +391,10 @@ inductive Callers (p : Program) (l : List Int) : List (List Stmt) → List (Nat 
 variable (code) in
 /-- The machine is where the program is. Between two statements the stack is empty. -/
 def Same (p : Program) (s : Conf) (m : Mem) : Prop :=
-  Cont p code.toList m.pc s.todo ∧ Callers p code.toList s.calls m.frames ∧
-    m.stack = [] ∧ m.fp = 0 ∧ Holds m.memory s.memory ∧ Low s.memory ∧ m.out = s.out
+  Cont p code.toList m.pc s.todo ∧
+    Callers p code.toList s.calls m.frames ∧
+    m.stack = [] ∧ m.fp = 0 ∧
+    Holds m.memory s.memory ∧ Low s.memory ∧ m.out = s.out
 
 theorem Same.out {s : Conf} {m : Mem} (h : Same code p s m) : m.out = s.out := h.2.2.2.2.2.2
 
@@ -735,7 +739,8 @@ theorem compile_forward (ok : p.Ok) {s : State p} (r : Reach (start p) s) :
 or the next one, the machine has printed what the program had printed at `s`, and nothing that the program
 has not printed at `s'`. If the machine has stopped, the program has stopped at `s` for the same reason, and
 they have printed the same, unless the machine is full. -/
-theorem compile_backward (ok : p.Ok) {m : Grow.State p.compile room true} (r : Reach (Grow.start p.compile room true) m) :
+theorem compile_backward (ok : p.Ok) {m : Grow.State p.compile room true}
+    (r : Reach (Grow.start p.compile room true) m) :
     ∃ s s', Reach (start p) s ∧ (s' = s ∨ Language.Step s s') ∧
       s.conf.out <:+ m.mem.out ∧ m.mem.out <:+ s'.conf.out ∧
       (m.status = .running ∨ Alike s m ∨ Full m) := by
@@ -913,8 +918,8 @@ theorem Stmt.next_why {i : Stmt} {c : Conf} (hi : i.ok p) (h : i.next p c k = .e
     | (simp only [Stmt.ok, Bool.and_eq_true] at hi; exact .inl (eval_why (by first | exact hi | exact hi.1 | exact hi.1.1) ‹_›))
 
 /-- A program that makes sense can only trap by dividing by zero, or by a `RETURN` without a `GOSUB`. -/
-theorem trap_why (ok : p.Ok) {s : State p} (r : Reach (start p) s) (h : s.status = .trapped w) :
-    w = .zero ∨ w = .noCall := by
+theorem trap_why (ok : p.Ok) {s : State p} (r : Reach (start p) s)
+    (h : s.status = .trapped w) : w = .zero ∨ w = .noCall := by
   have key := r.keeps (I := fun s => s.conf.Ok p ∧ ∀ w, s.status = .trapped w → w = .zero ∨ w = .noCall) ?_
     ⟨⟨by intro i hi; cases List.mem_singleton.1 hi; exact ok, nofun⟩, nofun⟩
   · exact key.2 w h

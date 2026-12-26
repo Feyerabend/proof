@@ -1,0 +1,12 @@
+requires 0 <= n
+ensures r * r <= n and n < (r + 1) * (r + 1)
+
+r := 0; x := 1; y := 1;
+while x <= n
+  invariant 0 <= r and r * r <= n
+  invariant x = (r + 1) * (r + 1)
+  invariant y = 2 * r + 1
+  measure n - x
+do
+  r := r + 1; y := y + 2; x := x + y
+end

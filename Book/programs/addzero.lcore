@@ -1,0 +1,17 @@
+:let add = (\m n.
+    natrec (\_. Nat : Nat → Type) n (\_ r. succ r : Nat → Nat → Nat) m
+  : Nat → Nat → Nat)
+
+:let up = (\m n p.
+    J Nat m (\k _. Id Nat (succ m) (succ k)
+             : Π(k : Nat). Id Nat m k → Type) (refl (succ m)) n p
+  : Π(m : Nat). Π(n : Nat). Id Nat m n → Id Nat (succ m) (succ n))
+
+:let add_zero = (\n.
+    natrec (\k. Id Nat (add k zero) k : Nat → Type)
+      (refl zero)
+      (\k p. up (add k zero) k p
+       : Π(k : Nat). Id Nat (add k zero) k
+           → Id Nat (add (succ k) zero) (succ k))
+      n
+  : Π(n : Nat). Id Nat (add n zero) n)

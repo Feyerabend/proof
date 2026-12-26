@@ -1,0 +1,19 @@
+:let stay = (\A a. <i> a
+  : Π(A : Type). Π(a : A). Path A a a)
+
+:let back = (\A a b p. <i> p @ ~i
+  : Π(A : Type). Π(a : A). Π(b : A). Path A a b → Path A b a)
+
+:let pointwise = (\A B f g h. <i> \x. h x @ i
+  : Π(A : Type). Π(B : Type). Π(f : A → B). Π(g : A → B).
+    (Π(x : A). Path B (f x) (g x)) → Path (A → B) f g)
+
+:let back_back = (\A a b p. <j> p
+  : Π(A : Type). Π(a : A). Π(b : A). Π(p : Path A a b).
+    Path (Path A a b) (back A b a (back A a b p)) p)
+
+:let wrong = (<i> true : Path Bool true false)
+
+:let all_stay = (\A a p. <j> p
+  : Π(A : Type). Π(a : A). Π(p : Path A a a).
+    Path (Path A a a) p (stay A a))

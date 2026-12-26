@@ -1,0 +1,285 @@
+\chapter{Jumps anywhere}
+
+\texttt{GOTO} has a bad name. A program that uses it can go from any line to any other, and it can be hard for a reader to say where it has been. Is it hard for a proof too? In one way it is easier than one would think, and in another it is worse.
+
+The language is \texttt{basal/0}\index{basal/0}, also from \emph{Growing a Machine}. It is a small Basic, with labels\index{label} instead of line numbers. The compiler is right for all its programs, also the tangled ones. But the verifier wants some order, and refuses programs that do nothing wrong. We shall find a rule
+that says which programs it is sure to accept.
+
+What a program does is defined in \file{Basal/Proof/Language.lean}, and the programs in this chapter are in \file{Book/Leaps.lean}.
+
+\section{Into a loop}
+
+A label is a name after an exclamation mark. Here is a program that jumps into the middle of a loop\index{loop}:
+
+\code{Book.Leaps.into}
+
+No variable has been given a value, so \texttt{N} is 0 when we get there. What does the program print? The loop has not begun, and still we are in it. As in the last chapter, \texttt{rules} follows the rules of the language, and \texttt{machine} runs the code on the machine with checks:
+
+\eval{Book.Leaps}{rules into}
+
+\eval{Book.Leaps}{machine into}
+
+The first round begins in the middle, so there is no 100 before the 1. When the round is over the condition is tested, and from then on it is a loop like any other.
+
+For the machine there is nothing strange in this. It has no loops, only jumps, and one more is just one more:
+
+\eval{Book.Leaps}{columns (read into).compile}
+
+The first instruction is the \texttt{GOTO}. The loop is from 2 to 27, and 13 is the place after \texttt{PRINT 100}. The label itself has no code. It is only a name for a position.
+
+\section{What a jump means}
+
+In the rules there are no positions. A program is a tree, and its state says what is left to do, as a list of statements:
+
+\code{Proof.Basal.Conf}
+
+A \texttt{GOTO}\index{\texttt{GOTO}} throws away the whole of \texttt{todo}, and puts there what is left to do \emph{from the label}. So we need a function that looks for a label in a tree, and says what comes after it. If the label is not in the statement, the answer is \texttt{none}:
+
+\code{Proof.Basal.Stmt.find}
+
+Here \texttt{k} is what is left to do after the statement itself. In \texttt{s; t}, what comes after \texttt{s} is \texttt{t} and then \texttt{k}. The interesting line is the one about loops. What comes after the body is \emph{the loop once more}, with its test. That is all there is to say about a jump into
+a loop, and it can be stated as a theorem. The loop here has the body \texttt{a}, then the label, then \texttt{b}:
+
+\code{Book.Leaps.into_loop}
+
+First the rest of the round, then the loop from its beginning, then what comes after it. The assumption \texttt{h} says that the label is not already in \texttt{a}, for then that one would count.
+
+The other jumps are now easy. \texttt{GOSUB}\index{\texttt{GOSUB}} does the same as \texttt{GOTO}, but first saves \texttt{todo} in \texttt{calls}, and \texttt{RETURN} takes it back. If nothing has been saved, \texttt{RETURN} is a trap. \texttt{END} leaves nothing to do, and the program halts, even in the middle of a subroutine.
+
+\section{The label and its place}
+
+The compiler\index{compiler, for labels and jumps} needs to know where a label\index{label} is in the code. It walks through the tree in the same order as \texttt{find}, and counts words instead of collecting statements:
+
+\code{Proof.Basal.Stmt.pos}
+
+The 2 is for \texttt{JZ} and \texttt{JMP}, which take two words each. Put the two functions beside each other. They have the same shape, and they answer the same question, one for the language and one for the machine. The proof must show that the answers agree. The code from the position
+of the label does what is left to do from the label:
+
+\statement{Proof.Basal.at_cont}
+
+\texttt{Cont} is as in the last chapter: it goes through the list of what is left to do, and says that the code for each statement stands where the machine will come to it. The proof is an induction over the tree, with one case for each line in \texttt{find}.
+
+That is about the code. But what about the rest of the machine? When it lands at 13 it brings its stack with it. If something else was expected there, all would be lost. This is where basal/0 is kind to us:
+
+\code{Proof.Basal.Same}
+
+Between two statements the stack is \emph{empty}, and \texttt{fp} is 0. All variables are in memory, at addresses that never change, and a subroutine has none of its own. So the machine looks the same wherever it is, and one place is as good to land in as another. In enkel/0 it would not work. Whoever
+jumped into a procedure there would find that its variables were missing.
+
+So the tangled programs cost us little more than one lemma\index{lemma}, about \texttt{find} and \texttt{pos}. The rest of the proof goes statement by statement as before. What is hard for a reader, to know how the program got here, is something the proof never asks.
+
+\section{A number half written}
+
+A \texttt{PRINT} that ends with a semicolon stays on the line, so that more can be written there. The machine can only print a number with the end of the line after it. So the compiler\index{compiler, for labels and jumps} adds a small piece of code that writes the number with \texttt{EMIT}, one character at a time. Here
+is \texttt{PRINT -120;} as a tree:
+
+\code{Book.Leaps.number}
+
+By the rules it is one step: before it nothing is printed, and after it all four characters are. The machine needs many steps. \texttt{after k} is what it has printed after \texttt{k} of them, and we look at the first hundred, without repetitions:
+
+\eval{Book.Leaps}{(List.range 100).map after |>.eraseReps}
+
+In between, the machine has printed something that the program never has:
+
+\begin{center}
+% alt: The program goes from nothing printed to -120 in one step. The machine has printed nothing, then -, then -1, then -12, then -120. The first and the last agree with the program, and the three in the middle are between them.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small},
+  cell/.style={draw,minimum width=13mm,minimum height=7mm,font=\ttfamily\small}]
+\node[anchor=east] at (-1.2,1.6) {the program};
+\node[anchor=east] at (-1.2,0) {the machine};
+\node[cell] (a) at (0,1.6) {};
+\node[cell] (b) at (7.6,1.6) {-120};
+\draw[->] (a) -- (b);
+\node[cell] (p) at (0,0) {};
+\node[cell,fill=tint] (q) at (1.9,0) {-};
+\node[cell,fill=tint] (r) at (3.8,0) {-1};
+\node[cell,fill=tint] (s) at (5.7,0) {-12};
+\node[cell] (t) at (7.6,0) {-120};
+\draw[->] (p) -- (q);
+\draw[->] (q) -- (r);
+\draw[->] (r) -- (s);
+\draw[->] (s) -- (t);
+\draw[dashed] (a) -- (p);
+\draw[dashed] (b) -- (t);
+\end{tikzpicture}
+\end{center}
+
+This is not only a way of speaking. Let \texttt{half} be the minus sign and the 1. The machine gets there, and the program does not:
+
+\statement{Book.Leaps.machine_half}
+
+\statement{Book.Leaps.never_half}
+
+In the last chapter we said: whatever the code has printed, at any moment, the program prints it too. Here that is false. For anyone who watches the screen, it does not matter. The rest of the number will soon be there. But a theorem that says ``at any moment'' must mean it.
+
+There are two ways out. We could change the rules, so that the program also writes one digit at a time. Then the rules would say how a number is taken apart into digits, which is the business of the compiler. Instead we say what is true:
+
+\statement{Proof.Basal.compile_backward}
+
+There are now two states, \texttt{s} and \texttt{s'}. The second is the next one after \texttt{s}, or the same. The machine has printed all that the program had printed at \texttt{s}, and nothing that it has not printed at \texttt{s'}. (\texttt{<:+} is ``is the end of'', and what was
+printed last is first in the list.) So the machine is \emph{between} two states of the program, less than one step from both.
+
+The last line is about a machine that has stopped. Then nothing is in between. It is alike \texttt{s}, or it is full. And if it is full, it may have stopped in the middle of a number. That is why the line before it is needed also then.
+
+\section{Who owns the code}
+
+Now to the verifier\index{verifier}. In chapter~9 it had a table, and in the table was not only how many values there are at each instruction, but also which function it belongs to. A program where two functions share code is refused. In enkel/0 we never had to think of that, since each procedure\index{procedure} has its own
+code and nobody can jump into it. In basal/0 there are no procedures. There are lines, and some of them have labels. Where does a subroutine begin, and where does it end?
+
+It begins where a \texttt{GOSUB}\index{\texttt{GOSUB}} goes. Here is a program with one subroutine:
+
+\code{Book.Leaps.squares}
+
+\texttt{owners} shows the table of the verifier. The second column says whose the instruction is. The main program is 0, and a subroutine has the number of its first instruction:
+
+\eval{Book.Leaps}{owners (read squares).compile}
+
+The last \texttt{HALT} is one that the compiler always puts after the program. It belongs to nobody, since no way leads there.
+
+Now take away the \texttt{END}:
+
+\code{Book.Leaps.through}
+
+\eval{Book.Leaps}{rules through}
+
+This is an old mistake in Basic. When the main program is done it goes on with the next line, and that is the subroutine. It prints 16 once more, and comes to a \texttt{RETURN} without having been called. The machine with checks stops for the same reason, as the theorem says it must. The
+verifier has seen it coming:
+
+\eval{Book.Leaps}{owners (read through).compile}
+
+It is good that it did, for on the machine without checks there is nothing to say what happens next:
+
+\eval{Book.Leaps}{bare (read through).compile}
+
+\section{Right, and refused}
+
+It is not always a mistake to share code. These two subroutines have the same end, and one of them jumps to it:
+
+\code{Book.Leaps.shared}
+
+Someone who wanted to save a few lines wrote this, and it works:
+
+\eval{Book.Leaps}{rules shared}
+
+Whoever was called gets to \texttt{RETURN}, and goes back to where the call was made. The code is right too. It does well even without the checks:
+
+\eval{Book.Leaps}{bare (read shared).compile}
+
+But the verifier says no:
+
+\eval{Book.Leaps}{owners (read shared).compile}
+
+At 21 is \texttt{SHOW}. It belongs to \texttt{ONE}, and it belongs to \texttt{TWO}. The verifier asks for one owner, since the values on the stack are counted from where the current function began, and a \texttt{RET} is allowed in a function but not in the main program. Here the two would agree. It could have
+been made to accept this, with more work, and then there would be some other program that it refused\index{refusing what is right}. As we saw in chapter~9, there always is.
+
+So we cannot have the theorem from the last chapter, that the code is accepted if the program makes sense and has room. We need a condition about the jumps. And we would like to state it for the \emph{program}, so that whoever writes one can know what to avoid without reading the code.
+
+\section{The rule}
+
+Suppose that somebody has told us which function each label\index{label} is in. \texttt{who l} is 0 if label \texttt{l} is in the main program, the position of the subroutine if it is in one, and \texttt{none} if the program never gets there. Then we can follow the program from the top, and know at each place whose it is. If we are in
+\texttt{f} before a statement, this is where we are after it:
+
+\code{Proof.Basal.Stmt.after}
+
+After a \texttt{GOTO} we are nowhere, for the next line cannot be reached that way. After a label we are where the label is. After a choice we are where one of the two ways leads, and \texttt{or} takes the first that is not \texttt{none}.
+
+The rule is then that all ways to a place agree about who owns it. \texttt{meets x y} says that one who comes from \texttt{x} may go on in \texttt{y}: they are the same, or \texttt{x} is \texttt{none}, and nobody comes that way:
+
+\code{Proof.Basal.Stmt.sound}
+
+Read the first two lines. Someone who comes to a label, or jumps to it, must be in the same function as the label. A label that is called must be its own function. In \texttt{shared} we come to \texttt{SHOW} in both ways: with \texttt{GOTO} from \texttt{ONE}, and
+straight on from \texttt{TWO}. The label would have to be in both, and it can only be in one. In \texttt{through} the main program walks into a label that is called. And the line about \texttt{ret} says that there is no \texttt{RETURN} in the main program.
+
+But who tells us \texttt{who}? A program does. It goes through the text, and writes down what it sees. If the main program jumps to a label, the label is in the main program. A jump may go to a label further up, in a part where it did not know enough the first time. So it goes through the text again, until
+nothing new is found.
+
+About that program we prove nothing. It may be wrong, and it need not even be sensible. \texttt{sound} checks what it has found, and only the check is used in the proofs. It is a good way to divide the work: to \emph{find} an answer may be complicated, but to \emph{check} it is simple, and it is the check that
+must be right. If the search made a mistake, a good program would be said to break the rule. No bad one would pass.
+
+A program fits if it follows the rule and has room for its values, and that can be computed:
+
+\code{Proof.Basal.Program.Fits}
+
+\statement{Proof.Basal.compile_verified}
+
+The proof writes marks beside the code, as for the sums in chapter~9: how many values, and whose. The first are easy to find. The second are those we have just worked out with \texttt{after}.
+
+\section{When it does not fit}
+
+A program that breaks the rule is not lost. It can run on the machine with checks, and for that we have proved the compiler for \emph{all} programs that make sense. Look again at \texttt{compile\_backward}: it asks for \texttt{Ok}, but not for \texttt{Fits}. So this holds for \texttt{shared} too:
+
+\code{Book.Leaps.halted_right}
+
+If the code halts, its answer is the right one. \texttt{Fits} only decides if we may leave out the checks:
+
+\eval{Book.Leaps}{let p := read shared; (decide p.Ok, decide p.Fits)}
+
+Does the theorem hold in the other direction, so that the verifier refuses every program that does not fit? It is not proved. In the tests it was so: of 2000 programs made at random\index{random programs, tests on}, and those of 2000 with faults put in that could still be compiled, the verifier accepted those that fit and no others. That sounds convincing. One of
+the exercises is to find a program where it is not so.
+
+\section{What we know now}
+
+\begin{status}
+Proved & For every program that makes sense, with whatever jumps: the code does what the program does, on the machine with checks, or stops because it is full. What it has printed is always between two states of the program that are one step apart. If the program also
+  follows the rule, the verifier accepts the code, and the same holds without the checks.\\[3pt]
+Tested & That the text is read as it should be, and that \texttt{FOR} and \texttt{ON}, which the reader turns into loops and choices, are turned into the right ones. This has been compared with the compiler in \emph{Growing a Machine}.\\[3pt]
+Assumed & That the rules say what you mean, and that the machine in C does what the model does.\\
+\end{status}
+
+The programmer could put things right here. Give each subroutine its own end, and the verifier is content. In the next chapter there is no such way out. The verifier will refuse every program that uses a function. We shall prove that they are safe anyway.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+Only the fourth needs a proof. For the last three, make a file of your own that begins with \texttt{import Book.Leaps}. The answers follow, and are also in \file{Book/LeapsAnswers.lean}.
+
+\exercise{Into a choice}\label{ex:choice} Write a program that jumps into the \texttt{ELSE} part of an \texttt{IF} whose condition is true. What happens when that part is done? Find the line in \texttt{find} that says so.
+
+\exercise{No way back}\label{ex:lost} A subroutine need not end with \texttt{RETURN}. Write a program that leaves its subroutine with \texttt{GOTO}, and does so many times. What do the rules say, and what does the machine say?
+
+\exercise{Each its own}\label{ex:apart} Change \texttt{shared} so that the verifier accepts it, without writing \texttt{PRINT X} twice.
+
+\exercise{Two reasons}\label{ex:reasons} Suppose that the code traps, and that the reason is not a lack of room. Prove that it is a division by zero, or a \texttt{RETURN} without a call. Use \texttt{Basal.trap\_why}, which says so for the program.
+
+\exercise{Accepted all the same}\label{ex:behind} Find a program that makes sense and does not fit, but is accepted by the verifier. What is it that \texttt{Fits} counts, and the verifier never sees?
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:choice}{Into a choice} The condition is never tested, and afterwards the program goes on after the whole \texttt{IF}:
+
+\code{Book.Leaps.choice}
+
+\eval{Book.Leaps}{rules choice}
+
+In \texttt{find}, the line for \texttt{ite} looks in both parts with the same \texttt{k}. What comes after either of them is what comes after the choice. The other part is not in the list.
+
+\answer{ex:lost}{No way back} With \texttt{n} to be filled in:
+
+\code{Book.Leaps.lost}
+
+\eval{Book.Leaps}{rules (lost 1000)}
+
+\eval{Book.Leaps}{machine (lost 1000)}
+
+Each \texttt{GOSUB} saves where to return, and nobody returns. By the rules the list may be as long as it likes, but the machine runs out of frames. If \texttt{n} is 200 it comes to its end. The verifier refuses it in any case, since the code from \texttt{TOP} belongs both to the main program and to \texttt{AWAY}.
+
+\answer{ex:apart}{Each its own} Make the common end a subroutine too. Then it is its own owner, and may be called from anywhere:
+
+\code{Book.Leaps.apart}
+
+\eval{Book.Leaps}{let p := read apart; (decide p.Ok, decide p.Fits)}
+
+\answer{ex:reasons}{Two reasons} The same three cases as in \texttt{halted\_right}. The machine has stopped, so it is alike the program or full, and it is not full:
+
+\code{Book.Leaps.two_reasons}
+
+\answer{ex:behind}{Accepted all the same} Put something that needs too much room where nobody comes. \texttt{ones 256} is the sum from the last chapter that needs 257 values:
+
+\code{Book.Leaps.behind}
+
+\eval{Book.Leaps}{(decide behind.Ok, decide behind.Fits)}
+
+\eval{Book.Leaps}{(verify behind.compile).isOk}
+
+\texttt{need} counts all expressions, also those after \texttt{END}. The verifier only looks where the program can go. The programs made at random never had an expression that large, so the tests could not have found it.

@@ -1,0 +1,179 @@
+\chapter{The theorems, and where they are}
+
+This appendix lists the main theorems about the languages, the 103 in \file{Audit.lean}. That file asks Lean what each of them rests on, and
+the build fails if the answer is anything but the three axioms of chapter~22. When the book is built, this list is
+compared with that file. A theorem that is missing here is an error, and so is one that is not there.
+
+Each entry has the full name, the chapter that shows the theorem if one does, and in a few words what it says. Above
+them stands the file. The words leave things out, so when it matters, read the theorem itself. Almost all of them rest on all three axioms. For the others
+it is said how many they need.
+
+Almost all the names begin with \texttt{Proof}, and then usually comes the language. \texttt{Ok} and \texttt{Fits} in the theorems
+are what the words here call ``makes sense'' and ``fits'', and each language has its own.
+
+\section{What the languages share}
+
+Chapter~3 is about this.
+
+\theorem{Proof.Ev.unique}{A program has at most one answer.}
+\theorem{Proof.Reach.keeps}{What every step preserves holds for everything that is reached.}
+\theorem{Proof.SemE.inside}{What is good on its own is also good as a part of something larger, if the larger thing is good for every value the part can give.}
+\theorem{Proof.Simulation.sound}{If one language follows another, an answer in the first stands for an answer in the second.}
+\theorem{Proof.Simulation.complete}{And if the second has an answer, the first finds it.}
+\theorem{Proof.Predicate.entail_sound}{When the function \texttt{entail} says that one condition on whole numbers follows from another, it does.}
+
+\section{While}
+
+The language is described in chapter~4, the checker in chapter~5 and the compiler in chapter~6.
+
+\theorem{Proof.While.progress}{A program that has something left to run can take a step.}
+\theorem{Proof.While.check_sound}{If the checker accepts a program and it halts, it ends as promised.}
+\theorem{Proof.While.check_total}{If every loop has a measure as well, it does halt.}
+\theorem{Proof.While.answered_total}{The same, when the questions that the checker leaves open have been answered in some other way.}
+\theorem{Proof.While.Question.accepted}{A question is true if lcore accepts a proof of the type that is written for it.}
+\theorem{Proof.While.proved_total}{So a program whose questions all have such proofs, and whose loops all have measures, halts and ends as promised.}
+\theorem{Proof.While.Tests.divide_ok}{What this gives for one program: division gives the quotient and the remainder.}
+\theorem{Proof.While.compile_iff}{A program ends with certain values exactly when its code does.}
+\theorem{Proof.While.compile_answer}{Every answer from the machine is one that the program gives, and the stack is then empty.}
+\theorem{Proof.While.compile_progress}{The machine is never stuck in the code of a program.}
+\theorem{Proof.While.compiled_sound}{If the program is checked and its code ends, the code ends as promised.}
+\theorem{Proof.While.compiled_total}{If every loop has a measure as well, the code does end.}
+
+\section{The machine and its verifier}
+
+The machine is that of \emph{Growing a Machine}. Its limits are the subject of chapter~8, and the verifier that of chapter~9.
+
+\theorem{Proof.Grow.next_total}{A machine that is running always has a next state.}
+\theorem{Proof.Grow.fits}{If the words of the code have 32 bits, so has every number that the machine comes to.}
+\theorem{Proof.Grow.verified_safe}{Code that the verifier accepts never fails a check that the verifier has made.}
+\theorem{Proof.Grow.verified_same}{So it does the same without those checks as with them, after any number of steps.}
+\theorem{Proof.Grow.verified_total}{Without the checks, accepted code never comes to a state where it is not known what the machine does.}
+
+\section{Coroutines and threads}
+
+This is chapter~13.
+
+\theorem{Proof.Grow.Threads.threads_fits}{Numbers still have 32 bits when there are coroutines, and every reference is to a block.}
+\theorem{Proof.Grow.Threads.threads_total}{There is a next state until the machine has halted or trapped, whatever a program does to its coroutines.}
+\theorem{Proof.Grow.Threads.resume_returns}{A coroutine that comes back leaves the stack of its caller as it was, with one value more.}
+\theorem{Proof.Grow.Threads.stopped}{If what a stopped coroutine has saved is put back, the machine is where it was, but for what others have done to the memory.}
+\theorem{Proof.Grow.Threads.turn}{A coroutine is stopped when it has run for as many instructions as its turn has, even if it never yields.}
+\theorem{Proof.Grow.Threads.verified_plain}{Code that the verifier accepts does the same on this machine as on the one without coroutines.}
+
+\section{enkel/0}
+
+The language with procedures, in chapter~10. The first two theorems are about a machine that makes its checks. The last two are about one that
+does not.
+
+\theorem{Proof.Enkel.compile_forward}{What the program does, the machine does too, unless it is full first.}
+\theorem{Proof.Enkel.compile_backward}{What the machine does, the program does too: it prints the same, and stops for the same reason, unless the machine is full.}
+\theorem{Proof.Enkel.compile_verified}{The verifier accepts the code of every program that makes sense and fits.}
+\theorem{Proof.Enkel.enkel_forward}{As \texttt{compile\_forward}, on a machine without checks.}
+\theorem{Proof.Enkel.enkel_backward}{As \texttt{compile\_backward}, on a machine without checks.}
+
+\section{basal/0}
+
+The language with jumps, in chapter~11. In basal/0 a number may be half printed when we look, so \texttt{compile\_backward} compares with two
+states of the program: one that it has come to, and the next.
+
+\theorem{Proof.Basal.compile_forward}{What the program does, the machine does too, unless it is full first.}
+\theorem{Proof.Basal.compile_backward}{What the machine does, the program does too, with what is printed between one state and the next.}
+\theorem{Proof.Basal.trap_why}{A program that makes sense can only trap by dividing by zero, or by a \texttt{RETURN} without a \texttt{GOSUB}.}
+\theorem{Proof.Basal.compile_verified}{The verifier accepts the code of every program that makes sense and follows the rule for subroutines, and has room for its values.}
+\theorem{Proof.Basal.basal_forward}{As \texttt{compile\_forward}, on a machine without checks.}
+\theorem{Proof.Basal.basal_backward}{As \texttt{compile\_backward}, on a machine without checks.}
+
+\section{lambda/0}
+
+The language where functions are values, in chapter~12. The verifier refuses most of its programs, so what it would have
+promised is proved directly.
+
+\theorem{Proof.Lambda.compile_forward}{What the program does, the machine does too, unless it is full first.}
+\theorem{Proof.Lambda.compile_backward}{What the machine does, the program does too: it prints the same, and stops for the same reason, unless the machine is full.}
+\theorem{Proof.Lambda.trap_why}{A program can only trap by dividing by zero, by using a function as a number, or by calling a number.}
+\theorem{Proof.Lambda.lambda_safe}{The code of a program never fails a check that the verifier is there to make.}
+\theorem{Proof.Lambda.lambda_same}{So it does the same without those checks as with them.}
+\theorem{Proof.Lambda.lambda_total}{Without them, it never comes to a state where it is not known what the machine does.}
+\theorem{Proof.Lambda.lambda_forward}{As \texttt{compile\_forward}, on a machine without checks.}
+\theorem{Proof.Lambda.lambda_backward}{As \texttt{compile\_backward}, on a machine without checks.}
+\theorem{Proof.Lambda.accepted_iff}{If a program needs no more than 256 values, the verifier accepts its code exactly when the main expression calls nothing.}
+
+\section{Lark, and what its types promise}
+
+Chapter~14 is about the rules and the types, and chapter~15 about the machine that runs Lark in another way.
+
+\theorem{Proof.Lark.Step.det}{From an expression there is at most one next step.}
+\theorem{Proof.Lark.progress}{A program that is not a value can take a step.}
+\theorem{Proof.Lark.fund}{What has a refinement type by the rules also behaves as the type says. The other theorems about types rest on this one.}
+\theorem{Proof.Lark.safety}{A program with a refinement type never gets stuck, and every value it reaches is as the type says.}
+\theorem{Proof.Lark.int_sound}{If the type promises something about a number, it holds for the number that comes out.}
+\theorem{Proof.Lark.exists_form_fails}{The types do not promise that there is an answer. With recursion, that would be false.}
+\theorem{Proof.Lark.State.stuck_iff_done}{The machine has no next step only when it is done.}
+\theorem{Proof.Lark.simulation}{Each step of the machine is one step of the program, or bookkeeping that cannot go on for ever.}
+\theorem{Proof.Lark.cek_iff_step}{The machine halts with a value exactly when the program reaches it.}
+\theorem{Proof.Lark.cek_int_sound}{What the type promises about a number also holds for the machine's answer.}
+\theorem{Proof.Lark.loop_never_halts}{A function that only calls itself makes the machine run for ever.}
+
+\section{Programs that sort}
+
+These are about certain Lark programs, and most of them belong to chapter~16.
+
+\theorem{Proof.Lark.Lists.sort_sound}{What \texttt{sort} answers is in order.}
+\theorem{Proof.Lark.Lists.sort_perm}{It has the same numbers as the input, each as many times.}
+\theorem{Proof.Lark.Lists.sort_halts}{There is an answer for every list.}
+\theorem{Proof.Lark.Lists.sort_correct}{All three together: \texttt{sort} sorts.}
+\theorem{Proof.Lark.Lists.type_not_enough}{A program that always answers the empty list has the same type as \texttt{sort}.}
+\theorem{Proof.Lark.Lists.badInsert_refused}{An insertion that always puts the number first cannot be given the type.}
+\theorem{Proof.Lark.Lists.unsorted_refused}{A list where all numbers are large enough cannot be used where a sorted one is required.}
+\theorem{Proof.Lark.Lists.strengthen_refused}{And ``at least 0'' is not enough where ``at least 1'' is required.}
+\theorem{Proof.Lark.Lists.total_ok}{To sort a list of numbers that are at least 1, and add them up, has a type that says the sum is not negative.}
+\theorem{Proof.Lark.Lists.sum_sound}{A sum of numbers that are not negative is not negative.}
+\theorem{Proof.Lark.Lists.sum_correct}{\texttt{sum} gives the sum of the list.}
+\theorem{Proof.Lark.Lists.join_sound}{Two sorted lists, one on each side of a number, become one sorted list.}
+\theorem{Proof.Lark.Lists.join_needs_upper}{Without an upper bound for the first list, that program cannot be given its type.}
+\theorem{Proof.Lark.Lists.join_run}{What the program that joins them answers: the first list, the number, and the second list.}
+\theorem{Proof.Lark.Lists.forall_empty}{A list whose type says that every number is a lower bound must be empty.}
+\theorem{Proof.Lark.Quicksort.quick_ok}{Quicksort has the type of a program that gives a sorted list.}
+\theorem{Proof.Lark.Quicksort.quick_correct}{Quicksort sorts, for every list.}
+\theorem{Proof.Lark.Quicksort.quick_eq_sort}{The two sorts give the same answer.}
+
+\section{The checker for Lark}
+
+Chapter~17 is about the way from a file to a verdict, and chapter~18 about theorems in the file.
+
+\theorem{Proof.Lark.Checker.check_sound}{A program that the checker accepts has its type by the rules.}
+\theorem{Proof.Lark.Checker.check_int}{So it never gets stuck, and a number it answers is as the type says.}
+\theorem{Proof.Lark.CheckerTests.sort_ok'}{The checker accepts \texttt{sort}, which gives its type without a proof by hand.}
+\theorem{Proof.Lark.CheckerTests.quick_ok'}{The same for quicksort.}
+\theorem{Proof.Lark.Checker.checkThms_ok}{Theorems that the checker accepts are true when the program runs.}
+\theorem{Proof.Lark.Book.theorems_true}{They are also true if lcore has accepted a proof for each of the questions about them.}
+
+\section{lcore}
+
+The rules, and what cannot be proved with them, are in chapter~19. The checker is in chapter~20.
+
+\theorem{Proof.Lcore.sound}{What can be proved with the rules holds in the model.}
+\theorem{Proof.Lcore.consistent}{There is no proof of the empty type, that is, of a contradiction.}
+\theorem{Proof.Lcore.nat_canonical}{Two equal numbers without variables compute to the same numeral.}
+\theorem{Proof.Lcore.sum_canonical}{A proof of ``or'' without variables says which side holds.}
+\theorem{Proof.Lcore.tt_ne_ff}{There is no proof that true equals false.}
+\theorem{Proof.Lcore.no_type_in_type}{No universe is a member of itself.}
+\theorem{Proof.Lcore.Accepts.sound}{What the checker accepts holds in the model.}
+\theorem{Proof.Lcore.Accepts.consistent}{The checker accepts no proof of the empty type.}
+\theorem{Proof.Lcore.Accepts.consistent'}{Nor of a type that computes to the empty type.}
+\theorem{Proof.Lcore.Accepts.nat}{A number that it accepts computes to a numeral.}
+\theorem{Proof.Lcore.Accepts.id}{If it accepts a proof that two things are equal, they are equal in the model.}
+
+\section{Rules that must not be there, and univalence}
+
+The first three go with chapter~19, and say why three rules that look harmless would let us prove anything. The rest
+belong to chapter~21.
+
+\theorem{Proof.Kernel.fix_inconsistent}{With recursion for every type, the empty type has a member.}
+\theorem{Proof.Kernel.trunc_inconsistent}{If one may look inside a truncation without a condition, true equals false.}
+\theorem{Proof.Kernel.smallV_inconsistent}{If a type may have members made from every type, itself included, we get Russell's paradox.}
+\theorem{Proof.Identity.no_univalence}{In Lean, univalence with its rule for computing is false.}
+\theorem{Proof.Lcore.no_univalence}{In lcore, univalence cannot be proved: two types that are equivalent have no proof of being equal.}
+\theorem{Cubical.IExp.val_nf}{The normal form of an expression for a point on a line has the same value as the expression.}
+\theorem{Cubical.IExp.eq_iff}{The cubical kernel says that two such expressions are equal exactly when they are.}
+\theorem{Cubical.Side.le_iff}{It says that one side of a cube lies within another exactly when it does.}

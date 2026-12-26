@@ -1,0 +1,330 @@
+\chapter{A program that cannot get stuck}
+
+What is 1 + \texttt{true}? In some languages it is 2, and in some it is an error when the program comes that far. In Lark\index{Lark} there is no answer, for the question cannot be put. The program is refused before it runs.
+
+This is what types are for. In this chapter we shall prove that they keep what they promise: a program that has a type never gets stuck. Then we let the types say more, such as that the answer is at least as large as the argument. That a program keeps such a promise is harder to say than it seems. The first way to say it is wrong, and it is recursion\index{recursion} that makes it so.
+
+The code is in \file{Book/Stuck.lean}. The model of Lark is in the directory \file{Lark/Proof}: the language itself in \file{Language.lean}, and what its promises mean in \file{Descend.lean}.
+
+\section{Stuck}
+
+In chapter~3 we said that three things can happen to a program. It comes to an answer, it goes on for ever, or it gets stuck\index{stuck}. To see the third, we take a language with so little in it that we can see all of it:
+
+\code{Book.Stuck.Term}
+
+There are numbers and truth values, and we can add, compare and choose. \texttt{next} takes one step:
+
+\code{Book.Stuck.Term.next}
+
+It gives \texttt{none} in two quite different cases. A number has no next step because it is finished. But \texttt{add (truth true) (num 5)} has none either, and that is not an answer. No line says what to do, so it is stuck.
+
+Here are two programs, with the same parts in different places:
+
+\code{Book.Stuck.fine, Book.Stuck.wrong}
+
+\eval{Book.Stuck}{fine.run}
+
+\eval{Book.Stuck}{wrong.run}
+
+The second takes one step, and then it is stuck. A real machine does not stop so politely. It adds something to something, and goes on with the result.
+
+\section{A check before it runs}
+
+We could run a program to find out if it gets stuck, but then it is too late. Instead we ask what \emph{kind}\index{types} of answer each part gives, without working out the answer:
+
+\code{Book.Stuck.Kind, Book.Stuck.Term.kind}
+
+An addition gives a number, if both its parts do. A test must have a truth value to choose by, and its two branches must be of the same kind, since we do not know which will be taken. In all other cases there is no kind.
+
+\eval{Book.Stuck}{(fine.kind, wrong.kind)}
+
+\texttt{kind} goes through the program once and never runs it. It always ends, also in a language where programs do not.
+
+\section{Two halves}
+
+Now the claim: a program with a kind never gets stuck\index{stuck}. It is proved in two halves, and almost every proof about types is built in this way. The first half is about now:
+
+\statement{Book.Stuck.not_yet_stuck}
+
+\texttt{Answer} is true of a number and of a truth value, and of nothing else. So a term with a kind is an answer, or it has a next step. This is called \term{progress}\index{progress}. The second half is about what comes after:
+
+\statement{Book.Stuck.same_kind}
+
+A step does not change the kind. This is called \term{preservation}\index{preservation}. Neither half is enough. With the first alone, the program is not stuck now, but may be so in the next step. With the second alone, everything it comes to has a kind, but having one might be worth nothing.
+
+\begin{center}
+% alt: Three terms in a row, with a step between each. Under each term is the kind int. The kind goes along from term to term by preservation, and from each kind an arrow up says that the term is an answer or has a step, by progress.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small}]
+\foreach \n/\x/\t in {a/0/{(1 < 2) \dots},b/4.6/{true \dots},c/9.2/{8}} {
+  \node[draw,minimum width=21mm,minimum height=7mm,font=\ttfamily\small] (t\n) at (\x,0) {\t};
+  \node[font=\ttfamily\small] (k\n) at (\x,-1.7) {int};
+  \draw[->] (k\n) -- node[right] {progress} (t\n);
+}
+\draw[->] (ta) -- node[above] {step} (tb);
+\draw[->] (tb) -- node[above] {steps} (tc);
+\draw[->] (ka) -- node[below] {preservation} (kb);
+\draw[->] (kb) -- node[below] {preservation} (kc);
+\end{tikzpicture}
+\end{center}
+
+Together they give what we want, for any number of steps:
+
+\statement{Book.Stuck.never_stuck}
+
+\texttt{Comes a b} says that some number of steps leads from \texttt{a} to \texttt{b}. The kind is an invariant\index{invariant}, as in chapter~4. It is true at the start, each step keeps it, and where it is true the program is not stuck.
+
+\section{Types that are built in}
+
+Lark\index{Lark} is a real language. It has functions, pairs, strings and datatypes, and almost thirty rules for a step. But the claim is the same, and in the model it takes less to prove. A term in the model has the type\index{types} \texttt{Expr [] .int}, where the list says which variables there are, and \texttt{.int} what kind of answer it gives. So the type is a part of the term, and there is nothing to write for 1 + \texttt{true}:
+
+\code{Book.Stuck.no_such}
+
+\says{Book.Stuck.no_such}
+
+It is Lean that refuses. A step leads from an \texttt{Expr [] t} to an \texttt{Expr [] t} with the same \texttt{t}, and Lean has checked that for each rule when it was written. So the second half needs no theorem. The first half remains:
+
+\statement{Book.Stuck.goes_on}
+
+\texttt{IsVal} says that \texttt{e} is an answer. Since \emph{every} \texttt{e'} that the program can come to is again such a term, this is already the whole:
+
+\code{Book.Stuck.lark_never_stuck}
+
+The proof does not even look at how we came to \texttt{e'}.
+
+\section{Three programs}
+
+Progress is also something to run. It says that there is an answer or a next step, and if we find out which, and take it, and do it again, we have an interpreter:
+
+\code{Book.Stuck.answer}
+
+\texttt{LarkCheck.next} gives an answer or a step, together with a proof that it is one. That is why there is no case for a program that is stuck.
+
+These are the programs of the rest of the chapter: the larger of two numbers, the sum of the numbers up to $n$, and one that only calls itself.
+
+\eval{Book.Stuck}{answer 100 (max 3 7)}
+
+\eval{Book.Stuck}{answer 100 (sum 10)}
+
+\eval{Book.Stuck}{answer 100000 loop}
+
+The last has a type, and so it is not stuck. It does what the theorem says: it can always go on. That is all it does.
+
+\section{A larger promise}
+
+\texttt{Int} says that the answer is a number, if there is one. Often we know more, and in Lark we may write it in the type:
+
+\source{Book/programs/promises.lark}
+
+\texttt{\{v : Int | v >= x and v >= y\}} is the type of those numbers \texttt{v} that are at least as large as both \texttt{x} and \texttt{y}. We call it a \term{promise}\index{promise, of a type}. Lark's own word is a refinement. Here is what the checker says:
+
+\eval{Book.Stuck}{verdicts (include_str "programs/promises.lark")}
+
+\texttt{mix} has its branches in the wrong order, and is found out. An ordinary type would have let it through, for it gives a number.
+
+How does the checker know about \texttt{max}? In the first branch it knows that \texttt{x < y}, and then it is true of \texttt{y} that \texttt{y >= x} and \texttt{y >= y}. In the second it knows the opposite. The program is never run. The rest is arithmetic, and chapter~5 had questions of the same kind.
+
+In \texttt{sum} there is a call to \texttt{sum}. Is \texttt{n + sum(n - 1)} at least \texttt{n}? It is, if \texttt{sum(n - 1)} is not negative. The type says that it is at least \texttt{n - 1}, and in this branch \texttt{n} is at least 1. So the checker uses the promise about \texttt{sum} to show the promise about \texttt{sum}.
+
+That looks like a circle. And look at the last function. \texttt{\{v : Int | false\}} is the type of the numbers for which \texttt{false} is true. There are none. \texttt{never} promises one, and the checker agrees, for \texttt{never(x)} has just the type that was promised.
+
+Has the checker been fooled? To know, we must say what a promise means.
+
+\section{The first try}
+
+In the model, \texttt{Checks e r} says that \texttt{e} goes through the rules with the promise \texttt{r}. We have written our three programs as terms there, and chapter~17 is about how a file becomes one. Here is what the rules say about them. \texttt{loop} is a call of \texttt{never}, and its promise is \texttt{False}:
+
+\statement{Book.Stuck.max_type}
+
+\statement{Book.Stuck.sum_type}
+
+\statement{Book.Stuck.loop_type}
+
+What should follow from that? The first thing one thinks of is that the program gives an answer that is as promised:
+
+\code{Book.Stuck.Delivers}
+
+For \texttt{sum 3} it is true. It comes to 6, and 3 is at most 6:
+
+\statement{Book.Stuck.sum_delivers}
+
+But \texttt{loop} never comes to a number at all, so whatever it has promised, it does not deliver:
+
+\statement{Book.Stuck.never_delivers}
+
+It has gone through the rules, and so what we thought would follow does not:
+
+\statement{Book.Stuck.first_try_fails}
+
+It is not the proof that is hard to find. The claim is false, and one program is enough to show it.
+
+We could blame the rules, and forbid the circle. Then \texttt{sum} would have to go as well, or we would have to show that each recursion\index{recursion} comes to an end\index{halting}. Some languages demand that, and Lean is one of them. Lark does not. It is meant for ordinary programs, and some of them should never end. A server is one.
+
+So we keep the rules, and change what they mean.
+
+\section{The second try}
+
+What do we want to be protected from? From getting stuck, and from an answer that breaks the promise. A program that goes on for ever does neither:
+
+\code{Book.Stuck.Keeps}
+
+Wherever the program comes, it is at an answer as promised, or it can go on. Compare with chapter~4: \texttt{Delivers} is total correctness, and \texttt{Keeps} is partial.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{The program} & \texttt{Delivers} & \texttt{Keeps}\\
+\midrule
+comes to an answer as promised & yes & yes\\
+comes to another answer & no & no\\
+gets stuck & no & no\\
+goes on for ever & no & yes\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Now \texttt{loop} is no problem. It keeps every promise, since it never has to show an answer:
+
+\statement{Book.Stuck.loop_keeps}
+
+\texttt{False} is a promise that no answer can keep. So the type of \texttt{never} tells us something true: it never gives one. The checker was not fooled.
+
+\section{A promise for so many steps}
+
+It remains to prove that every program that goes through the rules keeps its promise. The proof goes by the rules, one at a time. Most are easy. Recursion is not, for there the rule lets us use what we are about to prove. We need to see why that is not a circle.
+
+The way out is to count steps\index{step-indexing}. We say what it is to keep a promise \emph{for} \texttt{k} \emph{steps}:
+
+\code{Book.Stuck.KeepsFor}
+
+After \texttt{k} steps it may do what it likes. To keep the promise is then to keep it for each \texttt{k}:
+
+\statement{Book.Stuck.keeps_iff}
+
+Nothing has been gained yet, except that we have a number, and so we can use induction\index{induction}. Two facts are enough. A program that can take a step is good for 0 steps, and a step costs one:
+
+\statement{Book.Stuck.keeps_zero}
+
+\statement{Book.Stuck.keeps_step}
+
+Here is \texttt{loop} once more, without knowing where it goes:
+
+\code{Book.Stuck.loop_keeps_for}
+
+Look at the last line. \texttt{ih} says that \texttt{loop} is good for \texttt{k} steps. \texttt{loop} takes a step to \texttt{loop}, so it is good for \texttt{k + 1}. We have used the promise about \texttt{loop} to show the promise about \texttt{loop}, but with a smaller number.
+
+\section{Why it is not a circle}
+
+It is the same for all recursive functions. First we say what it is for a function to keep a promise. \texttt{p} is what it asks of its argument, and \texttt{q} what it promises about the answer:
+
+\code{Book.Stuck.FnKeepsFor}
+
+It says ``for each \texttt{j} up to \texttt{k}'', because some of the steps may be used up before the function is called.
+
+A recursive function is \texttt{.recfn body}, and in the body there are two variables: the argument and the function itself. A call puts both in their places, and that is one step. \texttt{inst₂} is the body with the two put in.
+
+\statement{Book.Stuck.by_steps}
+
+The condition \texttt{h} is what the checker does. It may assume that the function is good for \texttt{k} steps, and has to show that the body is then good for \texttt{k} steps. The conclusion is that the function is good for every \texttt{k}, with no assumption left.
+
+\begin{center}
+% alt: A row of boxes: good for 0, good for 1, good for 2, and so on. An arrow leads from each to the next, marked: one call.
+\begin{tikzpicture}[>={Stealth[length=2.2mm]},every node/.style={font=\small}]
+\foreach \n/\x/\t in {a/0/{good for 0},b/3.6/{good for 1},c/7.2/{good for 2}} {
+  \node[draw,minimum width=20mm,minimum height=7mm] (b\n) at (\x,0) {\t};
+}
+\node (e) at (9.9,0) {\dots};
+\draw[->] (ba) -- node[above] {one call} (bb);
+\draw[->] (bb) -- node[above] {one call} (bc);
+\draw[->] (bc) -- (e);
+\end{tikzpicture}
+\end{center}
+
+A function is good for 0 steps for free, since the call itself is a step. If it is good for \texttt{k}, then the body is, and with the call that makes \texttt{k + 1}. So it is not a circle but a staircase, and what carries it is that a call is never free.
+
+Try the same with \texttt{Delivers}. The staircase has no first step, for no call comes to an answer for free. That is the difference between the two.
+
+This way of giving a meaning to types is called \term{step-indexing}\index{step-indexing}. It was found around the year 2000, just to deal with recursion.
+
+\section{The promise is kept}
+
+In the model it is done for all of Lark's types at the same time. A pair is good if its parts are, a function is good if it gives good answers to good arguments, and an argument may itself be a function. For numbers it is what we have seen, with other words:
+
+\statement{Book.Stuck.keeps_model}
+
+The large proof is called \texttt{fund}, and has a case for each rule. From it we get:
+
+\statement{Book.Stuck.promise_kept}
+
+If a program goes through the rules, then wherever it comes, it is at an answer as promised\index{promise, of a type} or it can go on. For our two functions that means, for all numbers:
+
+\statement{Book.Stuck.max_keeps}
+
+\statement{Book.Stuck.sum_keeps}
+
+Nobody has run them for all numbers. And we did not have to think about steps, or about how deep the recursion\index{recursion} goes. All that had to be shown was that each branch gives what the type says, and that is a little arithmetic. For a file it is the checker that does it, from one line in the type.
+
+And what does it not say? That \texttt{sum} comes to an end. It does, but its type does not tell us. If we want to know that, we must prove it as in chapter~4, with something that gets smaller.
+
+\section{What we know now}
+
+\begin{status}
+Proved & For the small language: a term with a kind never gets stuck. For the model of Lark: no program gets stuck, and one that goes through the rules with a promise never gives an answer that breaks it. That it gives an answer does not follow, and there is a program to show it.\\[3pt]
+Tested & That the checker accepts \texttt{max}, \texttt{sum} and \texttt{never}, and refuses \texttt{mix}. How many steps the three programs take.\\[3pt]
+Assumed & That the rules in the model are those of Lark. In the model a number can be as large as it likes, and floating-point numbers have no values. Nothing is proved about the code that Lark's compiler makes.\\
+\end{status}
+
+A theorem about steps says nothing about how the steps are taken. Ours puts the argument into the body each time a function is called, and writes out the whole program anew. Nobody would build a machine like that. In the next chapter we run the same programs in another way, and prove that the answers are the same.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+Only the fourth needs a proof. For the others, make a file of your own that begins with \texttt{import Book.Stuck}. The answers follow, and are also in \file{Book/StuckAnswers.lean}.
+
+\exercise{Refused for nothing}\label{ex:refused} Find a term in the small language that has no kind, but comes to an answer all the same. Does it go against \texttt{never\_stuck}? Could we make a better check that accepts it?
+
+\exercise{The larger of two}\label{ex:larger-of-two} The promise of \texttt{max} does not say that the answer is the larger of the two. Write another function that keeps the same promise, and then a promise that only the larger of the two can keep. \texttt{verdicts} takes a Lark file as a string.
+
+\exercise{After never}\label{ex:after-never} Write a function in Lark that promises \texttt{\{v : Int | v > x\}}, and ends in \texttt{0}. The checker should accept it. Is the promise kept?
+
+\exercise{The first gives the second}\label{ex:first} Prove that if \texttt{e} delivers \texttt{p}, then it keeps \texttt{p}. You need that there is only one way to go, and that is \texttt{Step.det}.
+
+\exercise{Good for a while}\label{ex:while} \texttt{sum 3} does not keep the promise that the answer is at most 5. For which \texttt{k} does it keep it for \texttt{k} steps?
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:refused}{Refused for nothing} Put the bad part where it is never run:
+
+\code{Book.Stuck.careful}
+
+\eval{Book.Stuck}{careful.kind}
+
+\eval{Book.Stuck}{careful.run}
+
+The theorem says that a term with a kind does not get stuck. It does not say that one without a kind does. We could let \texttt{kind} look at the condition, and accept this one, and then there would be another. In a language where programs can go on for ever, no check that always gives an answer can accept just those that never get stuck. So a check must refuse too many or too few, and types refuse too many.
+
+\answer{ex:larger-of-two}{The larger of two} These are the first two functions in the file, and the last two belong to the next exercise:
+
+\source{Book/programs/further.lark}
+
+\eval{Book.Stuck}{verdicts (include_str "programs/further.lark")}
+
+\texttt{above} gives one more than the larger. The promise was true and useful, but it was not all we had in mind. In \texttt{exact} the answer must also be one of the two. The checker only tells us that the promise is kept, not that it is the right one.
+
+\answer{ex:after-never}{After never} It is \texttt{odd} in the file above. \texttt{y} is a number for which \texttt{false} is true, and from that anything follows, also that 0 is greater than \texttt{x}. The promise is kept, for \texttt{never} does not come back, and the 0 is never given. A promise is about the answers that come. If a function promises too much, look for a part that cannot end.
+
+\answer{ex:first}{The first gives the second} First, everything the program comes to is on the way to the answer:
+
+\code{Book.Stuck.on_the_way}
+
+At the answer the promise is kept, and everywhere before it there is a step:
+
+\code{Book.Stuck.keeps_of_delivers}
+
+The other way is not true, and \texttt{loop} shows it.
+
+\answer{ex:while}{Good for a while} We count the steps to the answer:
+
+\eval{Book.Stuck}{answer 100 (sum 3)}
+
+Up to 17 steps the program can always go on, and nothing is wrong. After 18 it is at 6, and 6 is not at most 5. So it keeps the promise for \texttt{k} steps when \texttt{k} is at most 17, and for no larger \texttt{k}. A wrong promise is always found out after some number of steps, if the program comes to an answer. That is why we ask for every \texttt{k}.

@@ -1,0 +1,224 @@
+% The book. Build it with ./run.sh, which puts the code in: see build.py.
+\documentclass[10pt,twoside,openany]{book}
+\usepackage[paperwidth=170mm,paperheight=220mm,inner=25mm,outer=22mm,
+  top=20mm,bottom=24mm,headheight=14pt,footskip=12mm]{geometry}
+\usepackage{fontspec}
+\setmainfont{IBMPlexSans-Regular.otf}[
+  BoldFont=IBMPlexSans-SemiBold.otf,
+  ItalicFont=IBMPlexSans-Italic.otf,
+  BoldItalicFont=IBMPlexSans-SemiBoldItalic.otf]
+\setmonofont{IBMPlexMono-Regular.otf}[Scale=0.9,
+  BoldFont=IBMPlexMono-SemiBold.otf,
+  ItalicFont=IBMPlexMono-Italic.otf,
+  BoldItalicFont=IBMPlexMono-SemiBoldItalic.otf]
+% The signs that Plex Mono lacks, as wide as its letters.
+\newfontfamily\signs{DejaVuSansMono.ttf}[Scale=0.9]
+\usepackage{unicode-math}
+\setmathfont{FiraMath-Regular.otf}
+\usepackage{newunicodechar}
+\newlength{\signwidth}
+\newcommand{\sign}[1]{\settowidth{\signwidth}{\ttfamily m}\makebox[\signwidth]{\signs #1}}
+\newunicodechar{∀}{\sign{∀}}
+\newunicodechar{∃}{\sign{∃}}
+\newunicodechar{⊢}{\sign{⊢}}
+\newunicodechar{→}{\sign{→}}
+\newunicodechar{↔}{\sign{↔}}
+\newunicodechar{∧}{\sign{∧}}
+\newunicodechar{∨}{\sign{∨}}
+\newunicodechar{⟨}{\sign{⟨}}
+\newunicodechar{⟩}{\sign{⟩}}
+\newunicodechar{∈}{\sign{∈}}
+\newunicodechar{∉}{\sign{∉}}
+\newunicodechar{∣}{\sign{|}}
+\newunicodechar{σ}{\sign{σ}}
+\newunicodechar{ρ}{\sign{ρ}}
+\newunicodechar{η}{\sign{η}}
+\newunicodechar{α}{\sign{α}}
+\newunicodechar{β}{\sign{β}}
+\newunicodechar{Γ}{\sign{Γ}}
+\newunicodechar{Π}{\sign{Π}}
+\newunicodechar{Σ}{\sign{Σ}}
+\newunicodechar{≡}{\sign{≡}}
+\newunicodechar{∶}{\sign{∶}}
+\newunicodechar{▸}{\ensuremath{\blacktriangleright}}
+
+\usepackage{xcolor,fancyvrb,booktabs,array,enumitem,titlesec,fancyhdr,tikz,multicol}
+\usetikzlibrary{arrows.meta}
+\usepackage{colortbl}
+\usepackage[skins,breakable]{tcolorbox}
+% The colours. Those of code are the same as in tools/proofview.html, and epub.css has them too.
+\definecolor{accent}{HTML}{4A4496}
+\definecolor{cover}{HTML}{2C2960}
+\definecolor{tint}{HTML}{E4E2F4}
+\definecolor{codeback}{HTML}{EEECF8}
+\definecolor{answerback}{HTML}{F6F8FE}
+\definecolor{answerline}{HTML}{8F9BD8}
+\definecolor{keyword}{HTML}{8A2F7B}
+\definecolor{type}{HTML}{1F6D5A}
+\definecolor{string}{HTML}{A3322A}
+\definecolor{number}{HTML}{8A5A00}
+\definecolor{defined}{HTML}{2B4A9B}
+\definecolor{remark}{HTML}{666B73}
+\arrayrulecolor{accent!50}
+\tikzset{every picture/.append style={execute at begin picture={\pgfsetstrokecolor{accent}}}}
+\usepackage[colorlinks,linkcolor=accent,urlcolor=accent]{hyperref}
+\usepackage{bookmark}
+\hypersetup{pdftitle={What the Program Does},pdfauthor={Set Lonnert},pdfsubject={Seven small languages, and proofs about them},
+  pdflang=en-GB,pdfdisplaydoctitle}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt plus 2pt minus 1pt}
+\setlength{\emergencystretch}{1.5em}
+\tolerance=2000
+\linespread{1.12}
+\raggedbottom
+\setlist{nosep,leftmargin=1.5em}
+\widowpenalty=10000 \clubpenalty=10000
+
+\titleformat{\chapter}[display]{\raggedright}{\large\color{accent}\chaptertitlename\ \thechapter}{4pt}{\huge\bfseries}
+\titlespacing*{\chapter}{0pt}{0pt}{22pt}
+\titleformat{\section}{\large\bfseries\raggedright}{\color{accent}\thesection}{0.7em}{}
+\titlespacing*{\section}{0pt}{16pt plus 3pt}{3pt}
+
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\chaptermark}[1]{\markboth{\thechapter\quad #1}{}}
+\fancyhead[LE,RO]{\small\color{accent}\leftmark}
+\fancyfoot[LE,RO]{\small\thepage}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[LE,RO]{\small\thepage}}
+
+% Code, and what Lean answers. build.py writes these. A panel is as much wider than the text as its margins, so that
+% code begins where the text does. No page break comes in a panel, but for very long code, or between a panel, a list or
+% a figure and the line before it.
+\newcommand{\codesize}{\fontsize{8.8}{12}\selectfont}
+\makeatletter\@beginparpenalty=10000 \makeatother
+\newcommand{\kw}[1]{\textcolor{keyword}{\bfseries #1}}
+\newcommand{\df}[1]{\textcolor{defined}{\bfseries #1}}
+\newcommand{\ty}[1]{\textcolor{type}{#1}}
+\newcommand{\str}[1]{\textcolor{string}{#1}}
+\newcommand{\nr}[1]{\textcolor{number}{#1}}
+\newcommand{\rem}[1]{\textcolor{remark}{\itshape #1}}
+\newcommand{\bs}{\textbackslash}
+\newcommand{\lb}{\{}
+\newcommand{\rb}{\}}
+\DefineVerbatimEnvironment{codetext}{Verbatim}{commandchars=\\\{\},fontsize=\codesize}
+\DefineVerbatimEnvironment{answertext}{Verbatim}{commandchars=\\\{\},fontsize=\codesize}
+\tcbset{shortcode/.style={colback=codeback,borderline west={2pt}{0pt}{accent}},
+  longcode/.style={shortcode,breakable},
+  answer/.style={colback=answerback,borderline west={2pt}{0pt}{answerline}}}
+\newtcolorbox{panel}[1]{enhanced,bicolor,frame hidden,sharp corners,boxrule=0pt,boxsep=0pt,
+  left=9pt,right=9pt,top=6pt,bottom=6pt,middle=6pt,grow to left by=9pt,grow to right by=9pt,
+  before upper=\panelstart,before lower=\panelstart,colbacklower=answerback,#1,
+  before={\par\nobreak\vspace{3pt}\noindent},after={\par\penalty-51\vspace{3pt}}}
+\newcommand{\panelstart}{\topsep=0pt\partopsep=0pt\parskip=0pt}
+
+\newcommand{\inline}[1]{\leavevmode{\ttfamily\color{accent!80!black}#1}}
+\renewcommand{\texttt}[1]{\inline{#1}}
+\newcommand{\lean}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\term}[1]{\textit{#1}}
+
+% The last thing in each chapter before the exercises.
+\newenvironment{status}{\par\medskip\noindent\begin{tabular}{@{}>{\bfseries}p{16mm}p{\dimexpr\linewidth-16mm-2\tabcolsep}@{}}\toprule}
+  {\bottomrule\end{tabular}\par\medskip}
+
+\newcommand{\Proved}{\leavevmode\color{type}Proved}
+\newcommand{\Tested}{\leavevmode\color{number}Tested}
+\newcommand{\Assumed}{\leavevmode\color{string}Assumed}
+
+% The list of theorems: the file, and then a name, where it is shown, and what it says.
+\newcommand{\infile}[1]{\par\pagebreak[2]\vspace{8pt}{\file{#1}}\par\nobreak}
+\newcommand{\entry}[3]{\par\vspace{3pt}{\codesize\ttfamily\bfseries\color{defined} #1}\hfill{\small\color{black!55}#2}\par\nobreak
+  \vspace{-5pt}{\leftskip=1.5em #3\par}}
+
+% The index. build.py puts \place where an entry is marked, and writes the lines of the index.
+% An entry that is marked twice on a page gets the page once.
+\newcommand{\place}[1]{\phantomsection\label{ix:#1}}
+\makeatletter
+\newcommand{\pages}[1]{\def\ix@last{}\def\ix@comma{}\@for\ix@n:=#1\do{%
+  \edef\ix@page{\getpagerefnumber{ix:\ix@n}}%
+  \ifx\ix@page\ix@last\else\ix@comma\pageref{ix:\ix@n}\def\ix@comma{, }\let\ix@last\ix@page\fi}}
+\makeatother
+\newcommand{\indexed}[1]{\par\hangindent=1.5em\hangafter=1 #1}
+\newcommand{\nextletter}{\par\pagebreak[1]\vspace{8pt plus 3pt}}
+
+\newcounter{exercise}[chapter]
+\renewcommand{\theexercise}{\thechapter.\arabic{exercise}}
+\newcommand{\exercise}[1]{\refstepcounter{exercise}\par\medskip\textbf{\theexercise\quad #1.}\ }
+\newcommand{\answer}[2]{\par\medskip\textbf{\ref{#1}\quad #2.}\ }
+
+% The contents: chapters and sections in print, exercises and answers in the bookmarks of the PDF only.
+\setcounter{tocdepth}{1}
+\hypersetup{bookmarksdepth=2}
+\makeatletter
+\renewcommand{\toclevel@subsection}{1}
+\renewcommand{\@pnumwidth}{2.2em}
+\renewcommand{\l@chapter}[2]{\par\pagebreak[2]\vspace{6pt}{\bfseries\@dottedtocline{0}{0pt}{1.9em}{#1}{#2}}\nobreak}
+\renewcommand{\l@section}{\@dottedtocline{1}{1.9em}{3.2em}}
+\newcommand{\contents}{\hypersetup{linkcolor=.}\chapter*{Contents}\markboth{Contents}{}\@starttoc{toc}\hypersetup{linkcolor=accent}}
+\newcommand{\partline}[1]{\par\pagebreak[3]\vspace{16pt}{\large\color{accent}#1\par}\nobreak}
+\makeatother
+% A part has no page of its own. It is a line in the contents and in the bookmarks.
+\newcommand{\inpart}[2]{\addtocontents{toc}{\protect\partline{#1}}\bookmark[level=-1,dest=#2]{#1}}
+
+\begin{document}
+\frontmatter
+\begin{titlepage}
+\pagecolor{cover}\color{white}
+\raggedright
+\vspace*{38mm}
+{\fontsize{30}{36}\selectfont\bfseries What the Program Does\par}
+\vspace{6mm}
+{\Large\color{white!75!cover}Seven small languages, and proofs about them\par}
+\vspace{14mm}
+{\Large Set Lonnert\par}
+\end{titlepage}
+\nopagecolor
+\thispagestyle{empty}
+\null\vfill
+{\small All code in this book is taken from files that Lean~4.37.1 has checked. Appendix~C says how to check them yourself.\par}
+\clearpage
+\pdfbookmark[0]{Contents}{contents}
+\contents
+\clearpage{\pagestyle{empty}\cleardoublepage}
+\mainmatter
+\inpart{Part I\quad Getting started}{chapter.1}
+\input{chapters/01-tests}
+\input{chapters/02-sums}
+\input{chapters/03-steps}
+\inpart{Part II\quad Loops}{chapter.4}
+\input{chapters/04-while}
+\input{chapters/05-checker}
+\input{chapters/06-machine}
+\input{chapters/07-reading}
+\inpart{Part III\quad A real machine}{chapter.8}
+\input{chapters/08-limits}
+\input{chapters/09-verifier}
+\input{chapters/10-full}
+\input{chapters/11-jumps}
+\input{chapters/12-closures}
+\input{chapters/13-turns}
+\inpart{Part IV\quad Types that promise}{chapter.14}
+\input{chapters/14-stuck}
+\input{chapters/15-waiting}
+\input{chapters/16-sorted}
+\input{chapters/17-verdicts}
+\input{chapters/18-theorems}
+\inpart{Part V\quad Who checks the proof?}{chapter.19}
+\input{chapters/19-proofs}
+\input{chapters/20-receipts}
+\input{chapters/21-same}
+\input{chapters/22-trusted}
+\appendix
+\inpart{Appendices}{appendix.A}
+\input{chapters/a-lean}
+\input{chapters/b-theorems}
+\input{chapters/c-running}
+\chapter*{Index}
+\markboth{Index}{}
+\bookmarksetup{startatroot}
+\addcontentsline{toc}{chapter}{Index}
+\begin{multicols}{2}\small\raggedright\setlength{\parskip}{1pt}
+\input{chapters/index}
+\end{multicols}
+\end{document}

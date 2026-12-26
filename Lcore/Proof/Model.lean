@@ -134,7 +134,8 @@ inductive WR (RA : Rel) (RB : Tm → Tm → Rel) : Rel
 
 def bindR (RA : Rel) (RB : Tm → Tm → Rel) : Fam → Rel
   | .pi  => fun f g => ∀ a a', RA a a' → RB a a' (app f a) (app g a')
-  | .sig => fun p q => RA (fst p) (fst q) ∧ RB (fst p) (fst q) (snd p) (snd q)
+  | .sig => fun p q =>
+    RA (fst p) (fst q) ∧ RB (fst p) (fst q) (snd p) (snd q)
   | .w   => WR RA RB
 
 def sumR (RA RB : Rel) : Rel := fun p q =>

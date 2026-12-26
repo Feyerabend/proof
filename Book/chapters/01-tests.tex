@@ -1,0 +1,234 @@
+\chapter{What a test cannot say}
+
+Here is a whole program in Lark, one of the languages in this book.
+
+\source{Lark/probes/shadowing.lark}
+
+It defines a function \texttt{f}, which takes a number and gives it back, and prints \texttt{f(7)}. What makes it odd
+is that the number is called \texttt{f} too. Nobody would write such a program, except to make trouble.
+
+But a program either means something or it does not, and in Lark this one does. A parameter hides everything outside the
+function that has the same name. So the \texttt{f} after the equals sign is the number, and the program prints 7.
+
+To run it, a machine must do that too, and it is easy to build one that does not. This chapter is about such a mistake:
+why tests go past it, and what it would take to be sure that it is not there.
+
+\section{Two ways to enter a function}
+
+When a machine runs the body of a function, it needs to know what the names in it stand for. Let us
+keep them in a list of pairs, a name and a value in each. To find a name we go through the list from the front, and take
+the first pair that has it.
+
+The code below is written in \term{Lean}\index{Lean}, which is both a programming language and a checker of proofs. Chapter~2 goes through
+Lean from the beginning. In this chapter it is enough to read the code as you would read any other.
+
+\code{Book.Names.Value, Book.Names.look}
+
+A value is a number or a function, and a function is given by its name. The function \texttt{look} answers \texttt{none} if the
+list comes to its end, and otherwise \texttt{some} value.
+
+Now to the call. When \texttt{f(x)} is called with the value \texttt{v}, two pairs must go into the list. One is for the parameter.
+The other is for the function itself, since the body may want to call it again. Here are two ways to do it:
+
+\code{Book.Names.enter, Book.Names.enterWrong}
+
+They hold the same two pairs, in a different order. The first puts the parameter in front. The second puts the function
+there, and as its name says, that is wrong. If both names are \texttt{f}, the search stops at the function, and the
+number behind it is never found.
+
+\section{Testing it}
+
+Suppose we had written the second one, and did not know that it was wrong. We would test it. Take a function
+\texttt{double} with the parameter \texttt{n}, call it with 7, and look at both names:
+
+\eval{Book.Names}{look "n" (enterWrong "double" "n" (.num 7))}
+
+\eval{Book.Names}{look "double" (enterWrong "double" "n" (.num 7))}
+
+After \texttt{\#eval} comes something for Lean to work out, and the grey line is its answer. The parameter is 7, and
+\texttt{double} is the function. Both are right.
+
+We could be more careful and test a great deal more. The next function compares the two orders for one choice of names, and the
+one after it does so for a hundred functions with a hundred parameters each:
+
+\code{Book.Names.agree, Book.Names.manyTests}
+
+\eval{Book.Names}{manyTests}
+
+Ten thousand tests\index{test}, and not one of them fails. It looks convincing. But look at the names. The functions are called
+\texttt{f0}, \texttt{f1} and so on, and the parameters \texttt{x0}, \texttt{x1} and so on. We gave them different names without
+thinking about it, as anyone would, and so all the tests ask the same question. This is the one that was left out:
+
+\eval{Book.Names}{agree "f" "f" 7}
+
+The fault is not that the tests were too few. Whoever writes the tests is often the one who wrote the program, or thinks as they do.
+The case that nobody thought of when the program was written is also missing from the tests.
+
+\section{Trying everything}
+
+Could we not test\index{test} all the cases? Sometimes we can. A function of one byte has 256 possible arguments, and when all of them have been
+tried there is nothing left to wonder about.
+
+It does not take much to put this out of reach. A function of two whole numbers with 32 bits\index{word of 32 bits} each has $2^{64}$ possible arguments.
+At a billion tests a second it would take 584 years to go through them. And what we care about in this book is
+programs that take \emph{other programs} as input: compilers, checkers, machines. There is no longest program, so there is no end to
+the list of tests.
+
+A test says something about one run. If it fails, we have learnt something certain: there is a mistake. If it passes, we
+know that this run went well, and the rest is a guess. Often it is a good guess. But it is a guess about all the
+runs that were not made.
+
+\section{Saying it about all of them}
+
+A proof goes the other way. It does not try the cases one at a time, but gives a reason that covers them all. For our two
+lists we can say exactly when the order matters:
+
+\statement{Book.Names.same_iff}
+
+The sign \texttt{∀} is read ``for every'', \texttt{↔} is ``exactly when'', and \texttt{≠} is ``is not equal to''. So the theorem says:
+for all names \texttt{f} and \texttt{x} and every number \texttt{n}, the two lists give the same answer for every name \texttt{y},
+exactly when \texttt{f} and \texttt{x} are different names.
+
+The reason fits in a few lines. Suppose first that the names are different. Then no name matches both pairs, so whichever pair
+matches is found, no matter which one comes first. And a name that matches neither is missing from both lists. Now suppose that
+the names are the same. Look that name up. One list gives the number, and the other gives the function.
+
+That is a proof, and the file \file{Book/Names.lean} has the same proof in a form that Lean can check. What Lean adds is
+that no case can be skipped by accident. If we had forgotten the one with equal names, Lean would have said so.
+
+Notice how much more we get than from the tests. The theorem speaks of all names, also those that nobody has thought of. It says not
+only that something is wrong, but where. It even tells us why the ten thousand tests passed: they all had different names,
+and then the two ways \emph{are} the same.
+
+\section{What a proof cannot say}
+
+It would be easy to stop here, with proofs as the better kind of test. But a proof has limits of its own, and they
+are at other places.
+
+\textbf{A proof is about what it says, and nothing else.} Suppose we want a function that gives the larger of two numbers, and prove
+that the result is at least as large as both of them. It sounds right. But here is a function that does just that:
+
+\code{Book.Names.tooBig}
+
+\statement{Book.Names.tooBig_ok}
+
+The theorem is true, and the function is of no use\index{theorem that says too little}. Nothing is wrong with the proof. We asked for the wrong thing. No checker can
+tell us that, so the claims have to be read by people. This is why the book spends as much time on what the theorems say as on
+how they are proved.
+
+\textbf{A proof is about a model.} Our theorem is about two short lists in Lean, and not about any machine that runs Lark. To
+use it we must believe that the lists are like the machine in the way that matters here. There are ways to make that gap smaller,
+and we will meet some, but it does not close by itself.
+
+So tests do not go away. The program at the start of this chapter is one. The script \file{Lark/probes/run.sh} runs it on
+each copy of the machines for Lark, which are written in Python and C. No theorem here covers those files. The test
+does not prove that they are right, but it does show that \emph{this} mistake is not in them. And we knew what to test because
+we had tried to prove something.
+
+\section{Proved, tested, assumed}
+
+There are, then, three kinds of claims, and this book tries never to mix them up.
+
+\begin{description}
+\item[Proved] There is a proof, and Lean has checked it. It covers every case that the theorem speaks of.
+\item[Tested] It has been tried, and it worked. We say on what.
+\item[Assumed] We take it for granted\index{assumed, proved or tested}. Something always is.
+\end{description}
+
+Each chapter ends by sorting what it has said into these three. Here is the first such box.
+
+\begin{status}
+Proved & The two ways to enter a function give the same answers exactly when the function and its parameter have different
+  names.\\[3pt]
+Tested & That the machines for Lark do the right thing with the program at the start.\\[3pt]
+Assumed & That a list searched from the front is a fair picture of how those machines find a name. That Lean checks
+  proofs correctly.\\
+\end{status}
+
+\section{What is to come}
+
+The rest of the book asks one question, about one language after another: what does the program do, and does the
+translated program do the same? Seven languages have a proof in the files that come with the book.
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Language} & \textbf{What is new in it}\\
+\midrule
+While\index{While} & Loops, which may go on for ever\\
+Stack code & A machine, and a checker for its code\\
+enkel/0\index{enkel/0} & Procedures, and memory that can run out\\
+basal/0\index{basal/0} & Jumps to anywhere\\
+lambda/0\index{lambda/0} & Functions as values\\
+Lark\index{Lark} & Types that promise\index{promise, of a type} something\\
+lcore\index{lcore} & Proofs that are programs\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Before them comes a language so small that all of it, with its compiler and the whole proof, fits in one chapter. That
+is chapter~2. Chapter~3 then says what all the languages have in common.
+
+The chapters come in five parts:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Part} & \textbf{Chapters} & \textbf{What it is about}\\
+\midrule
+I & 1--3 & Getting started: tests, proofs and a first compiler\\
+II & 4--7 & Loops: While, its checker and its machine\\
+III & 8--13 & A real machine, where numbers and memory have limits\\
+IV & 14--18 & Types that promise: Lark\\
+V & 19--22 & Who checks the proof?\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+You can read the book without a computer. But all the code in it is taken from files that Lean has checked, and each chapter
+says which ones. If you change something in a file and run \texttt{lake build}, you will see what Lean thinks of it. It is a
+good way to learn, and nothing worse can happen than that Lean says no.
+
+\section*{Exercises}
+\addcontentsline{toc}{subsection}{Exercises}
+
+All of these can be done with pen and paper. The answers follow.
+
+\exercise{Trying everything}\label{ex:all} A function takes three bytes, and a test takes a millionth of a second. How long does it
+take to test all cases? What have you got when it is done, a test or a proof?
+
+\exercise{Three kinds}\label{ex:kinds} Proved, tested or assumed? (a) The program has run every night for ten years
+without a fault. (b) Two compilers gave the same result for ten thousand programs picked at random. (c) What is written to the disk can be
+read back. (d) There is a theorem, checked by Lean, that a compiler is right for a model of the processor.
+
+\exercise{Better names}\label{ex:names} The names in the ten thousand tests were made so that they were always different. How would you
+choose names, still without knowing about the mistake, so that the tests find it?
+
+\exercise{Two parameters}\label{ex:two} A function \texttt{g(x, y)} puts three pairs in the list. The right order is
+\texttt{x}, \texttt{y}, \texttt{g}, and a careless machine uses \texttt{g}, \texttt{x}, \texttt{y}. For which names do they give different answers? And
+what about a function where both parameters have the same name?
+
+\exercise{Asking for the right thing}\label{ex:larger} What has to be added to the claim about \texttt{tooBig}, so
+that only the larger of the two numbers will do?
+
+\section*{Answers}
+\addcontentsline{toc}{subsection}{Answers}
+
+\answer{ex:all}{Trying everything} There are $2^{24}$ cases, about 17 million, so it takes about 17 seconds. When all cases have
+been tried and the right answer is known for each, it is as good as a proof. It is one: a proof by going through the cases. What we must still trust is that the
+test program did go through them all, and that it compared with the right answers.
+
+\answer{ex:kinds}{Three kinds} (a) Tested, on the nights that were. (b) Tested. (c) Assumed, by almost every program there is.
+(d) Proved for the model. That the processor behaves like the model is assumed, or tested if someone has compared them.
+
+\answer{ex:names}{Better names} Pick all the names at random from a short list, such as \texttt{a}, \texttt{b} and \texttt{c}. Then a
+function and its parameter have the same name in one test out of three. Tests with few and small values often find more than
+tests with many and large ones, since it is when things coincide that programs go wrong.
+
+\answer{ex:two}{Two parameters} They differ when \texttt{g} has the same name as \texttt{x} or \texttt{y}, since the function then
+hides a parameter in the careless order. If both parameters have the same name, but the function another, the two orders agree: \texttt{x}
+comes before \texttt{y} in both. Whether the first should win is another matter. It is not a question about the machine but about
+the language, and whoever defines the language must answer it, or forbid such functions.
+
+\answer{ex:larger}{Asking for the right thing} That the result is one of the two numbers. If it is \texttt{a} or \texttt{b}, and at least as
+large as both, it is the larger one. A good question to ask about any claim is: what is the silliest program for which it is true?

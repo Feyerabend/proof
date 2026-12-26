@@ -1,0 +1,37 @@
+module Sizes
+
+fn append(xs : List(Int), ys : List(Int)) : List(Int) =
+  match xs with
+  | Nil => ys
+  | Cons(h, t) => Cons(h, append(t, ys))
+  end
+
+fn reverse(xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Nil
+  | Cons(h, t) => append(reverse(t), Cons(h, Nil))
+  end
+
+fn size(xs : List(Int)) : Int =
+  match xs with
+  | Nil => 0
+  | Cons(_, t) => 1 + size(t)
+  end
+
+(*|
+theorem size_append(xs : List(Int), ys : List(Int)) :
+    size(append(xs, ys)) = size(xs) + size(ys)
+  by induction xs with
+  | Nil => arith
+  | Cons(_, t) => rewrite size_append(t, ys), arith
+  end
+
+theorem size_reverse(xs : List(Int)) : size(reverse(xs)) = size(xs)
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) =>
+      rewrite size_append(reverse(t), Cons(h, Nil)),
+      rewrite size_reverse(t),
+      arith
+  end
+|*)

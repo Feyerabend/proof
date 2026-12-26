@@ -405,7 +405,8 @@ theorem Clause.ok_of_on {p : Point} {c : Clause} (h : c.On p) : c.ok = true := b
   cases hb : l.2 <;> simp [hb] at this
 
 /-- `m` lies within `n` exactly when every point on `m` also lies on `n`. -/
-theorem Side.le_iff {m n : Nf} : Side.le m n = true ↔ ∀ p, m.On p → n.On p := by
+theorem Side.le_iff {m n : Nf} :
+    Side.le m n = true ↔ ∀ p, m.On p → n.On p := by
   rw [Side.le, Nf.le_iff_sub]
   constructor
   · rintro h p ⟨c, hc, hp⟩

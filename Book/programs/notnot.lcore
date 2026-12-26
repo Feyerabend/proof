@@ -1,0 +1,9 @@
+:let not = (\b. boolrec (\_. Bool : Bool → Type) false true b
+  : Bool → Bool)
+
+:let not_not = (\b.
+    boolrec (\c. Id Bool (not (not c)) c : Bool → Type)
+      (refl true) (refl false) b
+  : Π(b : Bool). Id Bool (not (not b)) b)
+
+:let at_once = (\b. refl b : Π(b : Bool). Id Bool (not (not b)) b)

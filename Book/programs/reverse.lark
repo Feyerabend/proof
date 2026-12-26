@@ -1,0 +1,47 @@
+module Reverse
+
+fn append(xs : List(Int), ys : List(Int)) : List(Int) =
+  match xs with
+  | Nil => ys
+  | Cons(h, t) => Cons(h, append(t, ys))
+  end
+
+fn reverse(xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Nil
+  | Cons(h, t) => append(reverse(t), Cons(h, Nil))
+  end
+
+(*|
+theorem append_nil(xs : List(Int)) : append(xs, Nil) = xs
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) => compute, rewrite append_nil(t)
+  end
+
+theorem append_assoc(xs : List(Int), ys : List(Int), zs : List(Int)) :
+    append(append(xs, ys), zs) = append(xs, append(ys, zs))
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) => compute, rewrite append_assoc(t, ys, zs)
+  end
+
+theorem reverse_append(xs : List(Int), ys : List(Int)) :
+    reverse(append(xs, ys)) = append(reverse(ys), reverse(xs))
+  by induction xs with
+  | Nil => compute, rewrite append_nil(reverse(ys))
+  | Cons(h, t) =>
+      compute,
+      rewrite reverse_append(t, ys),
+      rewrite append_assoc(reverse(ys), reverse(t), Cons(h, Nil))
+  end
+
+theorem reverse_reverse(xs : List(Int)) : reverse(reverse(xs)) = xs
+  by induction xs with
+  | Nil => compute
+  | Cons(h, t) =>
+      compute,
+      rewrite reverse_append(reverse(t), Cons(h, Nil)),
+      rewrite reverse_reverse(t)
+  end
+|*)

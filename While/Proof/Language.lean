@@ -92,7 +92,8 @@ end Cond
 abbrev Name  := String
 abbrev Store := Name → Int
 
-def Store.set (σ : Store) (x : Name) (n : Int) : Store := fun y => if y = x then n else σ y
+def Store.set (σ : Store) (x : Name) (n : Int) : Store :=
+  fun y => if y = x then n else σ y
 
 inductive Com
   | skip
@@ -100,7 +101,8 @@ inductive Com
   | seq (c d : Com)
   | ite (b : Cond Name) (c d : Com)
   /-- `while b do c`, with an invariant and perhaps a measure. -/
-  | loop (b : Cond Name) (inv : Cond Name) (dec : Option (Exp Name)) (c : Com)
+  | loop (b : Cond Name) (inv : Cond Name) (dec : Option (Exp Name))
+      (c : Com)
   deriving DecidableEq, Repr
 
 abbrev State := Com × Store
@@ -109,12 +111,15 @@ abbrev State := Com × Store
 
 inductive Step : State → State → Prop
   | assign : Step (.assign x a, σ) (.skip, σ.set x (a.eval σ))
-  | seq    : Step (c, σ) (c', σ') → Step (.seq c d, σ) (.seq c' d, σ')
+  | seq    : Step (c, σ) (c', σ') →
+      Step (.seq c d, σ) (.seq c' d, σ')
   | done   : Step (.seq .skip d, σ) (d, σ)
   | yes    : b.eval σ = true → Step (.ite b c d, σ) (c, σ)
   | no     : b.eval σ = false → Step (.ite b c d, σ) (d, σ)
-  | again  : b.eval σ = true → Step (.loop b inv dec c, σ) (.seq c (.loop b inv dec c), σ)
-  | leave  : b.eval σ = false → Step (.loop b inv dec c, σ) (.skip, σ)
+  | again  : b.eval σ = true →
+      Step (.loop b inv dec c, σ) (.seq c (.loop b inv dec c), σ)
+  | leave  : b.eval σ = false →
+      Step (.loop b inv dec c, σ) (.skip, σ)
 
 /-- The next state, if there is one. -/
 def next : Com → Store → Option State

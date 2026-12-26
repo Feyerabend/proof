@@ -1,0 +1,14 @@
+module Sorting
+
+fn insert(x : Int, xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Cons(x, Nil)
+  | Cons(h, t) =>
+      if x <= h then Cons(x, Cons(h, t)) else Cons(h, insert(x, t))
+  end
+
+fn sort(xs : List(Int)) : List(Int) =
+  match xs with
+  | Nil => Nil
+  | Cons(h, t) => insert(h, sort(t))
+  end

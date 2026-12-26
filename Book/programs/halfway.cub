@@ -1,0 +1,7 @@
+:let half = (<i> loop (i ∧ ~i) : Loop)
+
+turns half
+
+:let at_once = (<j> half : Path Loop half (<i> base))
+
+:let shrink = (<j> <i> loop (i ∧ ~i ∧ ~j) : Path Loop half (<i> base))

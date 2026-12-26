@@ -1,0 +1,32 @@
+body { font-family: sans-serif; line-height: 1.5; }
+h1, h2 { line-height: 1.25; text-align: left; color: #5f58b5; }
+a { color: #5f58b5; }
+h2 { margin-top: 1.8em; }
+code { font-family: monospace, monospace; font-size: 0.9em; background: #f0eff9; color: #3b3778; }
+pre { font-family: monospace, monospace; font-size: 0.85em; line-height: 1.45; margin: 1em 0; white-space: pre-wrap; }
+pre code { font-size: 1em; background: none; color: inherit; }
+/* The colours of code are those in book.tex. Every panel has its own background, so that it can also be read on a dark page. */
+pre.code { border-left: 0.18em solid #4a4496; background: #eeecf8; color: #1c2024; padding: 0.6em 0.8em; }
+pre.code + pre.answer { margin-top: -1em; }
+pre b { color: #8a2f7b; }
+pre i { color: #666b73; }
+pre .defined { color: #2b4a9b; font-weight: bold; }
+pre .type { color: #1f6d5a; }
+pre .string { color: #a3322a; }
+pre .number { color: #8a5a00; }
+pre.answer { border-left: 0.18em solid #8f9bd8; background: #f6f8fe; color: #1c2024; padding: 0.6em 0.8em; }
+.figure { text-align: center; margin: 1.2em 0; }
+.figure img { max-width: 100%; background: white; }
+li p, dd p { margin: 0.3em 0; }
+table { margin: 1em auto; border-top: 1px solid #8f89c8; border-bottom: 1px solid #8f89c8; }
+th { border-bottom: 1px solid #8f89c8; }
+td, th { text-align: left; vertical-align: top; padding: 0.15em 0.35em; }
+dl { border-top: 1px solid #8f89c8; border-bottom: 1px solid #8f89c8; padding: 0.4em 0; }
+dt { font-weight: bold; }
+.proved { color: #2f8f76; }
+.tested { color: #a8741a; }
+.assumed { color: #c4534a; }
+dd { margin: 0 0 0.4em 1.5em; }
+.entries ul { list-style: none; padding-left: 0; margin: 0 0 1em 0; }
+.entries li { padding-left: 1.5em; text-indent: -1.5em; }
+.entries li p { margin: 0; }

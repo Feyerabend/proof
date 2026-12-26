@@ -37,13 +37,17 @@ end Far
 
 end Proof
 
-namespace Proof.Enkel
-open Std Grow
+namespace Proof.Grow
 
 /-- The machine is full. -/
-def _root_.Proof.Grow.Why.full : Why → Bool
+def Why.full : Why → Bool
   | .overflow | .frames => true
   | _ => false
+
+end Proof.Grow
+
+namespace Proof.Enkel
+open Std Grow
 
 /-! ## What the machine does with the code of an expression -/
 
@@ -79,20 +83,24 @@ theorem Does.bind {m : Mem} {x : Except Why α} {f : α → Mem} {g : α → Exc
 
 @[simp] theorem ofCode_code (o : Op) : Op.ofCode o.code = some o := by cases o <;> rfl
 
-/-- One instruction. -/
-theorem does_op {m : Mem} {o : Op} (h : code[m.pc]? = some o.code)
-    (e : Ends (fun s => ∃ w, s = .trap w ∧ (w.full ∨ r = .error w)) (o.exec code room true)
-      { m with pc := m.pc + 1 } fun _ m' => r = .ok m') : Does code room m r := by
-  have hs : m.pc ≠ code.size := by have := (Array.getElem?_eq_some_iff.mp h).1; omega
-  have hc : cycle code room true m = o.exec code room true { m with pc := m.pc + 1 } := by
-    simp [cycle, word, bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure,
-      StateT.pure, Except.pure, hs, h, set, StateT.set]
-  have hn : Grow.next (⟨m, .running⟩ : Grow.State code room true) = match o.exec code room true { m with pc := m.pc + 1 } with
+/-- What the machine does when it comes to an instruction. -/
+theorem next_op {m : Mem} {o : Op} (h : code[m.pc]? = some o.code) :
+    Grow.next (⟨m, .running⟩ : Grow.State code room true) = match o.exec code room true { m with pc := m.pc + 1 } with
       | .ok (_, m') => some ⟨m', .running⟩
       | .error .halt => some ⟨m, .halted⟩
       | .error (.trap w) => some ⟨m, .trapped w⟩
       | .error .undefined => none := by
-    rw [← hc]; rfl
+  have hs : m.pc ≠ code.size := by have := (Array.getElem?_eq_some_iff.mp h).1; omega
+  have hc : cycle code room true m = o.exec code room true { m with pc := m.pc + 1 } := by
+    simp [cycle, word, bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get, StateT.get, pure,
+      StateT.pure, Except.pure, hs, h, set, StateT.set]
+  rw [← hc]; rfl
+
+/-- One instruction. -/
+theorem does_op {m : Mem} {o : Op} (h : code[m.pc]? = some o.code)
+    (e : Ends (fun s => ∃ w, s = .trap w ∧ (w.full ∨ r = .error w)) (o.exec code room true)
+      { m with pc := m.pc + 1 } fun _ m' => r = .ok m') : Does code room m r := by
+  have hn := next_op (room := room) h
   unfold Ends at e
   split at e
   · next h' =>
@@ -223,8 +231,6 @@ theorem Has.at {code : Array Int} (h : Has code.toList i (x :: is)) : code[i]? =
 
 theorem Has.at' {code : Array Int} (h : Has code.toList i (x :: y :: is)) : code[i + 1]? = some y :=
   h.tail.at
-
-theorem Has.to {l : List Int} (h : Has l i is) (e : i = j) : Has l j is := e ▸ h
 
 theorem does_rel (o : Rel) (h : Has code.toList pc o.code) (hf : fp ≤ st.length) :
     Does code room ⟨pc, .num b :: .num a :: st, fp, fr, out, mem, heap, made⟩
@@ -480,8 +486,11 @@ inductive Callers (p : Program) (l : List Int) :
 variable (code) in
 /-- The machine is where the program is. -/
 def Same (p : Program) (s : Conf) (m : Mem) : Prop :=
-  ∃ main below, Cont p code.toList main s.locs.length m.pc s.todo ∧ Callers p code.toList main s.calls below m.frames ∧
-    m.stack = frame s.locs below ∧ m.fp = below.length ∧ Holds m.memory s.memory ∧ m.out = s.out
+  ∃ main below,
+    Cont p code.toList main s.locs.length m.pc s.todo ∧
+    Callers p code.toList main s.calls below m.frames ∧
+    m.stack = frame s.locs below ∧ m.fp = below.length ∧
+    Holds m.memory s.memory ∧ m.out = s.out
 
 theorem Same.out {s : Conf} {m : Mem} (h : Same code p s m) : m.out = s.out := by
   obtain ⟨_, _, _, _, _, _, _, h⟩ := h; exact h
@@ -827,7 +836,8 @@ theorem halt_goes {s : Conf} {m : Mem} (h : Same code p s m) (hs : s.todo = []) 
 /-! ## From the program to the machine -/
 
 /-- The machine has stopped because it was full. -/
-def Full (m : Grow.State code room c) : Prop := ∃ w, m.status = .trapped w ∧ w.full
+def Full (m : Grow.State code room c) : Prop :=
+  ∃ w, m.status = .trapped w ∧ w.full
 
 /-- The machine has printed the same as the program, and is running, or has stopped for the same reason. -/
 def Alike (s : State p) (m : Grow.State code room c) : Prop :=

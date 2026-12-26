@@ -981,7 +981,8 @@ theorem Text.unique (h : Text cs ts) (h' : Text cs ts') : ts = ts' := by
 /-! ## The whole way, from the characters -/
 
 /-- The reader gives `p` for a text exactly when the text is a way of writing `p`. -/
-theorem file_iff : file s = .ok p ↔ ∃ ts, Text s.toList ts ∧ Program ts p := by
+theorem file_iff :
+    file s = .ok p ↔ ∃ ts, Text s.toList ts ∧ Program ts p := by
   constructor
   · intro h
     simp only [file, Bind.bind, Except.bind] at h

@@ -2376,7 +2376,8 @@ def Book.questions (B : Book) (ps : List Plan) (Ts : List Thm) (e : A [] t) :
 /-- If lcore has accepted a proof of every question, then the theorems are true when the program
 runs. -/
 theorem Book.theorems_true (B : Book) {ps Ts qs} {e : A [] t}
-    (h : B.questions ps Ts e = some qs) (hq : ∀ q ∈ qs, ∃ p : Proven, p.type = q) :
+    (h : B.questions ps Ts e = some qs)
+    (hq : ∀ q ∈ qs, ∃ p : Proven, p.type = q) :
     Runs (fun vs => ∀ T ∈ Ts, T.True vs) e .id [] := by
   unfold questions at h
   split at h
