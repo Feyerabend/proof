@@ -1,6 +1,6 @@
 # lambda/0
 
-lambda/0 is the language of chapter 15 of *Growing a Machine*, a small functional language where a function is a value
+lambda/0 is the language of [chapter 15](https://github.com/Feyerabend/grow/tree/main/ch15-closures) of *Growing a Machine*, a small functional language where a function is a value
 like any other. `Lambda/Proof/Language.lean` says what a program does, step by step, without mentioning the machine
 (`Grow/`), and has a compiler that gives the same code as the book's `lambda.py`. Each function that a program makes
 becomes a block on the heap, with the address of its code and the values of the names it uses from outside. A call

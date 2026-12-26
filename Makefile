@@ -1,8 +1,8 @@
 # Machine-checked proofs about seven small languages.  make check runs all the tests here.
 
 # where the code of the two books is, for make compare
-STACK ?= $(CURDIR)/../GitHub/stack
-GROW  ?= $(CURDIR)/../GitHub/grow
+STACK ?= $(CURDIR)/../stack
+GROW  ?= $(CURDIR)/../grow
 export STACK GROW
 
 TESTS := While Grow Enkel Basal Lambda Lark Lcore/Check Lcore/Prove Lcore/hott Lcore/Cubical

@@ -6,7 +6,7 @@
 set -eu
 cd "$(dirname "$0")"
 here=$(pwd)
-stack=$(cd "${STACK:-../../../GitHub/stack}" && pwd)
+stack=$(cd "${STACK:-../../../stack}" && pwd)
 if [ $# -eq 0 ]; then
   set -- "$stack"/comp/dev/0[78]/src "$stack"/comp/repo/*/oracle "$stack"/lark/0[4-9]/src
 fi

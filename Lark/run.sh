@@ -6,10 +6,10 @@
 #
 #   ./run.sh           only the files here
 #   ./run.sh stack     also run.lark in Lark's interpreter, and all .lark files in stack
-#                      against Lark's own checker. STACK says where it is, if not in ../GitHub/stack
+#                      against Lark's own checker. STACK says where it is, if not in ../stack
 set -eu
 cd "$(dirname "$0")/.."
-export STACK="${STACK:-$PWD/../GitHub/stack}"
+export STACK="${STACK:-$PWD/../stack}"
 lake build larkcheck
 check=.lake/build/bin/larkcheck
 

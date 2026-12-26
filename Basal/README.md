@@ -1,6 +1,6 @@
 # basal/0
 
-basal/0 is the language of chapter 11 of *Growing a Machine*, a small Basic with `GOTO` and `GOSUB`.
+basal/0 is the language of [chapter 11](https://github.com/Feyerabend/grow/tree/main/ch11-basal) of *Growing a Machine*, a small Basic with `GOTO` and `GOSUB`.
 `Basal/Proof/Language.lean` says what a program does, step by step, without mentioning the machine (`Grow/`), and has
 a compiler that gives the same code as the book's `basal.py`. A jump can go anywhere, also into a loop.
 `FOR` and `ON` are only other ways to write `WHILE` and `IF`, as in the book.

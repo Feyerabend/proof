@@ -5,7 +5,7 @@
 #   ./run.sh [path to the core directory of the kernel]      without it: the one in $STACK
 set -eu
 cd "$(dirname "$0")"
-src=${1:-${STACK:-../../../GitHub/stack}/comp/dev/formal/proof/code/core}
+src=${1:-${STACK:-../../../stack}/comp/dev/formal/proof/code/core}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp "$src"/*.c "$src"/*.h "$tmp"

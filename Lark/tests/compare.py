@@ -11,7 +11,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STACK = os.environ.get("STACK") or os.path.normpath(os.path.join(HERE, "../../../GitHub/stack"))
+STACK = os.environ.get("STACK") or os.path.normpath(os.path.join(HERE, "../../../stack"))
 COPY = os.path.join(STACK, "comp/proof")
 REFINE = os.path.join(STACK, "comp/dev/08/src/refine.py")
 OURS = os.path.join(HERE, "../../.lake/build/bin/larkcheck")

@@ -1,6 +1,6 @@
 # enkel/0
 
-enkel/0 is the language of chapter 10 of *Growing a Machine*, in the family of PL/0 and Pascal. `Enkel/Proof/Language.lean` says
+enkel/0 is the language of [chapter 10](https://github.com/Feyerabend/grow/tree/main/ch10-enkel) of *Growing a Machine*, in the family of PL/0 and Pascal. `Enkel/Proof/Language.lean` says
 what a program does, step by step, without mentioning the machine
 (`Grow/`), and has a compiler that gives the same code as the
 book's `enkel.py`.

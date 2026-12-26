@@ -1,6 +1,6 @@
 # The machine of *Growing a Machine*
 
-`Grow/Proof/Machine.lean` is a model of the machine in version 4 of the book's specification, instructions 0 to
+`Grow/Proof/Machine.lean` is a model of the machine of [the book](https://github.com/Feyerabend/grow), in version 4 of its specification, instructions 0 to
 31: 32-bit numbers, jumps, calls with frames, memory, a heap and traps. The machine comes in two forms. One
 makes every check. The other leaves out those that `ch21-verify` leaves out for a program that its verifier has
 accepted, and has no next step where the C code would read or write outside its arrays.

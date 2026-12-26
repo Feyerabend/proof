@@ -1,6 +1,6 @@
 # lcore
 
-A proof kernel for type theory, from the repository `stack`. Here its rules are proved consistent, and there
+A proof kernel for type theory, from the repository [`stack`](https://github.com/Feyerabend/stack). Here its rules are proved consistent, and there
 is a checker for it where every yes has a proof. Three folders have a README of their own:
 [the proof language](Prove/README.md), [univalence and the circle as axioms](hott/README.md) and
 [the cubical kernel](Cubical/README.md).

@@ -1,6 +1,6 @@
 # Lark
 
-A functional language with refinement types, from the repository `stack`. Here are a model of it, a type
+A functional language with refinement types, from the repository [`stack`](https://github.com/Feyerabend/stack). Here are a model of it, a type
 checker that is proved right, and a small kernel for theorems about Lark programs.
 
 ## The files

@@ -3,7 +3,7 @@
 #
 #   ./run.sh           needs Python 3
 #   ./run.sh grow      also runs the book's own test suite, and compares with the machine in C on
-#                      random programs. Needs a C compiler and the code of the book, in $GROW or ../GitHub/grow
+#                      random programs. Needs a C compiler and the code of the book, in $GROW or ../grow
 #   ./run.sh threads   does the same for the machine with coroutines and threads
 set -eu
 cd "$(dirname "$0")/.."
@@ -15,7 +15,7 @@ case ${1:-} in grow | threads) ;; *) exit 0 ;; esac
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-grow=${GROW:-$PWD/../GitHub/grow}
+grow=${GROW:-$PWD/../grow}
 if [ "$1" = threads ]; then
   cp -R "$grow/ch17-threads" "$tmp"
   printf '#!/bin/sh\nexec "%s" -T "$@"\n' "$check" > "$tmp/threads"
